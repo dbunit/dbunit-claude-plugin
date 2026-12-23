@@ -1,8 +1,9 @@
 """Collects what is known about a dbUnit GitHub issue before any work on it starts.
 
-usage: issue_context.py <repo dir> <issue number> [--gh-repo dbunit/dbunit-extension]
+usage: issue_context.py <repo dir> <issue number> [--gh-repo <owner>/<name>]
 
-Read-only. It prints the issue (the SourceForge migration header dropped, the GitHub facts
+Read-only. The issue is one of the dbunit repository with the name of the origin remote, unless
+--gh-repo names another. It prints the issue (the SourceForge migration header dropped, the GitHub facts
 kept), its comments, the issues it or its comments mention, the commits on any ref whose
 message references it, the release tags and branches those commits are in, the changes.xml
 actions with its number at HEAD, the pull requests and local branches that mention it, and
@@ -14,6 +15,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import first_release, github_repo  # noqa: E402
 
 
 def run(args, check=False):
@@ -41,7 +45,7 @@ def main(argv):
         print(__doc__)
         return 2
     repo, number = argv[0], argv[1].lstrip("#")
-    gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else "dbunit/dbunit-extension"
+    gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else github_repo(repo)
     issue = json.loads(run(["gh", "issue", "view", number, "-R", gh_repo, "--json",
                             "number,title,state,stateReason,labels,milestone,assignees,issueType,"
                             "body,comments,url,createdAt"], check=True))
@@ -81,12 +85,12 @@ def main(argv):
         print("none")
     for line in log.splitlines()[:30]:
         sha, rest = line.split(" ", 1)
-        tags = git(repo, "tag", "--contains", sha, "--list", "dbunit-*", "--sort=v:refname").split()
+        tag = first_release(repo, sha)
         branches = git(repo, "branch", "-a", "--contains", sha, "--format=%(refname:short)").split()
         on_main = "origin/main" in branches or "main" in branches
         release_branches = sorted(b for b in branches if "releases/" in b)
         local = [b for b in branches if not b.startswith("origin/") and "backup" not in b and b != "main"]
-        where = [f"first released in {tags[0]}" if tags else "in no release",
+        where = [f"first released in {tag}" if tag else "in no release",
                  "on main" if on_main else "not on main"]
         if release_branches:
             where.append("on " + ", ".join(release_branches))
@@ -113,7 +117,8 @@ def main(argv):
     section("pull requests that mention it")
     found = run(["gh", "pr", "list", "-R", gh_repo, "--state", "all", "--search", f"{number} in:title,body",
                  "--limit", "50", "--json", "number,title,state,headRefName,body"])
-    reference = re.compile(rf"(?:(?<![\w/])#|dbunit-extension/issues/|Refs:\s*|[Ii]ssues?\s+){number}\b|^{number}-",
+    name = re.escape(gh_repo.split("/")[1])
+    reference = re.compile(rf"(?:(?<![\w/])#|{name}/issues/|Refs:\s*|[Ii]ssues?\s+){number}\b|^{number}-",
                            re.M)
     shown = 0
     for pr in json.loads(found or "[]"):

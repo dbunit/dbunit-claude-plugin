@@ -1,7 +1,7 @@
 """Checks and posts the replies to a dbUnit pull request's review threads, after the fixes are pushed.
 
 usage: post_replies.py <repo dir> <pr number> <replies.md> [--post] [--branch <local branch>]
-                       [--gh-repo dbunit/dbunit-extension]
+                       [--gh-repo <owner>/<name>]
 
 The replies file is the one review_feedback.py --out wrote: a `## <thread id>` section per
 thread with a `resolve: yes|no` line and the reply text, and an optional `## pr` section posted
@@ -16,9 +16,13 @@ request's, or a thread that is already resolved. With --post and no problem, it 
 reply, resolves the threads marked `resolve: yes`, and reads the threads back.
 """
 import json
+import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import github_repo  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -79,7 +83,7 @@ def main(argv):
         print(__doc__)
         return 2
     repo, number, replies_path = argv[0], argv[1].lstrip("#"), argv[2]
-    gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else "dbunit/dbunit-extension"
+    gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else github_repo(repo)
     owner, name = gh_repo.split("/")
     post = "--post" in argv
 

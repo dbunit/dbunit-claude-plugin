@@ -1,8 +1,10 @@
 """Summarises a run of dbUnit's build workflow and classifies each failed job.
 
 usage: ci_summary.py <repo dir> [--run <id> | --pr <n> | --sha <sha> | --branch <name>]
-                     [--out <dir>] [--gh-repo dbunit/dbunit-extension]
-                     [--workflow build-any-branch-with-all-dbs.yml]
+                     [--out <dir>] [--gh-repo <owner>/<name>] [--workflow <file name>]
+
+The repository is the dbunit repository with the name of the origin remote, and the workflow is the
+one build-any-branch*.yml file of the checkout, unless --gh-repo and --workflow name others.
 
 Without a selector it takes the runs of the checkout's HEAD commit. It leaves out skipped runs:
 the workflow skips the pull request run of a branch of this repository, as the push run builds
@@ -22,6 +24,9 @@ import re
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import build_workflow, github_repo  # noqa: E402
 
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
@@ -193,13 +198,16 @@ def main(argv):
         print(__doc__)
         return 2
     repo = argv[0]
-    opts = {"gh_repo": "dbunit/dbunit-extension", "workflow": "build-any-branch-with-all-dbs.yml",
-            "out": os.path.join(tempfile.gettempdir(), "ci-logs")}
+    opts = {"out": os.path.join(tempfile.gettempdir(), "ci-logs")}
     i = 1
     while i < len(argv):
         key = argv[i].lstrip("-").replace("-", "_")
         opts[key] = argv[i + 1]
         i += 2
+    opts["gh_repo"] = opts.get("gh_repo") or github_repo(repo)
+    opts["workflow"] = opts.get("workflow") or build_workflow(repo)
+    if not opts["workflow"] and not opts.get("run"):
+        sys.exit("the checkout has no single build-any-branch*.yml workflow: pass --workflow <file name>")
     runs, note = find_runs(opts, repo)
     if note:
         print("NOTE: " + note)

@@ -74,6 +74,7 @@ def main(work):
     repo = os.path.join(work, "repo")
     os.makedirs(repo)
     git(repo, "init", "-q", "-b", "main")
+    git(repo, "remote", "add", "origin", "https://github.com/dbunit/dbunit-extension.git")
     for key, value in (("user.name", "Jeff Jensen"), ("user.email", "jeff@example.org"),
                        ("core.autocrlf", "false"), ("commit.gpgsign", "false")):
         git(repo, "config", key, value)

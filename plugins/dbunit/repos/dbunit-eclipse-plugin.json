@@ -1,0 +1,15 @@
+{
+  "scopeLabels": {
+    "clipboard": "area: clipboard",
+    "dtd": "area: dtd",
+    "editor": "area: editor",
+    "flatxml": "format: flat-xml",
+    "grid": "area: grid",
+    "model": "area: model",
+    "prefs": "area: preferences",
+    "repository": "area: update-site",
+    "source": "area: source",
+    "validation": "area: validation",
+    "wizard": "area: wizard"
+  }
+}

@@ -1,6 +1,6 @@
 """Collects the review feedback of a dbUnit pull request, ready to triage and fix.
 
-usage: review_feedback.py <repo dir> <pr number> [--all] [--out <dir>] [--gh-repo dbunit/dbunit-extension]
+usage: review_feedback.py <repo dir> <pr number> [--all] [--out <dir>] [--gh-repo <owner>/<name>]
 
 Read-only on GitHub. It fetches the pull request head as refs/pr/<n> and prints, with every
 page fetched:
@@ -18,6 +18,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import github_repo  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -127,7 +130,7 @@ def main(argv):
         print(__doc__)
         return 2
     repo, number = argv[0], argv[1].lstrip("#")
-    gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else "dbunit/dbunit-extension"
+    gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else github_repo(repo)
     out_dir = argv[argv.index("--out") + 1] if "--out" in argv else None
     show_all = "--all" in argv
     owner, name = gh_repo.split("/")

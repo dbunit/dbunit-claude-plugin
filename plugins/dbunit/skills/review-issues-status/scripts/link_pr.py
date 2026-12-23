@@ -3,7 +3,8 @@
 Usage: python -I -X utf8 link_pr.py <pull request> <issue> [<issue> ...]
            [--gh-repo <owner/name>] [--apply]
 
-Without --apply it only prints the description it would write. It refuses a
+Run it in a checkout of the repository, whose origin remote names the pull request's repository, or
+pass --gh-repo. Without --apply it only prints the description it would write. It refuses a
 pull request that is not open or does not target the default branch, because
 GitHub ignores closing keywords there. It keeps the description as it is and
 appends a "Closes #<n>" line for each issue that no closing keyword of the
@@ -22,6 +23,9 @@ import re
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import github_repo  # noqa: E402
 
 KEYWORD = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b")
 HAND_LINK_LIMIT = 10
@@ -58,9 +62,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("pull", type=int)
     parser.add_argument("issues", type=int, nargs="+")
-    parser.add_argument("--gh-repo", default="dbunit/dbunit-extension")
+    parser.add_argument("--gh-repo")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    args.gh_repo = args.gh_repo or github_repo(".")
 
     pull = json.loads(gh("pr", "view", str(args.pull), "-R", args.gh_repo,
                          "--json", "state,baseRefName,body,closingIssuesReferences"))

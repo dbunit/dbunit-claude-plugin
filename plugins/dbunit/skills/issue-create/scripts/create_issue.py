@@ -3,13 +3,14 @@
 usage: create_issue.py <repo dir> --title <title> --body-file <file> [--type Bug|Feature|Task]
                        [--label <label>]... [--assignee <login>] [--like <issue number>]
                        [--milestone <title>] [--lines <path>:<from>-<to>]...
-                       [--no-release-check] [--create] [--gh-repo dbunit/dbunit-extension]
+                       [--no-release-check] [--create] [--gh-repo <owner>/<name>]
 
 Without --create it changes nothing: it prints the checks, possible duplicates and the
-command it would run. --like copies the labels (except from-sourceforge, which marks migrated
+command it would run. The issue belongs to the dbunit repository with the name of the origin
+remote, unless --gh-repo names another. --like copies the labels (except from-sourceforge, which marks migrated
 issues), the type and the assignees of a sibling issue;
 the options given add to them. The milestone defaults to the next minor release (the newest
-dbunit-X.Y.0 tag plus one minor), never the changes.xml SNAPSHOT version. A Bug needs
+x.y.0 release tag plus one minor), never the changes.xml SNAPSHOT version. A Bug needs
 --lines for the code it is about, so that the script can check that the code is released: an
 issue is for users of a release, so a defect only in unreleased code gets none. It refuses
 --create while a check fails.
@@ -19,6 +20,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import first_release, github_repo, next_minor  # noqa: E402
 
 BUG_SECTIONS = ["## Problem", "## Steps to reproduce", "## Actual result", "## Expected result"]
 STOP_WORDS = {"the", "and", "for", "with", "from", "that", "this", "when", "into", "does", "not", "its",
@@ -41,7 +45,7 @@ def gh_json(*args):
 
 def parse(argv):
     opts = {"labels": [], "assignees": [], "lines": [], "create": False, "no_release_check": False,
-            "gh_repo": "dbunit/dbunit-extension"}
+            "gh_repo": None}
     if not argv or argv[0].startswith("--"):
         return None
     opts["repo"] = argv[0]
@@ -101,24 +105,14 @@ def release_check(repo, specs, problems, notes):
             problems.append(f"no blame for {spec}")
             continue
         for sha in owners:
-            tags = run(["git", "-C", repo, "tag", "--contains", sha, "--list", "dbunit-*",
-                        "--sort=v:refname"], check=False).split()
+            tag = first_release(repo, sha)
             subject = run(["git", "-C", repo, "log", "-1", "--format=%h %s", sha]).strip()
-            if tags:
+            if tag:
                 released = True
-                notes.append(f"{spec}: {subject} is released, first in {tags[0]}")
+                notes.append(f"{spec}: {subject} is released, first in {tag}")
             else:
                 notes.append(f"{spec}: {subject} is in no release tag")
     return released
-
-
-def next_minor(repo):
-    tags = run(["git", "-C", repo, "tag", "--list", "dbunit-*.0", "--sort=-v:refname"]).split()
-    for tag in tags:
-        m = re.fullmatch(r"dbunit-(\d+)\.(\d+)\.0", tag)
-        if m:
-            return f"{m.group(1)}.{int(m.group(2)) + 1}.0"
-    return None
 
 
 def significant_words(text):
@@ -160,7 +154,8 @@ def main(argv):
     if not opts or "title" not in opts or "body_file" not in opts:
         print(__doc__)
         return 2
-    repo, gh_repo = opts["repo"], opts["gh_repo"]
+    repo = opts["repo"]
+    gh_repo = opts["gh_repo"] or github_repo(repo)
     problems, notes = [], []
     with open(opts["body_file"], encoding="utf-8") as f:
         body = f.read()

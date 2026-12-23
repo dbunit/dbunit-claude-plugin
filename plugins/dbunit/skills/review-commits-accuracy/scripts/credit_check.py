@@ -26,9 +26,13 @@ GitHub. --gh-repo defaults to the dbunit repository with the name of the origin 
 checks the issues of the repository it was forked from. It prints one line per problem with its fix and exits 1 when there is one.
 """
 import json
+import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import github_repo  # noqa: E402
 
 CHANGES = "src/changes/changes.xml"
 AI_AUTHORS = ("Claude",)
@@ -44,13 +48,6 @@ def git(repo, *args):
 def gh(*args):
     r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
     return r.stdout if r.returncode == 0 else None
-
-
-def origin_repo(repo):
-    """Names the dbunit repository of the origin remote, or None without such a remote."""
-    run = subprocess.run(["git", "-C", repo, "remote", "get-url", "origin"], capture_output=True, text=True)
-    name = re.search(r"([^/:\\]+?)(?:\.git)?/?\s*$", run.stdout)
-    return f"dbunit/{name.group(1)}" if run.returncode == 0 and name else None
 
 
 def developers(repo, head):
@@ -121,10 +118,8 @@ def main(argv):
         print(__doc__)
         return 2
     repo, base, head = args
-    gh_repo = gh_repo or origin_repo(repo)
     if not offline and gh_repo is None:
-        print("no origin remote names the GitHub repository: give --gh-repo or --offline")
-        return 2
+        gh_repo = github_repo(repo)
     devs = developers(repo, head)
     refs = refs_by_commit(repo, base, head)
     actions = written_actions(repo, base, head)

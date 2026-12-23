@@ -1,4 +1,4 @@
-"""Checks issue_status.py on a throwaway repository.
+"""Checks issue_status.py on a throwaway repository for each of two dbUnit repositories.
 
 usage: test_issue_status.py <empty work dir>
 
@@ -29,23 +29,25 @@ def git(repo, *args):
     return done.stdout.strip()
 
 
-def commit(repo, message, release=None, action=None):
+def commit(repo, message, release=None, action=None, folder=""):
     """Commits a new file, and with a release, a changes.xml whose newest release it is."""
-    name = "File" + git(repo, "rev-list", "--count", "--all") + ".java"
+    name = folder + "File" + git(repo, "rev-list", "--count", "--all") + ".java"
+    os.makedirs(os.path.join(repo, folder), exist_ok=True)
     with open(os.path.join(repo, name), "w", encoding="utf-8", newline="\n") as stream:
         stream.write("class File {}\n")
     if release:
         os.makedirs(os.path.join(repo, os.path.dirname(CHANGES)), exist_ok=True)
         with open(os.path.join(repo, CHANGES), "w", encoding="utf-8", newline="\n") as stream:
             entry = f'<action dev="jeffjensen" type="fix" issue="{action}">Fix.</action>' if action else ""
-            stream.write(f'<document>\n<release version="{release}" date="TBD">\n{entry}\n</release>\n</document>\n')
+            old = '<release version="1.0-SNAPSHOT" date="(not released)"><action issue="9">Old.</action></release>'
+            stream.write(f'<document>\n<release version="{release}" date="TBD">\n{entry}\n</release>\n{old}\n</document>\n')
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", message)
 
 
-def collect(repo, branch, *options):
+def collect(repo, branch, *options, since="dbunit-3.5.0"):
     out = os.path.join(os.path.dirname(repo), "out.json")
-    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, out, "--since", "dbunit-3.5.0",
+    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, out, "--since", since,
                 "--main", "main", "--branch", branch, "--offline", *options], repo)
     if done.returncode:
         sys.exit(f"issue_status.py failed on {branch}: {done.stderr or done.stdout}")
@@ -65,15 +67,23 @@ def state(issues, number):
     return expected["state"], expected["milestone"]
 
 
-def build(work):
-    repo = os.path.join(work, "repo")
+def create(work, name):
+    """Creates a repository whose origin remote has the name."""
+    repo = os.path.join(work, name, "repo")
     os.makedirs(repo)
     git(repo, "init", "-q", "-b", "main")
+    git(repo, "remote", "add", "origin", f"https://github.com/dbunit/{name}.git")
     for key, value in (("user.name", "Jeff Jensen"), ("user.email", "jeff@example.org"),
                        ("core.autocrlf", "false"), ("commit.gpgsign", "false"), ("tag.gpgsign", "false")):
         git(repo, "config", key, value)
+    return repo
+
+
+def build(work):
+    repo = create(work, "dbunit-extension")
     commit(repo, "chore: Base", "3.5.0")
     git(repo, "tag", "dbunit-3.5.0")
+    git(repo, "tag", "release-2.9.0")
 
     git(repo, "switch", "-q", "-c", "releases/3.5.x")
     commit(repo, "fix: Released in the patch\n\nRefs: 13", "3.5.1")
@@ -100,6 +110,33 @@ def build(work):
     return repo
 
 
+def check_repository_without_project(work):
+    """Checks a repository with modules, another tag prefix, no project, and labels only for its scopes."""
+    repo = create(work, "dbunit-eclipse-plugin")
+    commit(repo, "chore: Base", "1.0.0")
+    git(repo, "tag", "eclipse-plugin-1.0.0")
+    commit(repo, "fix(grid): Released in the patch\n\nRefs: 3", "1.0.1")
+    git(repo, "tag", "eclipse-plugin-1.0.1")
+    git(repo, "switch", "-q", "-c", "feature")
+    grid = "bundles/org.dbunit.eclipse.dataset.ui/src/main/java/org/dbunit/eclipse/dataset/ui/grid/"
+    commit(repo, "feat(grid): Drag the rows\n\nRefs: 4", folder=grid)
+    commit(repo, "docs(grid): Describe the drag\n\nRefs: 5", folder="src/site/")
+
+    _, issues = collect(repo, "feature", since="eclipse-plugin-1.0.0")
+    expect("a patch tagged on main released its issue", state(issues, 3), ("CLOSED", "1.0.1"))
+    expect("a branch from main ships after the newest x.y.0 tag", state(issues, 4), ("OPEN", "1.1.0"))
+    ctx = {"gh_repo": "o/r", "owner": "o", "branchName": None, "branchPull": None, "commitPulls": {},
+           "linkTargets": {}, "project": None}
+    now = {"kind": "issue", "state": "OPEN", "stateReason": None, "milestone": "1.1.0", "type": "Feature",
+           "assignees": ["jeffjensen"], "labels": ["area: grid", "format: flat-xml"], "branches": [],
+           "pullRequests": [], "url": "u", "projectItems": []}
+    expect("no project and no labels of its packages bring no problem",
+           issue_status.check_issue(issues[4], now, ctx), ([], []))
+    now["labels"] = ["format: flat-xml", "wontfix", "type: ci"]
+    expect("the labels of its scopes and types are still checked", issue_status.check_labels(issues[4], now),
+           (["area: grid"], ["type: ci", "wontfix"]))
+
+
 def main(work):
     repo = build(work)
 
@@ -114,6 +151,7 @@ def main(work):
     expect("a follow-up leaves a released issue in its release", state(issues, 13), ("CLOSED", "3.5.1"))
     expect("a fix on the release branch ships in its next patch", state(issues, 20), ("CLOSED", "3.5.2"))
     expect("an issue only on main keeps the next minor release", state(issues, 15), ("CLOSED", "3.6.0"))
+    expect("a release that never came is not the next one", 9 in issues, False)
     expect("the summary names the branch's release",
            "main..patch-fixes  -> milestone 3.5.2" in printed, True)
 
@@ -148,6 +186,10 @@ def main(work):
     expect("an issue without docs or scopes needs some area label", missing_labels(18, "type: build"),
            ["an area, db or format label"])
 
+    expect("an area that no commit supports is unexpected",
+           issue_status.check_labels(issues[11], {"labels": ["area: dataset", "area: ant"]})[1], ["area: ant"])
+
+    check_repository_without_project(work)
     print("every case behaves")
 
 

@@ -1,0 +1,16 @@
+{
+  "scopeLabels": {
+    "dataset": "area: dataset",
+    "db2": "db: db2",
+    "derby": "db: derby",
+    "h2": "db: h2",
+    "hsqldb": "db: hsqldb",
+    "mariadb": "db: mysql",
+    "mckoi": "db: mckoi",
+    "mssql": "db: mssql",
+    "mysql": "db: mysql",
+    "netezza": "db: netezza",
+    "oracle": "db: oracle",
+    "postgresql": "db: postgresql"
+  }
+}

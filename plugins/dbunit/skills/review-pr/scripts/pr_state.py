@@ -1,6 +1,6 @@
 """Collects the GitHub state of a dbUnit pull request for a readiness check or a review.
 
-usage: pr_state.py <repo dir> <pr number> [--gh-repo dbunit/dbunit-extension] [--json <out file>]
+usage: pr_state.py <repo dir> <pr number> [--gh-repo <owner>/<name>] [--json <out file>]
 
 Read-only. It fetches the pull request head as refs/pr/<n> (never checking it out), and prints
 the pull request's facts, the merge rules of its base branch, the latest deciding review of
@@ -8,9 +8,13 @@ each reviewer, every unresolved review thread, the issues it closes, its commits
 authors, and whether the local branch of the same name holds the same tree.
 """
 import json
+import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import github_repo  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -71,7 +75,7 @@ def main(argv):
         print(__doc__)
         return 2
     repo, number = argv[0], argv[1].lstrip("#")
-    gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else "dbunit/dbunit-extension"
+    gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else github_repo(repo)
     owner, name = gh_repo.split("/")
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
                          "number,title,author,state,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,"
