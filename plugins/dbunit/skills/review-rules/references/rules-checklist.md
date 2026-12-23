@@ -2,6 +2,8 @@
 
 The written rules a commit range must follow. `check_rules.py` checks the mechanical ones; the rule id in brackets is its rule name. The rest need judgement. CLAUDE.md is the source for most of them; this list points to its section instead of restating it, so the two cannot drift. Rules that CLAUDE.md does not state are written out here.
 
+The CLAUDE.md files of the dbUnit repositories differ, and this list follows the longest, that of `dbunit-extension`. In another repository, a rule that neither its CLAUDE.md nor its file in `<plugin>/repos/` has is advice, not a violation.
+
 Levels: **ERROR** breaks a written rule. **WARN** is a heuristic hit: read the line before calling it a violation. **NOTE** is a leftover `fixup!`, `amend!` or `squash!` commit, which is normal mid-branch and an ERROR (`--strict`) before a merge.
 
 ## Commit messages (CLAUDE.md "Commit Messages")
@@ -73,8 +75,8 @@ For each action the range adds or rewords:
 
 ## Judgement checks with tools
 
-* Time zones: the unit tests run in Europe/Berlin, which hides bugs west of UTC. For a change that turns text into DATE or TIMESTAMP values, run `<plugin>/skills/review-code-find/scripts/run_tz.sh` with `America/Chicago`.
-* Optional libraries: an expression that passes a subclass to an optional library's API (SnakeYAML, Jackson, POI) makes the outer class fail to load without that library. Keep such code in a nested class and run `OptionalLibraryMissingTest` after touching YAML, JSON or Excel code.
+* Time zones (`dbunit-extension`): the unit tests run in Europe/Berlin, which hides bugs west of UTC. For a change that turns text into DATE or TIMESTAMP values, run `<plugin>/skills/review-code-find/scripts/run_tz.sh` with `America/Chicago`.
+* Optional libraries (`dbunit-extension`): an expression that passes a subclass to an optional library's API (SnakeYAML, Jackson, POI) makes the outer class fail to load without that library. Keep such code in a nested class and run `OptionalLibraryMissingTest` after touching YAML, JSON or Excel code.
 * Public API compatibility against the last release: `<plugin>/skills/review-code-find/scripts/api_compat.py`.
-* Database code: the touched ITs on every profile in `database-profiles.txt`, `<plugin>/skills/review-code-fix/scripts/its_all_profiles.sh`.
+* Database code (`dbunit-extension`): the touched ITs on every profile in `database-profiles.txt`, `<plugin>/skills/review-code-fix/scripts/its_all_profiles.sh`.
 * Public artifacts: no names from customer code bases; use neutral names such as `ACCOUNT`, `CUSTOMER`, `TRANSACTION`.

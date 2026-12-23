@@ -1,13 +1,14 @@
 """Checks a commit range against the mechanical dbUnit rules.
 
-usage: check_rules.py <repo> <base> <head> [--json <out file>] [--strict]
+usage: check_rules.py <repo> <base> <head> [--json <out file>] [--strict] [--skip <rule>,<rule>]
 
 Reads only through git (commit bodies, the base..head diff and head blobs), never the
 working tree, so it works on any ref, a pull request head included, and is not fooled by
 the CRLF working tree. Content rules look at added lines only, so legacy code does not
 drown the signal. Each hit is ERROR (breaks a written rule), WARN (a heuristic: judge it)
 or NOTE (leftover fixup!/amend!/squash! commits; ERROR with --strict, for a merge check).
-The commit types and scopes are read from CLAUDE.md at <head>. The line-ending rule reads the
+The commit types and scopes are read from CLAUDE.md at <head>. --skip leaves out rules that the
+repository does not have, and the output names them. The line-ending rule reads the
 attributes at <head> with git check-attr --source, which needs git 2.40 or later.
 """
 import difflib
@@ -44,12 +45,15 @@ TEST_ANNOTATIONS = re.compile(r"^\s*@(?:[\w.]+\.)?(Test|ParameterizedTest|Repeat
 
 
 class Report:
-    def __init__(self, strict):
+    def __init__(self, strict, skipped):
         self.strict = strict
+        self.skipped = skipped
         self.hits = defaultdict(list)
         self.levels = {}
 
     def add(self, level, rule, where, detail):
+        if rule in self.skipped:
+            return
         if level == "NOTE" and self.strict:
             level = "ERROR"
         self.levels[rule] = level
@@ -635,11 +639,14 @@ def main(argv):
     json_out = argv[argv.index("--json") + 1] if "--json" in argv else None
     if json_out:
         args.remove(json_out)
+    skip = argv[argv.index("--skip") + 1] if "--skip" in argv else None
+    if skip:
+        args.remove(skip)
     if len(args) != 3:
         print(__doc__)
         return 2
     repo, base, head = args
-    rep = Report(strict)
+    rep = Report(strict, set(skip.split(",")) if skip else set())
     types, scopes = types_and_scopes(repo, head)
     commit_list = commits(repo, base, head)
     head_changes = blob_lines(repo, head, CHANGES_XML) or []
@@ -668,6 +675,8 @@ def main(argv):
     check_eol(rep, repo, head, [p for p, s in status.items() if s != "D"])
     counts = defaultdict(int)
     print(f"{len(commit_list)} commits, {len(status)} files, {base}..{head}")
+    if rep.skipped:
+        print(f"rules left out: {', '.join(sorted(rep.skipped))}")
     for rule in sorted(rep.hits, key=lambda r: ({"ERROR": 0, "WARN": 1, "NOTE": 2}[rep.levels[r]], r)):
         level = rep.levels[rule]
         counts[level] += len(rep.hits[rule])

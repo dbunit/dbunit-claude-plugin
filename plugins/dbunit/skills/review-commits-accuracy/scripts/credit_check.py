@@ -1,6 +1,6 @@
 """Checks whom a dbUnit branch credits for each change it records in changes.xml.
 
-usage: python -I -X utf8 credit_check.py <repo> <base> <head> [--gh-repo dbunit/dbunit-extension]
+usage: python -I -X utf8 credit_check.py <repo> <base> <head> [--gh-repo <owner>/<name>]
                                          [--offline] [--committers <login>,<login>]
 
 Each changes.xml action whose <action> line a commit of base..head wrote has an owning commit: the
@@ -22,7 +22,8 @@ Run it on the history as it lands (after the autosquash, or on dryrun-squash): a
 the lines it changes until it is squashed. --offline skips the GitHub queries: it does not check
 the assignees, and as it cannot tell a committer from a contributor, it accepts either the author's
 or the committer's login as dev. --committers names the logins that can push, instead of asking
-GitHub. It prints one line per problem with its fix and exits 1 when there is one.
+GitHub. --gh-repo defaults to the dbunit repository with the name of the origin remote, so a fork
+checks the issues of the repository it was forked from. It prints one line per problem with its fix and exits 1 when there is one.
 """
 import json
 import re
@@ -43,6 +44,13 @@ def git(repo, *args):
 def gh(*args):
     r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
     return r.stdout if r.returncode == 0 else None
+
+
+def origin_repo(repo):
+    """Names the dbunit repository of the origin remote, or None without such a remote."""
+    run = subprocess.run(["git", "-C", repo, "remote", "get-url", "origin"], capture_output=True, text=True)
+    name = re.search(r"([^/:\\]+?)(?:\.git)?/?\s*$", run.stdout)
+    return f"dbunit/{name.group(1)}" if run.returncode == 0 and name else None
 
 
 def developers(repo, head):
@@ -98,7 +106,7 @@ def owner_of(writer, issue, refs):
 
 def main(argv):
     offline = "--offline" in argv
-    gh_repo = "dbunit/dbunit-extension"
+    gh_repo = None
     committers = None
     args = []
     rest = iter(argv)
@@ -113,6 +121,10 @@ def main(argv):
         print(__doc__)
         return 2
     repo, base, head = args
+    gh_repo = gh_repo or origin_repo(repo)
+    if not offline and gh_repo is None:
+        print("no origin remote names the GitHub repository: give --gh-repo or --offline")
+        return 2
     devs = developers(repo, head)
     refs = refs_by_commit(repo, base, head)
     actions = written_actions(repo, base, head)

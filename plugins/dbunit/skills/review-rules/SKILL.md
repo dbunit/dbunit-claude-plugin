@@ -10,6 +10,10 @@ Paths such as `scripts/` and `references/` are relative to this skill's folder, 
 
 `references/rules-checklist.md` is the list of rules, each with its source in CLAUDE.md, the script's rule name and its level. Read it before judging hits.
 
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the rules that do not apply there, as a `--skip` option for the script. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+
 ## 1. Fix the range
 
 * **Head.** `HEAD`, a branch, or a pull request: `git fetch --no-prune origin +refs/pull/<n>/head:refs/pr/<n>` (with `fetch.prune` set, the short `pull/<n>/head` form deletes the ref it fetched) and use `refs/pr/<n>`. Never check a pull request out in the working checkout.
@@ -22,6 +26,8 @@ Paths such as `scripts/` and `references/` are relative to this skill's folder, 
 python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/check_rules.py" . <base> <head> --json <work>/rules.json
 ```
 
+Add the `--skip` option of the repository's file, when it has one. The output names the rules left out.
+
 Add `--strict` for a merge check: leftover `fixup!`, `amend!` and `squash!` commits are then ERROR, not NOTE. It exits 1 when there is an ERROR.
 
 It checks commit messages commit by commit, and file content on the lines the range adds, so older code does not drown the signal. When the range takes the pom to a release version, it also checks that the build timestamp changed. The diff ignores a CR at the end of a line, so a file committed with CRLF line endings shows only its real changes; the `eol-crlf-blob` rule still reports it when git would not leave the blob as it is (see the checklist).
@@ -32,7 +38,7 @@ After a change to `check_rules.py`, run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/
 
 * **ERROR** breaks a written rule. Confirm it on the line, then name the commit that introduced it: `git log -L<line>,<line>:<file> <base>..<head>`, or `python -I "${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/blame_owners.py" . <head> <base> <file> <from> <to>`.
 * **WARN** is a heuristic. Read the code: a `final` wrapper, a JavaDoc that an interface already gives, or a Logger after a constant may be right.
-* Then walk the checklist's judgement items that fit the range, such as topics per commit, docs in the commit of the change, the time zone sweep for date parsing, and the database profiles for database code. Run the tools it names only where the range calls for them, and say which you skipped.
+* Then walk the checklist's judgement items that fit the range, such as topics per commit, docs in the commit of the change, and, in `dbunit-extension`, the time zone sweep for date parsing and the database profiles for database code. Run the tools it names only where the range calls for them, and say which you skipped.
 
 ## 4. Report
 
@@ -44,4 +50,4 @@ Make no change, commit, push or comment unless the user asks. When asked, follow
 
 ## What this skill does not do
 
-It does not judge whether the code is right; that is a code review (`dbunit:review-code-find`, or `/code-review` for a quick look). It does not reorder or squash commits (`dbunit:review-commits-squash`), and it does not check issue state on GitHub (`dbunit-review-issues-status`). It does not check that a message or a `changes.xml` entry is true of the change (`dbunit:review-commits-accuracy`).
+It does not judge whether the code is right; that is a code review (`dbunit:review-code-find`, or `/code-review` for a quick look). It does not reorder or squash commits (`dbunit:review-commits-squash`), and it does not check issue state on GitHub (`dbunit-review-issues-status`, where the repository has it). It does not check that a message or a `changes.xml` entry is true of the change (`dbunit:review-commits-accuracy`).

@@ -1,5 +1,6 @@
 #!/bin/bash
 # Runs integration tests on every database profile of database-profiles.txt, on a git archive copy.
+# Only dbunit-extension has these profiles.
 # usage: its_all_profiles.sh <repo> <sha> <work dir> [IT classes, comma-separated; default: the whole IT suite]
 # Needs Docker running for the server profiles. One log per profile in <work dir>/its-<profile>.log and
 # a summary in <work dir>/its-summary.txt. Exit 0 alone does not prove the classes ran: the summary

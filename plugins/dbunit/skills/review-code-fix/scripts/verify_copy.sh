@@ -1,14 +1,15 @@
 #!/bin/bash
 # Runs the pre-report checks on a copy of HEAD plus the working-tree changes, so the checkout stays
 # editable and the maintainer's concurrent work is not disturbed.
-# usage: verify_copy.sh <repo> <work dir> <name>
+# usage: verify_copy.sh <repo> <work dir> <name> [<step>=<command> ...]
 # Writes <work dir>/verify-<name>.status (one line per step with its exit code) and one log per step.
-# Steps: unit suite, javadoc (never -q: quiet mode hides javadoc warnings), checkstyle with the
+# Each command runs in the copy's root, one after the other. Without steps, it runs those of
+# dbunit-extension: unit suite, javadoc (never -q: quiet mode hides javadoc warnings), checkstyle with the
 # project config, changes.xml validation, test compile against the oldest supported versions (last,
 # as its clean deletes the target directory).
-repo="$1"; work="$2"; name="$3"
+repo="$1"; work="$2"; name="$3"; shift 3
 if [ -z "$repo" ] || [ -z "$work" ] || [ -z "$name" ]; then
-  echo "usage: verify_copy.sh <repo> <work dir> <name>" >&2
+  echo "usage: verify_copy.sh <repo> <work dir> <name> [<step>=<command> ...]" >&2
   exit 2
 fi
 dest="$work/verify-$name"
@@ -28,6 +29,15 @@ git diff --name-only HEAD | while read -r f; do
 done
 echo "copy of $(git rev-parse --short HEAD) plus $(git diff --name-only HEAD | wc -l) changed files" > "$status"
 cd "$dest" || exit 1
+if [ $# -gt 0 ]; then
+  for step in "$@"; do
+    label="${step%%=*}"
+    bash -c "${step#*=}" > "$work/verify-$name-$label.log" 2>&1
+    echo "$label exit=$? $(date +%T)" >> "$status"
+  done
+  echo done >> "$status"
+  exit 0
+fi
 ./mvnw -o -B test > "$work/verify-$name-unit.log" 2>&1
 echo "unit exit=$? $(date +%T)" >> "$status"
 ./mvnw -o -B javadoc:javadoc > "$work/verify-$name-javadoc.log" 2>&1

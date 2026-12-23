@@ -10,6 +10,10 @@ Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DI
 
 The maintainer merges to `main` by rebase, which keeps every commit. So each message and each `changes.xml` action must be true when it lands. Run this review before every merge, after any squash review, because a squash writes new messages.
 
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the release tags, and says whether the credit check applies. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+
 ## Settings
 
 `DBUNIT_PLANS_DIR` (set in the repository's `.claude/settings.local.json` under `"env"`) holds two files. If it is unset, ask where to write them.
@@ -29,7 +33,7 @@ Read the whole diff (`git show <sha>`), not only the stat. Judge:
 * **Omissions.** Each change a reader needs to know about has its bullet: behavior, public API, configuration, defaults, dependencies and docs of substance.
 * **Final state.** Nothing tells the history of the commit's own making, such as a review round, an earlier approach or a bug that no earlier commit holds.
 * **Type, scope and breaking marker.** They fit what the diff does. `!` and `BREAKING-CHANGE:` mean it removes or changes public API, a default, or documented behavior of the last release. A fix of wrong or undocumented behavior is not breaking, even when a user relied on it; its action says what such a user must change. Check the release tag, not the previous commit.
-* **Refs.** Each issue named is the one this change serves (`gh issue view <n>`), and none is missing. Never create an issue here (`dbunit-issue-create`).
+* **Refs.** Each issue named is the one this change serves (`gh issue view <n>`), and none is missing. Never create an issue here.
 * **Why.** The reason given still holds, and the message names no file that is not committed.
 
 A diff that holds two topics, or a commit that redoes another, is not a wording finding: list it for `dbunit:review-commits-squash` or for the maintainer.
@@ -45,7 +49,7 @@ Then check the range as a whole:
 * A commit that changes released behavior and names an issue with no action.
 * Each `REMOVED OR REWORDED` line of `status`: the new wording or the removal must be intended, and an action of a published release stays as it is.
 * The release `description` still sums up the release's themes in one or two sentences.
-* **Credit.** Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/credit_check.py" . <base> <head or dryrun-squash>`. Each action's `due-to` is the GitHub login of the author of the commit that owns it, its `dev` is that author when they can push to the repository (a committer) and otherwise whoever committed it, and the issue is assigned to the same logins. A commit an AI agent wrote counts as its committer's, and an action of the Dependabot changelog workflow that a bot's commit wrote is not checked. Each `CREDIT` line is a finding. Each `ASSIGNEE` line, with the `gh issue edit` command it prints, goes to `dbunit-review-issues-status`.
+* **Credit**, where the repository's file says that it applies. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/credit_check.py" . <base> <head or dryrun-squash>`. Each action's `due-to` is the GitHub login of the author of the commit that owns it, its `dev` is that author when they can push to the repository (a committer) and otherwise whoever committed it, and the issue is assigned to the same logins. A commit an AI agent wrote counts as its committer's, and an action of the Dependabot changelog workflow that a bot's commit wrote is not checked. Each `CREDIT` line is a finding. Each `ASSIGNEE` line, with the `gh issue edit` command it prints, goes to `dbunit-review-issues-status`, or into the report where the repository does not have that skill.
 
 ## 4. Record, report and wait
 
@@ -77,4 +81,4 @@ Remove the dry run: `git worktree remove --force <work dir>/dryrun && git branch
 
 ## What this skill does not do
 
-It does not check message or `changes.xml` format (`dbunit:review-rules`), reorder or squash commits (`dbunit:review-commits-squash`), judge whether the code is right (`dbunit:review-code-find`), or change GitHub issues (`dbunit-review-issues-status`).
+It does not check message or `changes.xml` format (`dbunit:review-rules`), reorder or squash commits (`dbunit:review-commits-squash`), judge whether the code is right (`dbunit:review-code-find`), or change GitHub issues.

@@ -1,7 +1,7 @@
 ---
 argument-hint: '[plan] [findings and options]'
 name: review-code-fix
-description: Executes a dbUnit "Code Review Findings and Fix Plan N" document. It implements the chosen options test first, places each change as a fixup!, amend! or ordinary commit, prepares or creates the GitHub issues the plan calls for, verifies with an autosquash dry run, the unit suite, javadoc, checkstyle and the database profiles, and records Status and Processed notes in the plan. Use it whenever the user asks in a dbUnit repository to process, do, perform, or execute a findings plan or some of its findings ("do plan 48 per your recommendations", "process F2 and F4 with option B", "perform the plan"). Do not use it to write a new plan (dbunit:review-code-find) or for GitHub PR review threads.
+description: Executes a dbUnit "Code Review Findings and Fix Plan N" document. It implements the chosen options test first, places each change as a fixup!, amend! or ordinary commit, prepares or creates the GitHub issues the plan calls for, verifies with an autosquash dry run and the repository's own checks, and records Status and Processed notes in the plan. Use it whenever the user asks in a dbUnit repository to process, do, perform, or execute a findings plan or some of its findings ("do plan 48 per your recommendations", "process F2 and F4 with option B", "perform the plan"). Do not use it to write a new plan (dbunit:review-code-find) or for GitHub PR review threads.
 ---
 
 # Process a dbUnit findings plan
@@ -9,6 +9,10 @@ description: Executes a dbUnit "Code Review Findings and Fix Plan N" document. I
 Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. The review skill's scripts are in `${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/`.
 
 A findings plan was written so that this session can execute it without the review's context. The plan is the spec. Its "Instructions for the processing agent" section, the repository `CLAUDE.md`, and the user's words in chat are the rules, in rising order of authority.
+
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the snapshot command, the tip checks, and the database checks. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
 
 ## 1. Before touching anything
 
@@ -43,11 +47,9 @@ Deviations and new findings that need a decision become the next findings plan, 
 
 **Rules reviews keep catching**, beyond `CLAUDE.md`:
 * Write Javadoc, docs, and exception and log messages in the active voice (CLAUDE.md "Writing"). Sweep added lines by eye; a regex misses wrapped lines.
-* Don't use `final` on classes.
 * Use neutral table names (ACCOUNT, CUSTOMER, TRANSACTION).
-* dbUnit never commits or rolls back a transaction it did not begin.
 * A likely misconfiguration fails with an explanation; it never passes silently.
-* The same annotation behaves the same in the JUnit and Spring bindings.
+* The rules of the repository's file, under "Rules reviews keep catching".
 
 ## 4. Commits
 
@@ -65,15 +67,15 @@ Follow the commit rules of `CLAUDE.md`. They cover message format, fixups, atomi
 
 **Messages.** When fixups make a target's message untrue, add one `amend!` per target, created after that target's last fixup. It holds the full new message after its `amend! <subject>` line and keeps the original trailers. Commit with `git commit -F <message file>`. Stage an explicit file list per commit, and run `git status` before each commit.
 
-**Issues.** Only released code gets an issue. Create it only once the maintainer has chosen an option that needs one, with the `dbunit-issue-create` skill: it checks that the code is released, searches for duplicates, takes the labels, type and assignee from a sibling issue, sets the milestone, and points out a reserved REUSE ME number to repurpose. Without triage rights, or when the maintainer does not approve the dry run, write the title, body and suggested labels into the finding's *Processed* paragraph for the maintainer to file, and leave `Refs:` and the `changes.xml` issue number for later.
+**Issues.** Only released code gets an issue. Create it only once the maintainer has chosen an option that needs one, with the `dbunit-issue-create` skill where the repository has it, and else by the "GitHub" rules of `CLAUDE.md`. The skill checks that the code is released, searches for duplicates, takes the labels, type and assignee from a sibling issue, sets the milestone, and points out a reserved REUSE ME number to repurpose. Without triage rights, or when the maintainer does not approve the dry run, write the title, body and suggested labels into the finding's *Processed* paragraph for the maintainer to file, and leave `Refs:` and the `changes.xml` issue number for later.
 
 ## 5. Verify, in proportion
 
-* **Autosquash dry run.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/dryrun_autosquash.sh" . <work dir>`. It first prints the upstream it squashes onto: the release tag the branch grows from, or the branch's fork point from `main`. It must report no conflict, an equal tree, no leftover fixups, and unchanged authors and dates. A conflict stops at the first one, so fix it and run again. Afterwards remove the worktree and the `dryrun-squash` branch.
+* **Autosquash dry run.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/dryrun_autosquash.sh" . <work dir>`. It first prints the upstream it squashes onto: the release tag that the branch grows from, or the branch's fork point from `main`. It must report no conflict, an equal tree, no leftover fixups, and unchanged authors and dates. A conflict stops at the first one, so fix it and run again. Afterwards remove the worktree and the `dryrun-squash` branch.
 * **Fixup targets.** At each rewritten fixup target in the dry-run worktree, compile and run the touched test classes. Do this only at the targets, not at every commit. Compile every commit only when a fixup renames or removes something later commits use, and ask before you do.
-* **Tip checks.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/verify_copy.sh" . <work dir> <name>` in the background. It runs the unit suite, javadoc with no new warnings, checkstyle with 0 errors, `changes:changes-validate`, and a test compile against the oldest supported versions (`-Poldest-supported-versions`), which fails on a JUnit or Spring API newer than the documented minimum. Also run `SiteAsciiDocTest` after doc edits.
+* **Tip checks.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/verify_copy.sh" . <work dir> <name> <steps>` in the background, with the steps that the repository's file gives. It runs them on a copy of the commit and the working tree's changes, and writes one status line per step.
 * **Probes.** Rerun the plan's probes on a compiled copy of the fixed tree and append the output to the plan's `probe-results.txt`.
-* **Database profiles.** For anything that touches JDBC, SQL, metadata or type handling, run `bash "${CLAUDE_SKILL_DIR}/scripts/its_all_profiles.sh" . HEAD <work dir> <touched IT classes>` (Docker needed). Run the whole IT suite on hsqldb as well. Code that is not database-specific needs one hsqldb `clean verify`. Read the "Tests run:" lines, not only the exit codes.
+* **Database checks.** Run those that the repository's file gives, when the change calls for them. Their scripts are in `${CLAUDE_SKILL_DIR}/scripts/`. Read the "Tests run:" lines, not only the exit codes.
 
 Run long jobs in the background and wait for the completion notice; polling them across many turns costs tokens.
 

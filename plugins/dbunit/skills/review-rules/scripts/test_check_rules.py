@@ -60,9 +60,9 @@ w("pom.xml", POM % ("1.0-SNAPSHOT", OLD_TIME, "1"))
 w("src/main/java/a/Old.java", "package a;\n")
 commit("build: Start")
 base = g("rev-parse", "HEAD").strip()
-def run(head):
+def run(head, *options):
     out = os.path.join(root, "out.json")
-    subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, base, head, "--json", out], capture_output=True)
+    subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, base, head, "--json", out, *options], capture_output=True)
     with open(out, encoding="utf-8") as f:
         hits = json.load(f)["hits"]
     return {rule: len(found) for rule, found in hits.items()}
@@ -351,9 +351,14 @@ expected_bad = {"subject-format", "subject-type", "subject-scope", "subject-leng
     "changes-xml-one-line", "eol-crlf-blob", "no-test-change", "changes-xml-without-refs",
     "refs-without-changes-xml", "release-scope", "nul-byte", "author-ai",
     "release-timestamp"}
+left_out = {"final-class", "test-method-name"}
+skipped = run("bad", "--skip", ",".join(sorted(left_out)))
+expected_skipped = {rule: n for rule, n in bad.items() if rule not in left_out}
 missing = sorted(expected_bad - set(bad))
 unexpected = sorted(set(bad) - expected_bad)
 problems = []
+if skipped != expected_skipped:
+    problems.append(f"fired with --skip: {skipped}, expected {expected_skipped}")
 if snapshot:
     problems.append(f"fired on the good branch before its release prep: {snapshot}")
 if good:

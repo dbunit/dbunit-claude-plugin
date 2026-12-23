@@ -2,7 +2,9 @@
 
 Cheap mechanical checks that found real bugs where careful reading did not. Pick the ones that fit the range: a writer or reader change gets the round trip; a lifecycle change gets EngineTestKit probes and the mutation sweep; a release-facing range gets the API diff and the previous release's tests.
 
-Script paths below are relative to `<plugin>/skills/review-code-find/`. Every sweep runs from a compiled snapshot (`scripts/snapshot.sh <repo> <sha> <dir>`), never from the working checkout. Put the work directories in a temporary folder, and copy what the plan cites into the plan's probes folder before the session ends.
+The repository's file in `<plugin>/repos/` lists the sweeps that apply there. The examples below come from `dbunit-extension`, where all of them do.
+
+Script paths below are relative to `<plugin>/skills/review-code-find/`. Every sweep runs from a compiled snapshot (`scripts/snapshot.sh <repo> <sha> <dir>`, with the Maven arguments of the repository's file), never from the working checkout. Put the work directories in a temporary folder, and copy what the plan cites into the plan's probes folder before the session ends.
 
 Launch long runs in the background and wait for the completion notice; don't poll.
 

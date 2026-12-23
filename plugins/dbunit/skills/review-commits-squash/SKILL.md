@@ -12,10 +12,14 @@ Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DI
 
 The goal is a history of well organized, clear, focused, sequenced commits: for each new feature or fix, the final good commit, without the intermediate commits that redid it. Commit hashes changing does not matter. Churn and focus do.
 
-The rules for history rewrites are in the "Commits" section of the repository `CLAUDE.md` ("History rewrites", the author rules and the message rules). Follow them; this skill adds the procedure. In short:
+The rules for history rewrites are in the "Commits" section of the repository `CLAUDE.md` ("History rewrites", the author rules and the message rules). Follow them; this skill adds the procedure. Where the `CLAUDE.md` has no such section, the steps below are the rules. In short:
 * Squash only churn on one topic. Churn is a later commit that redoes, corrects, completes or extends an earlier commit's change to the same component and behavior.
 * Distinct fixes stay separate commits, even under one issue. An issue number is not a topic: one issue can be a whole feature with dozens of separate fixes. A group cut by issue number is a dumping ground, and the maintainer rejects those.
 * "Fewer commits" is never a reason to squash.
+
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the release tags and the command that compiles one commit. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
 
 ## Settings
 
@@ -100,7 +104,7 @@ Write the candidates to a plan file, one group per line: `NAME: [late] n n n [@b
    * `rev <n> <pairs.tsv>` uses it with the moved edits undone by `changelog_reverse.py`.
 4. **Build and compile.** `scripts/mk_order.py <clone> <plan> order.txt` turns the plan into an explicit order, which you may edit. `scripts/build_order.py <clone> order.txt <msgdir> <ref>` builds it in the clone. It reuses the unchanged commits before the first group, so their SHAs stay. It writes `<ref>-changed.txt` in the current directory, every commit whose tree the branch never had: it compares with `orig`, the branch as `make_clone.sh` found it, so a split half's tree is new too, also in a commit before the first group.
 
-   Compile every one of them with `bash "${CLAUDE_SKILL_DIR}/scripts/compile_changed.sh" <clone> <short worktree path> <ref>-changed.txt <result>`. This includes the commits between a group's members, whose trees never existed before. The script verifies each checkout and skips trees already built.
+   Compile every one of them with `bash "${CLAUDE_SKILL_DIR}/scripts/compile_changed.sh" <clone> <short worktree path> <ref>-changed.txt <result>`. This includes the commits between a group's members, whose trees never existed before. Set `SQUASH_BUILD_CMD` first when the repository's file gives a command for it. The script verifies each checkout and skips trees already built.
 
    A clean replay is not proof. In the first real use:
    * a group did not compile without a member that blame did not link;
@@ -143,7 +147,7 @@ Report the Do set, its commit count before and after, the cross-author rows that
    * Report the new tip from a fresh `git log --oneline -1`.
    * Say that a push needs `--force-with-lease` and that you have not pushed. On an open pull request, a push marks the review threads outdated, reruns CI, and can make the review bots review the whole pull request again.
    * Offer a re-review of the new state. A round can make new groups feasible, for example a group whose blocker was folded.
-   * Offer the database profiles, which the maintainer usually runs after a rewrite.
+   * Offer the repository's full checks, such as the database profiles of `dbunit-extension`, which the maintainer usually runs after a rewrite.
 
 Never push, never open a pull request, and never rewrite `main`.
 

@@ -5,7 +5,7 @@
 
 [cols="1h,4"]
 |===
-|Repository |https://github.com/dbunit/dbunit-extension
+|Repository |https://github.com/dbunit/<repository>
 |Branch |`<branch>` at `<head sha>` (equal to `origin/<branch>`, or "local, not pushed"), not merged to `main`
 |Range under review |`<base>..<head>`, <n> commits, <n> files. Focus, as asked: <areas>. Since plan <N-1>'s head (`<sha>`): <what changed, or "autosquashed only">.
 |Source |(Row re-check mode, instead of Range.) The rows chosen, named by their number in the feature-rows list, their line in the TODO document and their anchor, and why the maintainer chose them.
@@ -28,7 +28,7 @@ toc::[]
 * Write each new test first and watch it fail on the unfixed code (or on the mutant named in its finding), then pass on the fixed code.
 * Commit messages, test names, AssertJ `.as()` messages, Javadoc and docs follow the repo `CLAUDE.md`. The working tree is CRLF: keep each file's line endings.
 * *Commit placement* is in each finding's *Commit as* row. A fixup must apply where its target sits: dry-run the autosquash in a scratch worktree (`GIT_SEQUENCE_EDITOR=true git -c rerere.enabled=false rebase --autosquash <upstream>`, where the upstream is the release tag the branch grows from, or the branch's fork point from `main`), check that the tree equals the tip's, and compile and run the touched test classes at each rewritten target.
-* *Before reporting the commits clean*, run the unit suite, `SiteAsciiDocTest`, `javadoc:javadoc` (without `-q`), checkstyle (`-Dcheckstyle.config.location=checkstyle.xml`), rerun the probes on a compiled copy of the fixed tree, and run the ITs the change touches on every database profile when it touches JDBC, SQL or type handling.
+* *Before reporting the commits clean*, run <the tip checks and the database checks of the repository, copied here as commands from its file in the plugin's `repos` folder>, and rerun the probes on a compiled copy of the fixed tree.
 * Do not change the considered tables on the strength of this plan alone. The <<considered>> bullets marked *no action* are checks this plan ran and found clean; they stay in this plan and go into neither table. Only open ones become TODO rows.
 * Line numbers refer to the files at `<head sha>`.
 * Keep the Status column of the Summary current as each item lands (`TODO`, `Doing`, `Partial Done`, `Done <hash>`, `No action`), and add a flat `== Processing log`, one bullet per finding.
