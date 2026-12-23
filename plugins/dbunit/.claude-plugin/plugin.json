@@ -1,0 +1,10 @@
+{
+  "name": "dbunit",
+  "description": "Review skills and read-only helper agents that all dbUnit repositories share",
+  "author": {
+    "name": "dbUnit"
+  },
+  "homepage": "https://github.com/dbunit/dbunit-claude-plugins",
+  "repository": "https://github.com/dbunit/dbunit-claude-plugins",
+  "license": "LGPL-2.1"
+}

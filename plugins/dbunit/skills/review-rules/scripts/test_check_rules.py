@@ -16,7 +16,10 @@ import time
 
 here = os.path.dirname(os.path.abspath(__file__))
 checker = os.path.join(here, "check_rules.py")
-claude_md = os.path.join(here, "..", "..", "..", "..", "CLAUDE.md")
+CLAUDE_MD = """- Commit Messages:
+  - **Commit Types:** `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `perf:`, `release:`
+  - **Scopes:** `h2`, `ai`, `annotations`, `assertion`, `pom`, `ci`, `database`, `dataset`, `junit`, `site`, `util`
+"""
 root = sys.argv[1]
 repo = os.path.join(root, "repo%d" % time.time())
 os.makedirs(repo)
@@ -32,7 +35,7 @@ def plant(path, data):
     g("update-index", "--add", "--cacheinfo", f"100644,{sha},{path}")
 ATTRIBUTES = b"* text=auto\n*.bat text eol=crlf\n*.csv -text\n"
 g("init", "-q"); g("config", "user.name", "T"); g("config", "user.email", "t@t"); g("config", "core.autocrlf", "false")
-shutil.copy(claude_md, os.path.join(repo, "CLAUDE.md"))
+w("CLAUDE.md", CLAUDE_MD)
 CX = '''<?xml version="1.0"?>
 <document xmlns="http://maven.apache.org/changes/2.0.0">
   <body>

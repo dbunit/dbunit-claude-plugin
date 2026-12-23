@@ -23,7 +23,7 @@ Levels: **ERROR** breaks a written rule. **WARN** is a heuristic hit: read the l
 * A commit whose author is an AI agent [author-ai]: the person who runs the agent is the author, and the agent goes in a `Co-Authored-By:` trailer.
 * A commit whose author is a bot (`dependabot[bot]`, `github-actions[bot]`) keeps the message its generator writes: the script skips the message rules for it.
 * Judgement: one topic per commit; docs, tests and `changes.xml` in the commit of the change they belong to; a change to unmerged code is a `fixup!` or `amend!` of the commit that introduced it; contributor and bot commits keep their author.
-* Each commit compiles on its own, as a rebase merge keeps every commit: `.claude/skills/dbunit-review-commits-squash/scripts/compile_changed.sh`.
+* Each commit compiles on its own, as a rebase merge keeps every commit: `<plugin>/skills/review-commits-squash/scripts/compile_changed.sh`.
 
 ## changes.xml (CLAUDE.md "dbUnit Organization")
 
@@ -32,7 +32,7 @@ For each action the range adds or rewords:
 * `type` is `add`, `fix`, `update` or `remove` [changes-xml-type].
 * New actions go at the bottom of their release [changes-xml-order].
 * The body is one line of prose [changes-xml-one-line]. The release announcement script reads one line per action and silently drops every action after a multi-line one, and the site report escapes HTML. For a list, write several actions with the same `issue`.
-* Judgement: `due-to` is the author of the commit that owns the action, `dev` the committer who brought it in, and the issue's assignee the same person as `due-to`; `.claude/skills/dbunit-review-commits-accuracy/scripts/credit_check.py` checks them.
+* Judgement: `due-to` is the author of the commit that owns the action, `dev` the committer who brought it in, and the issue's assignee the same person as `due-to`; `<plugin>/skills/review-commits-accuracy/scripts/credit_check.py` checks them.
 * Judgement: the action uses the active voice (CLAUDE.md "Writing").
 * Judgement: only a change to released code gets an issue and an action (check with `git tag --contains` on the changed lines); the release `description` changes only for a new theme, and a commit that brings a new theme extends it in the same commit.
 
@@ -61,7 +61,7 @@ For each action the range adds or rewords:
 * No `a|` table cells [site-a-cell]: the Doxia bridge renders them as unprocessed text. Use plain `|` cells with `+` line breaks.
 * No root-relative `link:/page.html[]` [site-root-link]: the site lives under a project subpath. Use a path relative to the page.
 * Judgement: added prose uses the active voice (CLAUDE.md "Writing").
-* Judgement: docs examples compile (`.claude/skills/dbunit-review-code-find/scripts/doc_snippets.py`).
+* Judgement: docs examples compile (`<plugin>/skills/review-code-find/scripts/doc_snippets.py`).
 
 ## Files
 
@@ -73,8 +73,8 @@ For each action the range adds or rewords:
 
 ## Judgement checks with tools
 
-* Time zones: the unit tests run in Europe/Berlin, which hides bugs west of UTC. For a change that turns text into DATE or TIMESTAMP values, run `.claude/skills/dbunit-review-code-find/scripts/run_tz.sh` with `America/Chicago`.
+* Time zones: the unit tests run in Europe/Berlin, which hides bugs west of UTC. For a change that turns text into DATE or TIMESTAMP values, run `<plugin>/skills/review-code-find/scripts/run_tz.sh` with `America/Chicago`.
 * Optional libraries: an expression that passes a subclass to an optional library's API (SnakeYAML, Jackson, POI) makes the outer class fail to load without that library. Keep such code in a nested class and run `OptionalLibraryMissingTest` after touching YAML, JSON or Excel code.
-* Public API compatibility against the last release: `.claude/skills/dbunit-review-code-find/scripts/api_compat.py`.
-* Database code: the touched ITs on every profile in `database-profiles.txt`, `.claude/skills/dbunit-review-code-fix/scripts/its_all_profiles.sh`.
+* Public API compatibility against the last release: `<plugin>/skills/review-code-find/scripts/api_compat.py`.
+* Database code: the touched ITs on every profile in `database-profiles.txt`, `<plugin>/skills/review-code-fix/scripts/its_all_profiles.sh`.
 * Public artifacts: no names from customer code bases; use neutral names such as `ACCOUNT`, `CUSTOMER`, `TRANSACTION`.

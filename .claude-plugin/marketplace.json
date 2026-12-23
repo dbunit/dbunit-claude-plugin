@@ -1,0 +1,14 @@
+{
+  "name": "dbunit",
+  "description": "Claude Code plugins for working on the dbUnit repositories",
+  "owner": {
+    "name": "dbUnit"
+  },
+  "plugins": [
+    {
+      "name": "dbunit",
+      "source": "./plugins/dbunit",
+      "description": "Review skills and read-only helper agents that all dbUnit repositories share"
+    }
+  ]
+}

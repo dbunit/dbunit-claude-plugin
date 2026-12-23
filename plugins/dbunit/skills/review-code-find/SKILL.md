@@ -1,12 +1,12 @@
 ---
 argument-hint: '[range or considered rows] [focus areas]'
-name: dbunit-review-code-find
-description: Writes a dbUnit "Code Review Findings and Fix Plan N" AsciiDoc document for the maintainer to decide on and for a processing agent to execute. It covers a fresh bug, design and usability review of a branch range, or a re-check of chosen rows of a considered-items TODO table, with every behavioral claim backed by a probe. Use it whenever the user asks in the dbUnit repo for a findings plan, the next plan number, a fresh or unbiased review of a feature or release branch, a review plan for another agent to process, or a re-check of considered rows before a release, even without the words "findings plan". Do not use it to process an existing plan (dbunit-review-code-fix), for GitHub PR review threads, or for a quick /code-review of the working diff.
+name: review-code-find
+description: Writes a dbUnit "Code Review Findings and Fix Plan N" AsciiDoc document for the maintainer to decide on and for a processing agent to execute. It covers a fresh bug, design, and usability review of a branch range, or a re-check of chosen rows of a considered-items TODO table, with every behavioral claim backed by a probe. Use it whenever the user asks in a dbUnit repository for a findings plan, the next plan number, a fresh or unbiased review of a feature or release branch, a review plan for another agent to process, or a re-check of considered rows before a release, even without the words "findings plan". Do not use it to process an existing plan (dbunit:review-code-fix), for GitHub PR review threads, or for a quick /code-review of the working diff.
 ---
 
 # Write a dbUnit findings plan
 
-Paths such as `scripts/` and `references/` are relative to this skill's folder, `.claude/skills/dbunit-review-code-find/` in the repository. The shell starts at the repository root, so use `.claude/skills/dbunit-review-code-find/scripts/...`.
+Paths such as `scripts/` and `references/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. The reference files write `<plugin>` for `${CLAUDE_PLUGIN_ROOT}`.
 
 ## What the result is
 
@@ -21,7 +21,7 @@ The workflow below follows from these lessons.
 
 ## Settings
 
-Two environment variables hold the per-machine settings. Set them in `.claude/settings.local.json` under `"env"`; that file is not committed.
+Two environment variables hold the settings of this machine. Set them in the repository's `.claude/settings.local.json` under `"env"`, as each repository has its own plans folder; that file is not committed.
 * `DBUNIT_PLANS_DIR` is the folder that holds the findings plans and their considered tables. If it is unset, ask where to write the plan.
 * `DBUNIT_JDK8_HOME` is a JDK 8 for the Java 8 sweep. If it is unset, skip that sweep and say so.
 
@@ -41,7 +41,7 @@ Settle these before reading any code, and ask for any you cannot derive:
 
 ## 2. Build a snapshot
 
-Run `bash .claude/skills/dbunit-review-code-find/scripts/snapshot.sh . <head> <work dir>/build<N>`. It makes a `git archive` copy with `target/classes`, `target/test-classes` and `cp.txt`. Probes, mutation runs and sweeps all use it.
+Run `bash "${CLAUDE_SKILL_DIR}/scripts/snapshot.sh" . <head> <work dir>/build<N>`. It makes a `git archive` copy with `target/classes`, `target/test-classes` and `cp.txt`. Probes, mutation runs and sweeps all use it.
 
 Never build or edit in the working checkout. Someone else may be working in it, and a review changes nothing there.
 
@@ -59,13 +59,13 @@ Make design and usability explicit angles, not only bugs. Look for:
 
 Read the classes earlier reviews dwelt on too, last if needed. In row re-check mode, re-read each row's code at the head. A row's facts and line numbers go stale; say so when they have moved, and say so when a probe disproves the row.
 
-Pick sweeps from `references/sweeps.md` to fit the range. Usually that means a round trip for any reader or writer change, a mutation sweep for new rules, and EngineTestKit probes for lifecycle code. Always run the rules check of the `dbunit-review-rules` skill on the range; its ERROR hits are findings too.
+Pick sweeps from `references/sweeps.md` to fit the range. Usually that means a round trip for any reader or writer change, a mutation sweep for new rules, and EngineTestKit probes for lifecycle code. Always run the rules check of the `dbunit:review-rules` skill on the range; its ERROR hits are findings too.
 
 ## 4. Prove every behavioral claim
 
 For any claim a finding rests on, write a minimal probe that isolates it and run it before concluding. Include a control case that must pass. Examples of such claims: nesting, shadowing, override order, connection lifecycle, caching, parameter-injection timing, what a reader does with an odd value.
 
-Run each probe with `python -I .claude/skills/dbunit-review-code-find/scripts/run_probe.py --build <snapshot> --probe <Probe>.java`. Also run it with `--classes <released jar>`: whether the defect is also in the last release changes how the fix is committed.
+Run each probe with `python -I "${CLAUDE_SKILL_DIR}/scripts/run_probe.py" --build <snapshot> --probe <Probe>.java`. Also run it with `--classes <released jar>`: whether the defect is also in the last release changes how the fix is committed.
 
 Label each finding with one of these verdicts:
 * **CONFIRMED**: a probe, a test run or a mutation run reproduced it at the head. Prefer this.
@@ -83,7 +83,7 @@ Copy each probe the plan cites into the probes folder, along with `scripts/run_p
 * Very Low: wording, a test gap, or history.
 
 **Commit as.** The processing agent cannot work out placement without the full branch context, so the plan decides it. Follow the commit rules of the repository `CLAUDE.md`:
-* Run `python -I .claude/skills/dbunit-review-code-find/scripts/blame_owners.py . <head> main <file> <from> <to>` on the lines each fix changes.
+* Run `python -I "${CLAUDE_SKILL_DIR}/scripts/blame_owners.py" . <head> main <file> <from> <to>` on the lines each fix changes.
 * Lines owned only by `main` mean an ordinary commit.
 * If the fix is a consequence of a branch commit, it is a `fixup!` of the latest branch owner of the changed lines. The commit that logically caused it is the floor.
 * An `amend!` is needed when the target's message would become untrue.
@@ -101,7 +101,7 @@ Copy each probe the plan cites into the probes folder, along with `scripts/run_p
 
 ## 6. Cross-check, then write
 
-Once the candidates stand, search the considered tables, if the plans folder has them (`*-findings-plan-considered-TODO.adoc` and `-DONE.adoc`, seven cells per row). Use `python -I .claude/skills/dbunit-review-code-find/scripts/considered_rows.py <doc> <regex>...`, and print full rows with `considered_row.py`.
+Once the candidates stand, search the considered tables, if the plans folder has them (`*-findings-plan-considered-TODO.adoc` and `-DONE.adoc`, seven cells per row). Use `python -I "${CLAUDE_SKILL_DIR}/scripts/considered_rows.py" <doc> <regex>...`, and print full rows with `considered_row.py`.
 * A duplicate of a row is not raised again. Name the row under Considered.
 * An earlier Skip may be re-raised with new evidence; say that it is a re-raise and give the evidence.
 
@@ -133,17 +133,17 @@ The plan's option text is shorthand, so the maintainer needs this explanation to
 
 ## Helpers
 
-Start the three read-only helper agents of `.claude/agents/`, which run on Haiku, unless the user says not to:
-* `search` maps where things live and how files relate;
-* `grep` finds every use of a name, and its near misses;
-* `docs` quotes the official API reference for a named version.
+Start this plugin's three read-only helper agents, which run on Haiku, unless the user says not to:
+* `dbunit:search` maps where things live and how files relate;
+* `dbunit:grep` finds every use of a name, and its near misses;
+* `dbunit:docs` quotes the official API reference for a named version.
 
 They have no shell, so give them a `git archive` snapshot and their inputs as files: `git diff --name-status` of the range, the `scripts/flatdiff.py` lists, and the questions. Start them in the background, then probe while they work.
 
-Keep each to two or three narrow questions; a long list makes them slow. Ask `grep` for fragment families, not only exact names: its near-miss section is where stale wording turns up. Ask `docs` to compare docs sentences with the code's behavior; that is where it finds real errors.
+Keep each to two or three narrow questions; a long list makes them slow. Ask `dbunit:grep` for fragment families, not only exact names: its near-miss section is where stale wording turns up. Ask `dbunit:docs` to compare docs sentences with the code's behavior; that is where it finds real errors.
 
 They locate; they don't judge. Re-read every `path:line` a helper reports before relying on it, and say in the plan's Helpers section what each one found.
 
 ## What this skill does not do
 
-It changes no code, commits nothing, creates no issues, edits no considered table, pushes nothing and opens no pull request. Processing the plan is a separate request, handled by `dbunit-review-code-fix`.
+It changes no code, commits nothing, creates no issues, edits no considered table, pushes nothing and opens no pull request. Processing the plan is a separate request, handled by `dbunit:review-code-fix`.

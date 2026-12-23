@@ -1,12 +1,12 @@
 ---
 argument-hint: '[base] [groups to apply]'
-name: dbunit-review-commits-squash
-description: Reviews a dbUnit branch for commits to squash into earlier commits of the same branch, and applies the groups the maintainer approves. It draws candidates from several signals (blame links, follow-up wording, issue halves, late docs and tests, code added then removed), keeps only churn on one topic, proves each group with a merge-tree replay and a compile of every changed commit, and writes a commit squash analysis AsciiDoc with Claude Recommendation, Skip Reason and Status columns. Use it whenever the user asks in the dbUnit repo to review, analyze or clean up a branch's commits for squashing, find squash candidates or churn, consolidate commits per feature or fix, apply squash groups, or re-run a squash review after a round. Do not use it to fold existing fixup! or amend! commits with an autosquash (the dbunit-review-code-fix skill and CLAUDE.md cover that), or to place a new fix while committing, or to check that messages and changes.xml are accurate (dbunit-review-commits-accuracy).
+name: review-commits-squash
+description: Reviews a dbUnit branch for commits to squash into earlier commits of the same branch, and applies the groups the maintainer approves. It draws candidates from several signals (blame links, follow-up wording, issue halves, late docs and tests, code added then removed), keeps only churn on one topic, proves each group with a merge-tree replay and a compile of every changed commit, and writes a commit squash analysis AsciiDoc with Claude Recommendation, Skip Reason and Status columns. Use it whenever the user asks in a dbUnit repository to review, analyze, or clean up a branch's commits for squashing, find squash candidates or churn, consolidate commits per feature or fix, apply squash groups, or re-run a squash review after a round. Do not use it to fold existing fixup! or amend! commits with an autosquash (the dbunit:review-code-fix skill and CLAUDE.md cover that), or to place a new fix while committing, or to check that messages and changes.xml are accurate (dbunit:review-commits-accuracy).
 ---
 
 # Review a dbUnit branch for squashing
 
-Paths such as `scripts/` are relative to this skill's folder, `.claude/skills/dbunit-review-commits-squash/` in the repository. The shell starts at the repository root. Run every Python script as `python -I -X utf8 <script>`: on Windows the console code page cannot print every character in commit messages.
+Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. Run every Python script as `python -I -X utf8 <script>`: on Windows the console code page cannot print every character in commit messages.
 
 ## What the maintainer wants
 
@@ -19,13 +19,13 @@ The rules for history rewrites are in the "Commits" section of the repository `C
 
 ## Settings
 
-`DBUNIT_PLANS_DIR` (set in `.claude/settings.local.json` under `"env"`) is the folder for the analysis doc. If it is unset, ask where to write it. Name the doc `<branch>-commit-squash-analysis.adoc` and write it as you go, section by section, so that a lost session loses nothing.
+`DBUNIT_PLANS_DIR` (set in the repository's `.claude/settings.local.json` under `"env"`) is the folder for the analysis doc. If it is unset, ask where to write it. Name the doc `<branch>-commit-squash-analysis.adoc` and write it as you go, section by section, so that a lost session loses nothing.
 
 ## 1. Fix the range
 
 * **Head.** Run `git log --oneline -1` before you start and again before you write hashes. The maintainer may rewrite the branch in the same checkout while you work.
 * **Base.** Use `git merge-base <branch> origin/main` unless the user names another base. Never rewrite `main`, a release tag or a released commit, so a fold target must lie inside the range.
-* **Facts.** Run `bash scripts/range_facts.sh . <base> <head>`. It stops on merge commits, a release tag inside the range, or a head already on main. It also lists:
+* **Facts.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/range_facts.sh" . <base> <head>`. It stops on merge commits, a release tag inside the range, or a head already on main. It also lists:
   * the commits per author;
   * commits whose patch is already on a release branch, which stay as they are;
   * repeated subjects, whose commits you must address by SHA;
@@ -37,7 +37,7 @@ The rules for history rewrites are in the "Commits" section of the repository `C
 
 No single signal is enough, and each one finds pairs the others miss. Gather candidates from all of them, then judge each candidate by topic in step 3.
 
-1. **Blame links.** Run `python -I -X utf8 scripts/blame_deps.py . <base> <head> <work>/blame-deps.json` in the background (it takes minutes). Then print it with `scripts/deps_view.py <json> 2`. A line like `L rewrites T: n lines` means commit L changed lines that commit T wrote. Links of two lines or more are the main source. A one-line link is often only a neighbouring insertion, but it counts when both messages name the same behavior. Changelog links are listed apart, because each new action sits next to the previous one.
+1. **Blame links.** Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/blame_deps.py" . <base> <head> <work>/blame-deps.json` in the background (it takes minutes). Then print it with `scripts/deps_view.py <json> 2`. A line like `L rewrites T: n lines` means commit L changed lines that commit T wrote. Links of two lines or more are the main source. A one-line link is often only a neighbouring insertion, but it counts when both messages name the same behavior. Changelog links are listed apart, because each new action sits next to the previous one.
    Example: 190 rewrote 18 lines of 181, and both concern a collecting failure handler failing the test.
 2. **Follow-up wording.** Read every message. Look for one commit that names another's work: "as X does", "the oldest-supported-versions job", "fixes what N left open", "without this, N is a regression", or a class or method that the earlier commit added.
    Example: "as the release sites already do" tied a third site of one bug to the first two.
@@ -45,13 +45,13 @@ No single signal is enough, and each one finds pairs the others miss. Gather can
 4. **Late docs, tests and changelog.** A commit that only documents, tests or records an earlier commit's change of the same range belongs with it.
    Example: two docs commits explained the behavior a transaction fix left.
 5. **Regression fixes.** A later commit that makes an earlier commit of the range work, such as quoting the column names a new select introduced.
-6. **Code added then removed.** Run `python -I -X utf8 scripts/added_removed.py . <base> <head>`. A method added by one commit and deleted by a later one is churn that blame can miss when the later commit deletes the whole block.
+6. **Code added then removed.** Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/added_removed.py" . <base> <head>`. A method added by one commit and deleted by a later one is churn that blame can miss when the later commit deletes the whole block.
    Example: this found a rename commit whose helper the redesign of the same day deleted.
 7. **Same file, same topic, no shared lines.** For each file, list the range's commits on it (`git log --oneline <base>..<head> -- <file>`) and read what each changed (`git show`). Blame only shows line overlap. A commit on the same topic can edit a neighbouring section, as two "Update CLAUDE.md" commits did.
-8. **Helper leads.** Run `bash scripts/helper_inputs.sh . <base> <head> <work>/helpers`. Start the three read-only helper agents of `.claude/agents/` on it, unless the user says not to:
-   * `search` maps commits to feature areas and lists the shared files per area;
-   * `grep` finds file, issue and wording chains across the messages and name-status lists;
-   * `docs` quotes the git or GitHub reference where a rule depends on it.
+8. **Helper leads.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/helper_inputs.sh" . <base> <head> <work>/helpers`. Start this plugin's three read-only helper agents on it, unless the user says not to:
+   * `dbunit:search` maps commits to feature areas and lists the shared files per area;
+   * `dbunit:grep` finds file, issue, and wording chains across the messages and name-status lists;
+   * `dbunit:docs` quotes the git or GitHub reference where a rule depends on it.
 
    Their output is leads only. Replay and judge every pair yourself, and drop their file-only pairs, which are the same class with a different problem.
 
@@ -82,14 +82,14 @@ A group whose members are the same change split over commits is Do, even when th
 
 ## 5. Prove each candidate
 
-Work in a throwaway shared clone, never in the checkout: `bash scripts/make_clone.sh . <work>/clone <base> <head>`. The clone scripts read `base..tip` there, and nothing they do moves a ref of the working repository.
+Work in a throwaway shared clone, never in the checkout: `bash "${CLAUDE_SKILL_DIR}/scripts/make_clone.sh" . <work>/clone <base> <head>`. The clone scripts read `base..tip` there, and nothing they do moves a ref of the working repository.
 
 Write the candidates to a plan file, one group per line: `NAME: [late] n n n [@by=n]`. Then:
 
-1. **Blame feasibility.** Run `python -I -X utf8 scripts/check_groups.py <json> <plan>`.
+1. **Blame feasibility.** Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/check_groups.py" <json> <plan>`.
    * An early landing puts the group at its first member, so the later members move back. A late landing puts it at its last member, so the earlier members move forward.
    * The script reports each landing's blockers. It also flags commits of other authors inside the span, which the move replays on a new parent.
-2. **Replay.** `python -I -X utf8 scripts/replay_group.py <clone> <plan>` replays each group alone with `git merge-tree`, and `scripts/replay_all.py <clone> <plan> <out>` replays them all together. A conflict in the changelog alone is not a blocker, because the build word-merges it.
+2. **Replay.** `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/replay_group.py" <clone> <plan>` replays each group alone with `git merge-tree`, and `scripts/replay_all.py <clone> <plan> <out>` replays them all together. A conflict in the changelog alone is not a blocker, because the build word-merges it.
 3. **Unblocking.** If neither landing replays, try these in order:
    1. **The other landing.**
    2. **Move the blocker.** Find a commit inside the span whose code no later commit touches, and move it past the group. Edit `order.txt` by hand for this (see step 4). Example: "Remove ConnectionPreservingOperationListener" moved to just after the group that removed its last user.
@@ -100,14 +100,14 @@ Write the candidates to a plan file, one group per line: `NAME: [late] n n n [@b
    * `rev <n> <pairs.tsv>` uses it with the moved edits undone by `changelog_reverse.py`.
 4. **Build and compile.** `scripts/mk_order.py <clone> <plan> order.txt` turns the plan into an explicit order, which you may edit. `scripts/build_order.py <clone> order.txt <msgdir> <ref>` builds it in the clone. It reuses the unchanged commits before the first group, so their SHAs stay. It writes `<ref>-changed.txt` in the current directory, every commit whose tree the branch never had: it compares with `orig`, the branch as `make_clone.sh` found it, so a split half's tree is new too, also in a commit before the first group.
 
-   Compile every one of them with `bash scripts/compile_changed.sh <clone> <short worktree path> <ref>-changed.txt <result>`. This includes the commits between a group's members, whose trees never existed before. The script verifies each checkout and skips trees already built.
+   Compile every one of them with `bash "${CLAUDE_SKILL_DIR}/scripts/compile_changed.sh" <clone> <short worktree path> <ref>-changed.txt <result>`. This includes the commits between a group's members, whose trees never existed before. The script verifies each checkout and skips trees already built.
 
    A clean replay is not proof. In the first real use:
    * a group did not compile without a member that blame did not link;
    * a late landing broke the 13 commits between its members;
    * a moved test needed an import that an unmoved commit adds.
 
-   Only the compile found these. This compile rule is for reorders and squashes. For a round of fixups, the dbunit-review-code-fix skill's lighter checks are enough.
+   Only the compile found these. This compile rule is for reorders and squashes. For a round of fixups, the dbunit:review-code-fix skill's lighter checks are enough.
 5. **Pick one.** When two groups share a commit, `plan.py` refuses the plan. Choose one group, and mark the other "Taken by another group".
 
 Run long jobs in the background and wait for the completion notice.
@@ -128,12 +128,12 @@ Report the Do set, its commit count before and after, the cross-author rows that
 ## 8. Apply, when told to
 
 1. Run `git log --oneline -1` and check that the head is still the one the analysis used. If it moved, rebuild on the new head first. A head that only gained commits needs only the new steps checked.
-2. **Messages.** Write `<msgdir>/bodies.txt`: per group, `@@@ NAME n n n [+co]`, then a subject and body that describe the combined final state, as `CLAUDE.md` says. Never write the history of the members into it. Run `python -I -X utf8 scripts/assemble_msgs.py <clone> <msgdir>`. It adds the members' trailers, deduplicated, in one footer block in the `CLAUDE.md` order, and checks the format rules. Show the messages to the maintainer before moving the branch.
+2. **Messages.** Write `<msgdir>/bodies.txt`: per group, `@@@ NAME n n n [+co]`, then a subject and body that describe the combined final state, as `CLAUDE.md` says. Never write the history of the members into it. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/assemble_msgs.py" <clone> <msgdir>`. It adds the members' trailers, deduplicated, in one footer block in the `CLAUDE.md` order, and checks the format rules. Show the messages to the maintainer before moving the branch.
 3. Build the final history with the message files, then compile every changed commit (step 5.4). Reuse the OK trees of earlier builds.
 4. Make a backup branch: `git branch <prefix>backup/<branch>-<yyyymmdd>-pre<round> <head>`, with the person's branch prefix that CLAUDE.md describes.
 5. Bring the commits over and check them:
    * `git fetch <clone> <ref>`;
-   * `bash scripts/verify_rewrite.sh . <base> <head> FETCH_HEAD`.
+   * `bash "${CLAUDE_SKILL_DIR}/scripts/verify_rewrite.sh" . <base> <head> FETCH_HEAD`.
 
    It must report an equal tree, the base and every release tag still ancestors, and the author counts you expect. It must also report no unchanged commit with a new author or date, and no leftover commit.
 6. Move the branch with a compare-and-swap, so that a concurrent change by the maintainer is not overwritten: `git update-ref -m "squash <round>" refs/heads/<branch> <new> <head>`. The trees are equal, so the index and the working tree stay clean.

@@ -1,0 +1,59 @@
+# dbUnit Claude Code plugins
+
+This repository holds the [Claude Code](https://code.claude.com/docs) skills and agents that all dbUnit repositories share, so that each one has a single definition. A change here reaches every repository.
+
+It is a plugin marketplace named `dbunit` with one plugin, also named `dbunit`.
+
+| Skill | What it does |
+|---|---|
+| `/dbunit:review-rules` | Checks a commit range against the written rules: commit messages, `changes.xml`, Java and test conventions, site pages, and line endings. |
+| `/dbunit:review-code-find` | Reviews a branch and writes a findings plan, with a probe behind each claim. |
+| `/dbunit:review-code-fix` | Carries out a findings plan, test first. |
+| `/dbunit:review-commits-accuracy` | Checks that each commit message and each `changes.xml` action is true of the code. |
+| `/dbunit:review-commits-squash` | Finds the commits of a branch to squash, proves each group, and applies the approved ones. |
+
+The agents `dbunit:search`, `dbunit:grep`, and `dbunit:docs` are read-only helpers for these skills.
+
+## Install
+
+Run this once on each computer:
+
+```
+claude plugin marketplace add dbunit/dbunit-claude-plugins
+claude plugin install dbunit@dbunit
+```
+
+To let a dbUnit repository offer the plugin to everyone who works on it, commit this as its `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "dbunit": {
+      "source": { "source": "github", "repo": "dbunit/dbunit-claude-plugins" },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": { "dbunit@dbunit": true }
+}
+```
+
+The plugin has no version number, so each new commit on `main` is an update. With `autoUpdate`, Claude Code fetches it by itself, and the next session uses it.
+
+## What the skills need
+
+* Python 3 as `python`, Git 2.40 or later, and `bash` (on Windows, Git for Windows).
+* The JDK that the repository's own build needs, in `JAVA_HOME`.
+* The [GitHub CLI](https://cli.github.com), signed in, for the checks that read issues.
+* One normal build of the repository on this computer first: the scripts run Maven offline.
+* `unzip` in Git Bash, the first time a script runs `./mvnw`. Without it, the Maven wrapper reports that the distribution "might be compromised".
+* `DBUNIT_PLANS_DIR`, the folder for the review documents of a repository. Set it under `"env"` in the repository's `.claude/settings.local.json`, which is not committed.
+
+## Change a skill
+
+* **Paths.** A `SKILL.md` names its own folder `${CLAUDE_SKILL_DIR}` and the plugin's folder `${CLAUDE_PLUGIN_ROOT}`. Claude Code replaces these only in a `SKILL.md`, so the reference files write `<plugin>`.
+* **Try a change** before you commit it: `claude --plugin-dir <this folder>/plugins/dbunit`, started in a dbUnit repository.
+* **Test it.** Run `claude plugin validate plugins/dbunit`, and the `test_*.py` script next to each script you changed: `python -I -X utf8 <test script> <empty folder>`.
+
+## License
+
+GNU Lesser General Public License, version 2.1, as for dbUnit. See `LICENSE.txt`.
