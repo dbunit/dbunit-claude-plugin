@@ -9,6 +9,7 @@ It is a plugin marketplace named `dbunit` with one plugin, also named `dbunit`.
 | `/dbunit:review-rules` | Checks a commit range against the written rules: commit messages, `changes.xml`, Java and test conventions, site pages, and line endings. |
 | `/dbunit:review-code-find` | Reviews a branch and writes a findings plan, with a probe behind each claim. |
 | `/dbunit:review-code-fix` | Carries out a findings plan, test first. |
+| `/dbunit:review-considered` | Keeps the tables of the candidates that reviews looked at and did not report. |
 | `/dbunit:review-commits-accuracy` | Checks that each commit message and each `changes.xml` action is true of the code. |
 | `/dbunit:review-commits-squash` | Finds the commits of a branch to squash, proves each group, and applies the approved ones. |
 | `/dbunit:issue-create` | Prepares a GitHub issue, checks it for duplicates and released code, and creates it once you approve. |
@@ -61,7 +62,8 @@ The plugin has no version number, so each new commit on `main` is an update. Wit
 
 ## Change a skill
 
-* **What differs between repositories** is in `plugins/dbunit/repos/<repository>.md`: the release tags, the build and check commands, the rules to leave out, and the sweeps that apply. Change those facts there, not in a skill. A new repository needs a new file.
+* **What differs between repositories** is in `plugins/dbunit/repos/<repository>.md`: the release tags, the build and check commands, the rules to leave out, and the sweeps that apply. Change those facts there, not in a skill. A new repository needs a new file. The JSON file next to it holds what the scripts read: the issue labels of the commit scopes, and the number of the project board.
+* **The scripts** take the GitHub repository and the release tags from `plugins/dbunit/scripts/dbunit_repository.py`, so none of them names a repository.
 * **Paths.** A `SKILL.md` names its own folder `${CLAUDE_SKILL_DIR}` and the plugin's folder `${CLAUDE_PLUGIN_ROOT}`. Claude Code replaces these only in a `SKILL.md`, so the reference files write `<plugin>`.
 * **Try a change** before you commit it: `claude --plugin-dir <this folder>/plugins/dbunit`, started in a dbUnit repository.
 * **Test it.** Run `claude plugin validate plugins/dbunit`, and the `test_*.py` script next to each script you changed: `python -I -X utf8 <test script> <empty folder>`.
