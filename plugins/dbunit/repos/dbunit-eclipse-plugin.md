@@ -13,7 +13,7 @@
 * **Site.** Build it in a throwaway copy with `./mvnw -N clean site`, and read the changed pages under `target/site`.
 * **CI.** `build-any-branch.yml`: the job "Build and test" against the baseline and the latest Eclipse release, each with all tests, SpotBugs, Error Prone, and PMD. It can start by hand. Reproduce with `./mvnw clean verify`, for the latest release with `-Platest-target`. After a failure, `gh run download <id> -R dbunit/dbunit-eclipse-plugin -n test-results-0` (the baseline) or `-n test-results-1` (the latest) gives the test reports and the workbench log. Only the first part of `known-causes.md` applies. `publish-site.yml` publishes the site.
 * **Releases.** Every release so far shipped from `main`, the patch 1.0.1 too, and there is no release branch. `issue_status.py` expects the next minor release for work on `main`: when the maintainer plans a patch release from `main`, that patch is the right milestone, and the difference is no mistake.
-* **Issues.** Label groups `area:`, `format:`, `os:`, and `type:`. No project board is known, and the `CLAUDE.md` does not ask to change an issue when its commit lands: offer it.
+* **Issues.** Label groups `area:`, `format:`, `os:`, and `type:`. The project board is project 6, "dbunit-eclipse-plugin Kanban". The `CLAUDE.md` does not ask to change an issue when its commit lands: offer it.
 
 ## Rules reviews keep catching
 
