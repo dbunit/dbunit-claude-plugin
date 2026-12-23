@@ -31,7 +31,8 @@ toc::[]
 * *Before reporting the commits clean*, run <the tip checks and the database checks of the repository, copied here as commands from its file in the plugin's `repos` folder>, and rerun the probes on a compiled copy of the fixed tree.
 * Do not change the considered tables on the strength of this plan alone. The <<considered>> bullets marked *no action* are checks this plan ran and found clean; they stay in this plan and go into neither table. Only open ones become TODO rows.
 * Line numbers refer to the files at `<head sha>`.
-* Keep the Status column of the Summary current as each item lands (`TODO`, `Doing`, `Partial Done`, `Done <hash>`, `No action`), and add a flat `== Processing log`, one bullet per finding.
+* Keep the Status column of the Summary current as each item lands (`TODO`, `Doing`, `Partial Done`, `Done <hash>`, `No action`).
+* Write what belongs to one finding in its *Processed* paragraph: the option, the commits, the issue, its tests, and any deviation. Write what belongs to the whole plan in a flat `== Processing log` after the findings: the autosquash dry run, the checks at the tip, the database runs, and the squash. The log has no bullet per finding.
 * Do not push and do not open a pull request unless told to.
 
 == Summary

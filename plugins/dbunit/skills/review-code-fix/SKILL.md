@@ -83,7 +83,8 @@ Run long jobs in the background and wait for the completion notice; polling them
 
 **In the plan doc**, edited with `crlf_edit.py`:
 * Flip each Summary Status cell as its commit lands, not at the end. Use exactly `TODO`, `Doing`, `Partial Done`, `Done <hash>` or `No action`.
-* Add a `*Processed (<date>).*` paragraph under each finding. Cover the option taken, the commits, the issue, the verification, and any deviation with its reason.
+* Write what belongs to one finding in a `*Processed (<date>).*` paragraph under it: the option, the commits, the issue, its tests, and any deviation with its reason.
+* Write what belongs to the whole plan in a flat `== Processing log` after the findings: the autosquash dry run, the checks at the tip, the database runs, and the squash. The log has no bullet per finding.
 * Add a `|Processed |` row to the header table: the date, the options, the number of commits, "nothing is pushed", and the backup branch.
 
 **Leave alone.** Don't move the plan or touch a considered table; those are separate requests.
