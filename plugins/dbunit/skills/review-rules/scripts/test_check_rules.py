@@ -3,8 +3,8 @@ a commit that follows them all.
 
 usage: test_check_rules.py <empty work dir>
 
-It builds a throwaway git repository in <work dir> with a good and a bad branch, runs
-check_rules.py on each and prints what is missing or unexpected. Exit 0 means every rule
+It builds a throwaway git repository in <work dir> with a good and a bad branch, and one with the
+sources in a module, runs check_rules.py on each and prints what is missing or unexpected. Exit 0 means every rule
 behaved. Run it after every change to check_rules.py, and give a new rule a bad and a good case.
 """
 import json
@@ -341,6 +341,16 @@ human_bump = g("rev-parse", "HEAD").strip()[:9]
 bad = run("bad")
 with open(os.path.join(root, "out.json"), encoding="utf-8") as f:
     capital_hits = json.load(f)["hits"].get("subject-capital", [])
+# ---- the sources of a module, at any depth; those of an example project under src/ are neither
+g("checkout", "-q", "-B", "module", base)
+FINAL = "package a;\npublic final class %s\n{\n    private int a;\n    private static final Logger LOG = null;\n}\n"
+w("bundles/m/src/main/java/a/Mod.java", FINAL % "Mod")
+w("src/example/src/main/java/a/Sample.java", FINAL % "Sample")
+commit("feat: Add a module\n\n* Add it.")
+w("bundles/m/src/test/java/a/ModTest.java", "package a;\nclass ModTest\n{\n    @Test\n    void wrongName()\n    {\n    }\n}\n")
+commit("test: Test the module\n\n* Test it.")
+module = run("module")
+expected_module = {"final-class": 1, "javadoc-missing": 1, "logger-first": 2, "test-method-name": 1, "no-test-change": 1}
 expected_bad = {"subject-format", "subject-type", "subject-scope", "subject-length", "subject-period",
     "subject-issue-number", "subject-imperative", "body-wrap", "bullet-dash", "bullet-period", "bullet-indent",
     "bullet-blank-line", "body-markdown", "body-filler", "footer-split", "footer-refs-format", "footer-order",
@@ -369,6 +379,8 @@ if unexpected:
     problems.append(f"unexpected on the bad branch: {unexpected}")
 if not any(h["where"].startswith(human_bump) for h in capital_hits):
     problems.append("subject-capital did not fire on a person's commit with Dependabot's message")
+if module != expected_module:
+    problems.append(f"fired in a module: {module}, expected {expected_module}")
 if bad.get("final-class") != 1:
     problems.append(f"final-class fired {bad.get('final-class')} times, expected 1 (BadUtils)")
 if bad.get("eol-crlf-blob") != 2:

@@ -3,7 +3,7 @@ import subprocess, re, sys, os
 repo, base, snap, out = sys.argv[1:5]
 
 raw = subprocess.run(
-    ["git", "-C", repo, "log", "-p", "-M", "-U0", "--no-color", "--format=COMMIT %h %s", base + "..HEAD", "--", "src/main"],
+    ["git", "-C", repo, "log", "-p", "-M", "-U0", "--no-color", "--format=COMMIT %h %s", base + "..HEAD", "--", ":(glob)**/src/main/**"],
     capture_output=True).stdout.decode("utf-8", "replace")
 
 type_decl = re.compile(r"^-\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public|protected|private|abstract|static|final|sealed|\s)*\s*(?:class|interface|enum|@interface|record)\s+(\w+)")
@@ -27,9 +27,13 @@ for line in raw.splitlines():
                 names.setdefault(n, commit)
             break
 
-# whole HEAD text of src/main (code, javadoc, comments) to test "still present"
+# whole HEAD text of every module's src/main (code, javadoc, comments) to test "still present"
 blob_parts = []
-for root, _, files in os.walk(os.path.join(snap, "src", "main")):
+main_source = re.compile(r"^(?:(?!src/)[^/]+/)*src/main(/|$)")
+for root, dirs, files in os.walk(snap):
+    dirs[:] = [d for d in dirs if d not in ("target", ".git")]
+    if not main_source.match(os.path.relpath(root, snap).replace(os.sep, "/")):
+        continue
     for f in files:
         if f.endswith((".java", ".xml", ".properties")):
             with open(os.path.join(root, f), encoding="utf-8", errors="replace") as fh:

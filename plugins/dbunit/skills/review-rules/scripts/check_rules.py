@@ -8,7 +8,8 @@ the CRLF working tree. Content rules look at added lines only, so legacy code do
 drown the signal. Each hit is ERROR (breaks a written rule), WARN (a heuristic: judge it)
 or NOTE (leftover fixup!/amend!/squash! commits; ERROR with --strict, for a merge check).
 The commit types and scopes are read from CLAUDE.md at <head>. --skip leaves out rules that the
-repository does not have, and the output names them. The line-ending rule reads the
+repository does not have, and the output names them. Main and test sources are found in every
+module of a multi-module repository. The line-ending rule reads the
 attributes at <head> with git check-attr --source, which needs git 2.40 or later.
 """
 import difflib
@@ -40,6 +41,9 @@ TEXT_EXTENSIONS = (".java", ".xml", ".adoc", ".md", ".py", ".properties", ".sql"
 NOT_IMPERATIVE_OK = {"Process", "Address", "Pass", "Access", "Bias", "Express", "Discuss", "Bypass",
                      "Suppress", "Compress", "Miss", "Toss", "Gloss", "Focus", "Canvas", "Alias"}
 LOGGER_FIELD = re.compile(r"\b(static\s+final|final\s+static)\s+(\w+\.)*Logger\s+\w+\s*=")
+# The first src folder of the path decides, so the sources of an example project under src/ are neither.
+MAIN_PATH = re.compile(r"^(?:(?!src/)[^/]+/)*src/main/")
+TEST_PATH = re.compile(r"^(?:(?!src/)[^/]+/)*src/test/")
 WINDOWS_SCRIPTS = (".cmd", ".bat")
 TEST_ANNOTATIONS = re.compile(r"^\s*@(?:[\w.]+\.)?(Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b")
 
@@ -294,8 +298,8 @@ def guards_identity(lines, index):
 def check_java(rep, repo, head, path, added, new_file):
     lines = blob_lines(repo, head, path) or []
     added_nos = {n for n, _ in added}
-    in_test = path.startswith("src/test/")
-    in_main = path.startswith("src/main/")
+    in_test = bool(TEST_PATH.match(path))
+    in_main = bool(MAIN_PATH.match(path))
     for n, text in added:
         where = f"{path}:{n}"
         if re.match(r"^\s*import\s+(static\s+)?(org\.junit\.(?!jupiter|platform)|junit\.framework|org\.testng)", text):
@@ -624,8 +628,8 @@ def check_commit_links(rep, repo, sha, info, head_issues):
     added_issues -= moved_issues
     for issue in sorted(added_issues - info["refs"]):
         rep.add("WARN", "changes-xml-without-refs", info["where"], f"adds a changes.xml action for {issue} without 'Refs: {issue}'")
-    touches_main = any(f.startswith("src/main/java/") for f in files)
-    touches_test = any(f.startswith("src/test/") for f in files)
+    touches_main = any(MAIN_PATH.match(f) and "/src/main/java/" in "/" + f for f in files)
+    touches_test = any(TEST_PATH.match(f) for f in files)
     if info["type"] in ("feat", "fix") and touches_main and not touches_test:
         rep.add("WARN", "no-test-change", info["where"], "feat/fix changes src/main without a test change")
     missing = sorted(i for i in info["refs"] if i not in head_issues)

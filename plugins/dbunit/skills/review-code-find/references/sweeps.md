@@ -75,4 +75,4 @@ Load a valid and a malformed file through every file-based dataset class and loa
 
 ## Flat diff lists for helpers
 
-`python -I scripts/flatdiff.py <repo> <base> <head> <out prefix> src/main src/site`: `path:line:text` lists of added and removed lines, which read-only helpers can grep without a shell.
+`python -I scripts/flatdiff.py <repo> <base> <head> <out prefix> ':(glob)**/src/main/**' src/site`: `path:line:text` lists of added and removed lines, which read-only helpers can grep without a shell.

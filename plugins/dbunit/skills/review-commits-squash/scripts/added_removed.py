@@ -4,7 +4,7 @@ and absent from that source tree at the head. Such a pair is churn that blame ca
 removing commit deletes the whole block.
 
 usage: python -I -X utf8 added_removed.py <repo> <base> <head>
-env:   SQUASH_SRC  source root to scan (default src/main/java); Java declarations only
+env:   SQUASH_SRC  git pathspec to scan (default: src/main/java of every module); Java declarations only
 """
 import collections
 import os
@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 R, BASE, HEAD = sys.argv[1:4]
-SRC = os.environ.get("SQUASH_SRC", "src/main/java")
+SRC = os.environ.get("SQUASH_SRC", ":(glob)**/src/main/java/**")
 
 
 def git(*a):
