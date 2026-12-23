@@ -71,4 +71,4 @@ Before calling a failing test a real failure, check these:
 
 ## The oldest-supported-versions job
 
-It compiles against JUnit Jupiter 5.7.0 and Spring Framework 6.2.0 and runs the binding and YAML tests against them and SnakeYAML 1.26. A failure there means the code calls an API newer than the documented minimum, or a test relies on newer behavior. The fix is code that works on the minimum, or a raised minimum in the docs and the workflow together, which is the maintainer's decision.
+It compiles against JUnit Jupiter 5.7.0 and runs the extension tests against it, the YAML tests against SnakeYAML 1.26, and the JSON tests against Jackson 2.9.4. The branch's workflow file has the versions; an older branch may not have the job. A failure there means the code calls an API newer than the documented minimum, or a test relies on newer behavior. The fix is code that works on the minimum, or a raised minimum in the docs and the workflow together, which is the maintainer's decision.

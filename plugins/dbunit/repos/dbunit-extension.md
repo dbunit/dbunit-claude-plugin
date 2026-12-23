@@ -8,7 +8,7 @@ The script defaults fit this repository.
 * **Credit check.** It applies.
 * **Snapshot for probes.** `snapshot.sh . <sha> <dir>`, with no Maven arguments.
 * **Compiling one commit.** The default command of `compile_changed.sh`.
-* **Tip checks.** `verify_copy.sh . <work dir> <name>`, with no steps. It runs the unit suite, javadoc, checkstyle, `changes:changes-validate`, and a test compile against the oldest supported versions (`-Poldest-supported-versions`), which fails on a JUnit or Spring API newer than the documented minimum. Expect no new javadoc warnings and 0 checkstyle errors. Also run `SiteAsciiDocTest` after doc edits.
+* **Tip checks.** `verify_copy.sh . <work dir> <name>`, with no steps. It runs the unit suite, javadoc, checkstyle, `changes:changes-validate`, and a test compile against the oldest supported versions (`-Poldest-supported-versions`), which fails on a JUnit API newer than the documented minimum. Expect no new javadoc warnings and 0 checkstyle errors. Also run `SiteAsciiDocTest` after doc edits.
 * **Database checks.** Run the touched ITs on hsqldb and on the database the change is about, and the whole IT suite on hsqldb. CI runs every profile after the push.
 
   Run the touched ITs on every profile first when the change alters, for more than one database, the SQL that dbUnit sends, the JDBC metadata it reads, or how it reads or writes a column value. Do this once, on the finished work, not after each commit. When in doubt, leave it to CI.
@@ -17,7 +17,7 @@ The script defaults fit this repository.
 * **Sweeps.** All of `sweeps.md`.
 * **Checks while working.** `./mvnw clean test` is the whole unit suite, and `./mvnw -o test -Dtest=<Class>` one class. The unit tests run in Europe/Berlin (the pom's `test.timezone`).
 * **Site.** Build it in a throwaway copy with `./mvnw clean package site -DskipTests`, and read the changed pages under `target/site`.
-* **CI.** `build-any-branch-with-all-dbs.yml`: the compile and the unit tests, the oldest supported versions, and the ITs of each profile of `database-profiles.txt`, in UTC. It can start by hand. Both parts of `known-causes.md` apply. `publish-docs.yml` publishes the site.
+* **CI.** `build-any-branch-with-all-dbs.yml`: the compile and the unit tests, the oldest supported versions, and the ITs of each profile of `database-profiles.txt`, in UTC. It can start by hand. Both parts of `known-causes.md` apply. `publish-docs.yml` publishes the site, from `main` only.
 * **Releases.** A minor release ships from `main`, and a patch release from `releases/<x.y>.x`.
 * **Issues.** Label groups `area:`, `db:`, `format:`, and `type:`. The project board is project 5, "dbunit-extension Kanban". The `CLAUDE.md` wants an issue's milestone, Status, and assignee set, without asking, when its commit lands. Many issues came from SourceForge.
 
