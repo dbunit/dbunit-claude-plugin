@@ -22,7 +22,7 @@ The dbUnit repositories share this skill, but not their layout, tools, and rules
   * The branch is the plan's.
   * `git log --oneline -1` matches the plan's head.
 
-  The branch may have been rewritten since the plan was written, for example autosquashed. Find the targets by subject (`git log --format='%h %s' main..HEAD | grep -F '<subject>'`) and say that they moved.
+  The branch may have been rewritten since the plan was written, for example autosquashed. Find the targets by subject (`git log --format='%h %s' <base>..HEAD | grep -F '<subject>'`) and say that they moved. Here and below, `<base>` is the release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point.
 * Make a backup branch, `<prefix>backup/<branch>-<yyyymmdd>-preplan<N>`, with the person's branch prefix that CLAUDE.md describes. Work on the plan's branch, never on `main`.
 * **Decisions.** Implement a finding marked *Needs maintainer decision: No* as written. Implement the others only with the option the maintainer chose.
   * "Per your recommendations" means the options marked recommended.
@@ -55,8 +55,8 @@ Deviations and new findings that need a decision become the next findings plan, 
 
 Follow the commit rules of `CLAUDE.md`. They cover message format, fixups, atomic topics, `changes.xml` and other authors' commits. In addition:
 
-**Placement.** Re-check the plan's *Commit as* against the current tree. Run `python -I "${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/blame_owners.py" . HEAD main <file> <from> <to>` on the lines each hunk changes:
-* Lines owned only by `main` get an ordinary commit.
+**Placement.** Re-check the plan's *Commit as* against the current tree. Run `python -I "${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/blame_owners.py" . HEAD <base> <file> <from> <to>` on the lines each hunk changes:
+* Lines owned only by the base get an ordinary commit.
 * Otherwise the change is a `fixup!` of the latest branch owner of the changed lines.
 * A hunk that uses something a later commit added goes into that later commit.
 
@@ -90,7 +90,7 @@ Run long jobs in the background and wait for the completion notice; polling them
 **Leave alone.** Don't move the plan or touch a considered table; those are separate requests.
 
 **Report** in this order:
-1. Take every hash from a fresh `git log --oneline main..HEAD` run after the background work ended. Hashes noted earlier may have moved. If they did, `git reflog --date=iso` and `git patch-id --stable` show what moved.
+1. Take every hash from a fresh `git log --oneline <base>..HEAD` run after the background work ended. Hashes noted earlier may have moved. If they did, `git reflog --date=iso` and `git patch-id --stable` show what moved.
 2. List the commits, the issues, the verification results, and the deviations.
 3. Offer the next steps: the deviations plan, and squashing.
 

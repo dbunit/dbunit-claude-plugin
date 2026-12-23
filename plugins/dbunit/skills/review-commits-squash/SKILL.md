@@ -28,7 +28,7 @@ The dbUnit repositories share this skill, but not their layout, tools, and rules
 ## 1. Fix the range
 
 * **Head.** Run `git log --oneline -1` before you start and again before you write hashes. The maintainer may rewrite the branch in the same checkout while you work.
-* **Base.** Use `git merge-base <branch> origin/main` unless the user names another base. Never rewrite `main`, a release tag or a released commit, so a fold target must lie inside the range.
+* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. The fork point is `git merge-base <branch> origin/main`, and the tag is `git describe --tags --abbrev=0 --match '*-[0-9]*.[0-9]*' <branch>`. The tag is the newer one when `git merge-base --is-ancestor <fork point> <tag>` succeeds. Never rewrite `main`, a release tag or a released commit, so a fold target must lie inside the range.
 * **Facts.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/range_facts.sh" . <base> <head>`. It stops on merge commits, a release tag inside the range, or a head already on main. It also lists:
   * the commits per author;
   * commits whose patch is already on a release branch, which stay as they are;

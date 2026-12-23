@@ -1,6 +1,6 @@
 """Names the commit a change to some lines should fold into, for a finding's "Commit as" row.
 
-usage: python -I blame_owners.py <repo> <tip> <base, usually main> <file> <first line> [last line] [--context N]
+usage: python -I blame_owners.py <repo> <tip> <base: the release tag or the commit of main that the branch grows from> <file> <first line> [last line] [--context N]
 
 Blames the lines at <tip> (plus N context lines on each side, default 0), maps each owning commit to its
 position in `git rev-list --reverse <base>..<tip>`, and prints every owner with the latest branch owner last.

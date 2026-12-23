@@ -42,7 +42,7 @@ Read the feature's checklist (`<feature>-checklist.adoc` next to the decisions d
 
 ## Where each commit goes
 
-For each step, find the commits not yet on `main` that touch its files: `git log --oneline main..HEAD -- <files>`, then `git show` each, and `git blame main..HEAD -L <lines>` for the lines it changes.
+For each step, find the branch's own commits that touch its files: `git log --oneline <base>..HEAD -- <files>`, then `git show` each, and `git blame <base>..HEAD -L <lines>` for the lines it changes. `<base>` is the release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point.
 
 * A change to lines that a branch commit introduced is a `fixup!` of that commit (`amend!` when its message must change).
 * A change to code on `main` or released is a commit of its own.

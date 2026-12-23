@@ -38,7 +38,7 @@ Settle these before reading any code, and ask for any you cannot derive:
   * *row re-check*: chosen rows of a considered TODO table, re-checked at the head.
 * **Focus.** If the user names focus areas, start there and say so in the plan's header. Otherwise review the whole range; don't ask for a focus.
 * **Branch and head.** Run `git log --oneline -1` right before you start, and again before you write hashes into the plan. The branch may be rewritten while you work, for example by an autosquash in the same checkout. A hash from an earlier plan may be orphaned; `git diff <old> HEAD -- <file>` still works on it.
-* **Base.** Use `git merge-base <branch> origin/main` unless the user names another base. Don't trust a remembered fork point.
+* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. The fork point is `git merge-base <branch> origin/main`, and the tag is `git describe --tags --abbrev=0 --match '*-[0-9]*.[0-9]*' <branch>`. The tag is the newer one when `git merge-base --is-ancestor <fork point> <tag>` succeeds. Don't trust a remembered fork point.
 * **The previous release tag.** Use the newest release tag, in the form that the repository's file gives. It is the baseline that decides whether a defect is released.
 * **Plan number.** It is the highest N among `*-findings-plan-N.adoc` anywhere under the plans folder, plus one. If the user names the file, use that name instead.
 * **Where it goes.** Put the plan next to the latest plan of its series, unless the user says otherwise. Its probes go in a `<plan name>-probes` folder next to it.
@@ -87,8 +87,8 @@ Copy each probe the plan cites into the probes folder, along with `scripts/run_p
 * Very Low: wording, a test gap, or history.
 
 **Commit as.** The processing agent cannot work out placement without the full branch context, so the plan decides it. Follow the commit rules of the repository `CLAUDE.md`:
-* Run `python -I "${CLAUDE_SKILL_DIR}/scripts/blame_owners.py" . <head> main <file> <from> <to>` on the lines each fix changes.
-* Lines owned only by `main` mean an ordinary commit.
+* Run `python -I "${CLAUDE_SKILL_DIR}/scripts/blame_owners.py" . <head> <base> <file> <from> <to>` on the lines each fix changes.
+* Lines owned only by the base mean an ordinary commit.
 * If the fix is a consequence of a branch commit, it is a `fixup!` of the latest branch owner of the changed lines. The commit that logically caused it is the floor.
 * An `amend!` is needed when the target's message would become untrue.
 * A hunk that needs an API added by a later commit goes into that later commit.

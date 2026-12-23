@@ -56,7 +56,7 @@ toc::[]
 |Category |bug / design / usability / docs / test gap (<one phrase>)
 |Location |`src/main/java/...java:<from>-<to>` (`method()`, what it does), and the docs pages that state the rule.
 |Introduced by |`<sha>` "<subject>" (branch commit) / on `main` since <version> (`<sha>`, issue <n>).
-|Commit as |`fixup!` of `<sha>` "<subject>" / `amend!` of ... / an ordinary `<type>(<scope>)` commit, as `main` owns the lines. Say how it was decided: the owners of the changed lines from `git blame` at the head, and that no later commit inserts next to them. Unreleased, or documentation only: no issue, no `changes.xml` action. Released: an issue and a `changes.xml` action at the bottom of the release's list.
+|Commit as |`fixup!` of `<sha>` "<subject>" / `amend!` of ... / an ordinary `<type>(<scope>)` commit, as the base owns the lines. Say how it was decided: the owners of the changed lines from `git blame` at the head, and that no later commit inserts next to them. Unreleased, or documentation only: no issue, no `changes.xml` action. Released: an issue and a `changes.xml` action at the bottom of the release's list.
 |Needs maintainer decision |No. / Yes: A (recommended), B or C.
 |===
 
