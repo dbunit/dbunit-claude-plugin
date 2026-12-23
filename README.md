@@ -22,6 +22,8 @@ It is a plugin marketplace named `dbunit` with one plugin, also named `dbunit`.
 | `/dbunit:feature-plan` | Writes the implementation plan of a feature from its requirements and design. |
 | `/dbunit:review-feature-docs` | Reviews the requirements and the design of a feature. |
 
+[The guide to the skills](docs/skills.adoc) says for each one what it does, where it stops for you, what you can say to it, and which ones to run, in which order, before a merge or a release.
+
 The agents `dbunit:search`, `dbunit:grep`, and `dbunit:docs` are read-only helpers for these skills.
 
 `plugins/dbunit/references/feature-documents.adoc` holds the rules for the documents that describe a feature before it is built.
@@ -55,13 +57,15 @@ The plugin has no version number, so each new commit on `main` is an update. Wit
 
 * Python 3 as `python`, Git 2.40 or later, and `bash` (on Windows, Git for Windows).
 * The JDK that the repository's own build needs, in `JAVA_HOME`.
-* The [GitHub CLI](https://cli.github.com), signed in, for the checks that read issues.
+* The [GitHub CLI](https://cli.github.com), signed in, for the skills that read or change GitHub. `/dbunit:review-issues-status` also needs the `read:project` scope, and the `project` scope to change a project Status: `gh auth refresh -h github.com -s read:project,project`.
+* Docker, running, only to verify `dbunit-extension` against the server databases.
 * One normal build of the repository on this computer first: the scripts run Maven offline.
 * `unzip` in Git Bash, the first time a script runs `./mvnw`. Without it, the Maven wrapper reports that the distribution "might be compromised".
-* `DBUNIT_PLANS_DIR`, the folder for the review documents of a repository. Set it under `"env"` in the repository's `.claude/settings.local.json`, which is not committed.
+* `DBUNIT_PLANS_DIR`, the folder for the review documents of a repository. Set it under `"env"` in the repository's `.claude/settings.local.json`, which is not committed. [The guide](docs/skills.adoc#setup) describes this and the other setting.
 
 ## Change a skill
 
+* **The guide.** Update `docs/skills.adoc` and the table above when you add or remove a skill, or change what one does.
 * **What differs between repositories** is in `plugins/dbunit/repos/<repository>.md`: the release tags, the build and check commands, the rules to leave out, and the sweeps that apply. Change those facts there, not in a skill. A new repository needs a new file. The JSON file next to it holds what the scripts read: the issue labels of the commit scopes, and the number of the project board.
 * **The scripts** take the GitHub repository and the release tags from `plugins/dbunit/scripts/dbunit_repository.py`, so none of them names a repository.
 * **Paths.** A `SKILL.md` names its own folder `${CLAUDE_SKILL_DIR}` and the plugin's folder `${CLAUDE_PLUGIN_ROOT}`. Claude Code replaces these only in a `SKILL.md`, so the reference files write `<plugin>`.
