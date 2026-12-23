@@ -35,7 +35,7 @@ claude plugin marketplace add dbunit/dbunit-claude-plugin
 claude plugin install dbunit@dbunit
 ```
 
-To let a dbUnit repository offer the plugin to everyone who works on it, commit this as its `.claude/settings.json`:
+To enable the plugin for everyone who works on a dbUnit repository, commit this as its `.claude/settings.json`. It does not install the plugin, so everyone still runs the two commands above once on each computer.
 
 ```json
 {
