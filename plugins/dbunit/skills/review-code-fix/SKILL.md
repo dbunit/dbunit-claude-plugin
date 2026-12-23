@@ -96,6 +96,8 @@ Run long jobs in the background and wait for the completion notice; polling them
 **Squashing**, only when asked:
 1. Make a backup branch.
 2. Run `GIT_SEQUENCE_EDITOR=true git -c rerere.enabled=false rebase --autosquash <upstream>`, with the upstream that the dry run printed. Without `-i` it needs no editor. Some GUI clients drop `amend!` messages, so use the command line.
+   * When other local branches end inside the range, as in a stack of branches, add `--update-refs`, which moves each of them to its rewritten commit. Without it they keep the unsquashed commits. Back up each of them in step 1, and check in step 3 that each one has its own commits and no leftover fixup.
+   * Git refuses the rebase in a checkout with uncommitted changes. Run it in a clone instead, fetch the result, and move each branch with `git update-ref <ref> <new> <old>`. The tip trees are equal, so the checkout and its uncommitted changes stay as they are.
 3. Check that the tip tree equals the pre-squash tip and that `Refs:` lines survived.
 
 Never push and never open a pull request unless told to.
