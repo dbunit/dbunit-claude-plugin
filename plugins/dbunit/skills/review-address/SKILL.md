@@ -1,19 +1,19 @@
 ---
 argument-hint: '[pull request] [post replies]'
-name: dbunit-review-address
-description: Addresses the review feedback on a dbUnit pull request - from people and from the review bots (Codex, CodeRabbit, Sourcery). It collects every unresolved thread, review summary and conversation comment with all pages fetched, checks each claim against the code instead of trusting it, sorts the items into blocking, suggestion, question and no change, and waits for the maintainer's decisions; then fixes test first as fixup! commits of the pull request commits that introduced each problem, verifies, drafts plain-text replies, and stops before any push. After the maintainer pushes, it checks that the pushed head holds the fixes and every commit the replies cite, then posts the replies. Use it whenever the user asks in the dbUnit repo to address, process, handle, fix or answer PR feedback, review comments or bot findings, or to post the replies after a push. It never pushes, and resolves threads only when asked. Do not use it to review a pull request yourself (dbunit-review-pr) or for a red CI run (dbunit-ci-diagnose).
+name: review-address
+description: Addresses the review feedback on a dbUnit pull request - from people and from the review bots (Codex, CodeRabbit, Sourcery). It collects every unresolved thread, review summary and conversation comment with all pages fetched, checks each claim against the code instead of trusting it, sorts the items into blocking, suggestion, question and no change, and waits for the maintainer's decisions; then fixes test first as fixup! commits of the pull request commits that introduced each problem, verifies, drafts plain-text replies, and stops before any push. After the maintainer pushes, it checks that the pushed head holds the fixes and every commit the replies cite, then posts the replies. Use it whenever the user asks in a dbUnit repository to address, process, handle, fix or answer PR feedback, review comments or bot findings, or to post the replies after a push. It never pushes, and resolves threads only when asked. Do not use it to review a pull request yourself (dbunit:review-pr) or for a red CI run (dbunit:ci-diagnose).
 ---
 
 # Address the review feedback on a dbUnit pull request
 
-Paths such as `scripts/` are relative to this skill's folder, `.claude/skills/dbunit-review-address/` in the repository. The shell starts at the repository root. Run Python as `python -I -X utf8 <script>`. The repository is `dbunit/dbunit-extension`. Keep the work files in a temporary folder, `<work dir>`, never in the repository.
+Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`. The repository is `dbunit/dbunit-extension`. Keep the work files in a temporary folder, `<work dir>`, never in the repository.
 
 Each push re-runs the whole CI matrix and every review bot, whose quotas are small. Address all the feedback of a round before the maintainer pushes once.
 
 ## 1. Collect
 
 ```
-python -I -X utf8 .claude/skills/dbunit-review-address/scripts/review_feedback.py . <n> --out <work dir>/pr<n>
+python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/review_feedback.py" . <n> --out <work dir>/pr<n>
 ```
 
 It fetches the head as `refs/pr/<n>` and prints:
@@ -29,8 +29,8 @@ When it notes that the local branch differs from the head, the maintainer has re
 
 A review comment is a claim. Bots misread code, cite a line the push already fixed, re-check before a push has landed, and repeat a finding in a thread and in a summary. A thread's resolved state proves nothing either way. For each item:
 * Read the code it is about at the local branch, and the commit that introduced it.
-* Prove a behavioral claim with a failing test or a probe (`run_probe.py` of the `dbunit-review-code-find` skill) before calling it a bug.
-* Measure a style claim against CLAUDE.md and the `dbunit-review-rules` checklist, not against the bot's own guideline: where they differ, CLAUDE.md wins.
+* Prove a behavioral claim with a failing test or a probe (`run_probe.py` of the `dbunit:review-code-find` skill) before calling it a bug.
+* Measure a style claim against CLAUDE.md and the `dbunit:review-rules` checklist, not against the bot's own guideline: where they differ, CLAUDE.md wins.
 
 Then sort each into one of these:
 * **Blocking:** a proven bug, a broken dbUnit rule, a failing check.
@@ -45,15 +45,15 @@ Present the list in chat, one line per item with its thread, the verdict, the ev
 * **Test first.** A test that fails for the reported reason, then the fix. Name tests per CLAUDE.md.
 * **Placement,** by CLAUDE.md. A fix of a line a commit of this pull request introduced is a `fixup! <that commit's subject>`. Find it with `git log --oneline <merge base>..HEAD -- <file>` and `git blame` at the local branch; the script's owner line names the commit at the pushed head, whose SHA a rewrite may have changed. Use an `amend!` when the fix makes that commit's message untrue.
 * **A contributor's commit** gets no fixup without the maintainer's approval: make a commit of its own and say why.
-* **Code that is on main or released** gets a commit of its own, with an issue and a `changes.xml` action when users of a release see the change (`dbunit-issue-create`).
+* **Code that is on main or released** gets a commit of its own, with an issue and a `changes.xml` action when users of a release see the change (`dbunit:issue-create`).
 * **Docs and tests** of a fix go in the same commit as the fix.
 
 ## 4. Verify, in proportion
 
 * The touched test classes, then `./mvnw clean test`.
-* For JDBC, SQL, metadata or type handling, the touched ITs on every profile in a throwaway copy: `bash .claude/skills/dbunit-review-code-fix/scripts/its_all_profiles.sh . HEAD <work dir> <IT classes>`.
-* The rules: `python -I -X utf8 .claude/skills/dbunit-review-rules/scripts/check_rules.py . <merge base> HEAD`. A leftover `fixup!` is expected here until the maintainer squashes.
-* An autosquash dry run in a throwaway worktree, as the `dbunit-review-code-fix` skill does: the fixups apply cleanly and the final tree is unchanged.
+* For JDBC, SQL, metadata or type handling, the touched ITs on every profile in a throwaway copy: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`.
+* The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <merge base> HEAD`. A leftover `fixup!` is expected here until the maintainer squashes.
+* An autosquash dry run in a throwaway worktree, as the `dbunit:review-code-fix` skill does: the fixups apply cleanly and the final tree is unchanged.
 
 ## 5. Draft the replies and stop
 
@@ -71,7 +71,7 @@ Report the triage, the commits, the verification and the path of `replies.md`. D
 2. Put the SHAs into the replies: `git log --oneline <merge base>..refs/pr/<n>`, matching each fix by its commit subject.
 3. Dry run:
    ```
-   python -I -X utf8 .claude/skills/dbunit-review-address/scripts/post_replies.py . <n> <work dir>/pr<n>/replies.md
+   python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/post_replies.py" . <n> <work dir>/pr<n>/replies.md
    ```
    It refuses while the local branch is not the pushed head, a reply cites a commit the head does not hold, has a bare `@name` or a signature, or answers a thread that is resolved or not on the pull request.
 4. Show the maintainer the dry run. Posting is public and notifies the reviewers: run it with `--post` only after they approve. It resolves only the threads marked `resolve: yes`, and reads the threads back. Codex never resolves its own threads; CodeRabbit may resolve or re-open one by itself after a push.

@@ -11,8 +11,19 @@ It is a plugin marketplace named `dbunit` with one plugin, also named `dbunit`.
 | `/dbunit:review-code-fix` | Carries out a findings plan, test first. |
 | `/dbunit:review-commits-accuracy` | Checks that each commit message and each `changes.xml` action is true of the code. |
 | `/dbunit:review-commits-squash` | Finds the commits of a branch to squash, proves each group, and applies the approved ones. |
+| `/dbunit:issue-create` | Prepares a GitHub issue, checks it for duplicates and released code, and creates it once you approve. |
+| `/dbunit:issue-work` | Works one issue from the investigation to a verified local commit. |
+| `/dbunit:review-issues-status` | Checks that the state, milestone, labels, and links of each issue fit its commits. |
+| `/dbunit:review-pr` | Checks whether a pull request is ready to merge, or reviews it in full. |
+| `/dbunit:review-address` | Sorts the review feedback on a pull request, fixes it, and posts the replies after your push. |
+| `/dbunit:ci-diagnose` | Finds out why a GitHub Actions run is red. |
+| `/dbunit:feature-decide` | Keeps the open questions of a feature, and walks you through deciding them. |
+| `/dbunit:feature-plan` | Writes the implementation plan of a feature from its requirements and design. |
+| `/dbunit:review-feature-docs` | Reviews the requirements and the design of a feature. |
 
 The agents `dbunit:search`, `dbunit:grep`, and `dbunit:docs` are read-only helpers for these skills.
+
+`plugins/dbunit/references/feature-documents.adoc` holds the rules for the documents that describe a feature before it is built.
 
 ## Install
 

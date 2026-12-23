@@ -1,6 +1,6 @@
 # Feature documents checklist
 
-The judgement items of a review of a feature's requirements and design. `docs/README.adoc` is the source of the rules; this list says how to find a breach and gives an example of each. The script's rule name is in brackets where it helps.
+The judgement items of a review of a feature's requirements and design. `<plugin>/references/feature-documents.adoc` is the source of the rules; this list says how to find a breach and gives an example of each. The script's rule name is in brackets where it helps.
 
 ## Role: does each document do its job
 

@@ -1,14 +1,14 @@
 ---
 argument-hint: '[feature name or document paths] [focus]'
-name: dbunit-review-feature-docs
-description: Reviews a dbUnit feature's requirements and design documents (docs/requirements and docs/designs) against the rules of docs/README.adoc - whether the requirements hold only behaviour and constraints, whether the design holds only how, whether the design meets every requirement, whether the two are consistent with each other and with the code, and whether they are ready to build from. A script does the mechanical checks (IDs, citations, the trace table, mechanism and process wording, serial commas); a checklist covers the judgement, and every behavioural claim is probed. Findings that need a choice become rows in the feature's decisions document. Use it whenever the user asks in the dbUnit repo to review, check, or verify requirements or design documents, whether a design covers the requirements, whether the documents are complete enough to implement, or to find gaps between them. Do not use it to decide the rows it writes (dbunit-feature-decide), to write the implementation plan (dbunit-feature-plan), or to review code for bugs (dbunit-review-code-find).
+name: review-feature-docs
+description: Reviews a dbUnit feature's requirements and design documents (docs/requirements and docs/designs) against the shared rules for feature documents - whether the requirements hold only behaviour and constraints, whether the design holds only how, whether the design meets every requirement, whether the two are consistent with each other and with the code, and whether they are ready to build from. A script does the mechanical checks (IDs, citations, the trace table, mechanism and process wording, serial commas); a checklist covers the judgement, and every behavioural claim is probed. Findings that need a choice become rows in the feature's decisions document. Use it whenever the user asks in a dbUnit repository to review, check, or verify requirements or design documents, whether a design covers the requirements, whether the documents are complete enough to implement, or to find gaps between them. Do not use it to decide the rows it writes (dbunit:feature-decide), to write the implementation plan (dbunit:feature-plan), or to review code for bugs (dbunit:review-code-find).
 ---
 
 # Review a feature's requirements and design
 
-Paths such as `scripts/` and `references/` are relative to this skill's folder, `.claude/skills/dbunit-review-feature-docs/` in the repository. The shell starts at the repository root. Run Python as `python -I -X utf8 <script>`.
+Paths such as `scripts/` and `references/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`.
 
-Read `docs/README.adoc` first: it holds the rules this review applies. `references/feature-docs-checklist.md` holds the judgement items, each with an example of what it finds.
+Read `${CLAUDE_PLUGIN_ROOT}/references/feature-documents.adoc` first: it holds the rules this review applies. `references/feature-docs-checklist.md` holds the judgement items, each with an example of what it finds.
 
 ## What the result is
 
@@ -21,12 +21,12 @@ Read `docs/README.adoc` first: it holds the rules this review applies. `referenc
 * The documents: `docs/requirements/<feature>-requirements.adoc` and `docs/designs/<feature>-design.adoc`. The decisions document is in `$DBUNIT_PLANS_DIR/todo/`, under the release folder; find it by the feature's name.
 * Read the Status cell of every row of the decisions document on disk, as the maintainer edits them. A TODO row that says it changes requirement IDs gates readiness: list each such row with the IDs it changes.
 * Note the head: `git rev-parse --short HEAD`. Every claim about the code is at that commit.
-* Read the feature's checklist, `<feature>-checklist.adoc` next to the decisions document (rules in `docs/README.adoc`).
+* Read the feature's checklist, `<feature>-checklist.adoc` next to the decisions document (rules in `${CLAUDE_PLUGIN_ROOT}/references/feature-documents.adoc`).
 
 ## 2. Run the script
 
 ```
-python -I -X utf8 .claude/skills/dbunit-review-feature-docs/scripts/check_feature_docs.py <requirements> <design> --json <work>/feature-docs.json
+python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/check_feature_docs.py" <requirements> <design> --json <work>/feature-docs.json
 ```
 
 `--not-design SC,DO` (the default) names the ID prefixes whose rows the design does not meet, such as usage scenarios and documentation. The script exits 1 on an ERROR.
@@ -35,7 +35,7 @@ python -I -X utf8 .claude/skills/dbunit-review-feature-docs/scripts/check_featur
 * **WARN** `design-uncited`: the input of step 4. `design-no-trace`: a gap until the trace table exists. `design-unknown-id`: a citation of an ID the requirements lack, often a stale one. `req-internal-type`, `req-mechanism-wording`, `req-process-wording`: read the line; a constraint may name a mechanism on purpose. `req-fails-undefined`: the introduction should define "fails".
 * **NOTE** `serial-comma`: a hint, often a pair or a clause. Read each.
 
-After a change to `check_feature_docs.py`, run `python -I -X utf8 .claude/skills/dbunit-review-feature-docs/scripts/test_check_feature_docs.py <empty work dir>`. It must print that every rule behaves. A new rule needs a breaking case and a passing case in it.
+After a change to `check_feature_docs.py`, run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/test_check_feature_docs.py" <empty work dir>`. It must print that every rule behaves. A new rule needs a breaking case and a passing case in it.
 
 ## 3. Does each document do its job
 
@@ -60,14 +60,14 @@ Read the rows against each other, against the decided rows and their Amended lin
 
 ## 6. Probe
 
-A finding that rests on how JUnit, Spring, a driver, or dbUnit behaves needs a probe: a small program that shows it, with the recipe of `dbunit-review-code-find`. Put the probe in the decisions document's probes folder, and name the version it ran on in the row. A claim read only from source says so.
+A finding that rests on how JUnit, Spring, a driver, or dbUnit behaves needs a probe: a small program that shows it, with the recipe of `dbunit:review-code-find`. Put the probe in the decisions document's probes folder, and name the version it ran on in the row. A claim read only from source says so.
 
 ## 7. Write the rows
 
 In the decisions document, add a section `[#review-<n>]` after the last review section:
 
 * An introduction: what the maintainer asked, the head, the probes, and the list of fixes done without a row.
-* A table with the columns ID, Status, Claude Recommendation, Title, Today, and Options, by the rules of `docs/README.adoc`. Continue the document's row numbers; never reuse one. Status is TODO. Today says what happens now with an example; each option says what the user writes and sees and what is lost and kept, and the pick says why. Each row names the rows it waits on.
+* A table with the columns ID, Status, Claude Recommendation, Title, Today, and Options, by the rules of `${CLAUDE_PLUGIN_ROOT}/references/feature-documents.adoc`. Continue the document's row numbers; never reuse one. Status is TODO. Today says what happens now with an example; each option says what the user writes and sees and what is lost and kept, and the pick says why. Each row names the rows it waits on.
 * Update the document's layout paragraph and its summary list to name the new section.
 
 ## 8. Report
@@ -78,4 +78,4 @@ In chat: the verdict on the four questions; the counts (IDs, cited, uncited, rea
 
 ## What this skill does not do
 
-It decides nothing; the maintainer decides the rows, with `dbunit-feature-decide`. It does not write the implementation plan (`dbunit-feature-plan`), review code for bugs (`dbunit-review-code-find`), or commit anything unless asked.
+It decides nothing; the maintainer decides the rows, with `dbunit:feature-decide`. It does not write the implementation plan (`dbunit:feature-plan`), review code for bugs (`dbunit:review-code-find`), or commit anything unless asked.

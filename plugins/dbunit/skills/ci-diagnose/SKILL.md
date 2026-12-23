@@ -1,19 +1,19 @@
 ---
 argument-hint: '[run, pull request, commit or branch]'
-name: dbunit-ci-diagnose
-description: Investigates a red or suspicious GitHub Actions run of dbUnit's build-any-branch-with-all-dbs workflow for a branch, commit or pull request. It summarises every job (compile and unit tests, the oldest supported versions, the ITs of each database profile), names the cause of each failed job from the repository's known failure signatures (an Oracle connection leak, the DB2 registry timeout, Maven Central refusals, MSSQL heap row order, IT class order, compile, checkstyle, javadoc), reads the Oracle license high water mark that shows a connection leak even on a green run, reproduces a failing test locally on its profile, and proposes the fix as a local commit. Use it whenever the user asks in the dbUnit repo why CI, the build, a job, a database profile or a pull request check failed, whether the CI run of a branch is green, to look at or check the latest run, or to fix a CI failure. It never pushes, re-runs or cancels a run unless asked. Do not use it to verify a change on the database profiles before a push (the dbunit-review-code-fix skill's profile runner does that) or for pull request review comments.
+name: ci-diagnose
+description: Investigates a red or suspicious GitHub Actions run of dbUnit's build-any-branch-with-all-dbs workflow for a branch, commit or pull request. It summarises every job (compile and unit tests, the oldest supported versions, the ITs of each database profile), names the cause of each failed job from the repository's known failure signatures (an Oracle connection leak, the DB2 registry timeout, Maven Central refusals, MSSQL heap row order, IT class order, compile, checkstyle, javadoc), reads the Oracle license high water mark that shows a connection leak even on a green run, reproduces a failing test locally on its profile, and proposes the fix as a local commit. Use it whenever the user asks in a dbUnit repository why CI, the build, a job, a database profile or a pull request check failed, whether the CI run of a branch is green, to look at or check the latest run, or to fix a CI failure. It never pushes, re-runs or cancels a run unless asked. Do not use it to verify a change on the database profiles before a push (the dbunit:review-code-fix skill's profile runner does that) or for pull request review comments.
 ---
 
 # Diagnose a dbUnit CI run
 
-Paths such as `scripts/` and `references/` are relative to this skill's folder, `.claude/skills/dbunit-ci-diagnose/` in the repository. The shell starts at the repository root. Run Python as `python -I -X utf8 <script>`.
+Paths such as `scripts/` and `references/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`.
 
 `references/known-causes.md` explains each cause the script names, with the repository's traps and the right response. Read the section of each cause you report.
 
 ## 1. Find the run and summarise it
 
 ```
-python -I -X utf8 .claude/skills/dbunit-ci-diagnose/scripts/ci_summary.py . [--run <id> | --pr <n> | --sha <sha> | --branch <name>] --out <work>/ci
+python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/ci_summary.py" . [--run <id> | --pr <n> | --sha <sha> | --branch <name>] --out <work>/ci
 ```
 
 With no selector it takes the runs of the local `HEAD`. It leaves out skipped runs: a pull request from a branch of this repository skips its run, as the push run of the branch builds the same commit. Only a fork's pull request has a run of its own. It prints:
@@ -32,7 +32,7 @@ A run still in progress: wait with `gh run watch <id> -R dbunit/dbunit-extension
 
 Other workflows: `--workflow lint-workflows.yml` works the same. `publish-docs.yml` runs only for main; see the reference for checking the site of a branch.
 
-After a change to `ci_summary.py`, run `python -I -X utf8 .claude/skills/dbunit-ci-diagnose/scripts/test_ci_summary.py <empty work dir>`. It must print that every case behaves.
+After a change to `ci_summary.py`, run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/test_ci_summary.py" <empty work dir>`. It must print that every case behaves.
 
 ## 2. Diagnose
 
@@ -54,7 +54,7 @@ Then, in that copy:
 * a unit test: `./mvnw -o test -Dtest=<Class>`;
 * an IT on its profile: `./mvnw -o verify -P<profile> -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false "-Dit.test=<Class>"`. The server profiles need Docker running. Add `-Duser.timezone=UTC` for a date or time failure: the CI runner runs the ITs in UTC.
 * an order-dependent IT: replay the classes the job ran before it, in the job's order (see the reference);
-* the touched ITs on every profile: `bash .claude/skills/dbunit-review-code-fix/scripts/its_all_profiles.sh . <sha> <work dir> <classes>`.
+* the touched ITs on every profile: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . <sha> <work dir> <classes>`.
 
 Run long builds in the background and wait for the completion notice. Read the `Tests run:` lines: exit 0 alone does not prove the classes ran. Check `docker ps` afterwards for containers left running.
 
@@ -68,5 +68,5 @@ Report in chat: the run and its commit, one line per failed job with its cause, 
 
 * Write the test that fails first when there is none, then the fix, and run the failing class on its profile in a fresh copy.
 * Place the commit by CLAUDE.md: a `fixup!` of the branch commit that introduced the failure, or a commit of its own for code on main or released. A test-only fix of an order or time zone dependency needs no issue and no `changes.xml` entry unless the user asks for them.
-* Check the commit with `python -I -X utf8 .claude/skills/dbunit-review-rules/scripts/check_rules.py . <base> HEAD`.
+* Check the commit with `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <base> HEAD`.
 * Do not push. Tell the user the fix is ready; after they push, run step 1 again on the new run.

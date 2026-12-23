@@ -1,19 +1,19 @@
 ---
 argument-hint: '[feature] [release folder]'
-name: dbunit-feature-plan
-description: Writes a dbUnit feature's implementation plan from its decided requirements and design - the change to each component against a named commit (keep, rename, move, change, add, or remove), phases that each name the requirement IDs they build and the tests that prove them, where each commit goes by the CLAUDE.md commit rules, the checks of each phase and before the merge, a Status column, and the notes a building agent needs. It writes the plan only when no decisions row is open and the design's trace table has no gap. Use it whenever the user asks in the dbUnit repo to write, draft, or update the implementation plan, the build plan, or the phases of a feature, or to say what is left before a feature can be built. Do not use it to review the requirements and design (dbunit-review-feature-docs), to decide rows (dbunit-feature-decide), to build the phases, or for a code findings plan (dbunit-review-code-find).
+name: feature-plan
+description: Writes a dbUnit feature's implementation plan from its decided requirements and design - the change to each component against a named commit (keep, rename, move, change, add, or remove), phases that each name the requirement IDs they build and the tests that prove them, where each commit goes by the CLAUDE.md commit rules, the checks of each phase and before the merge, a Status column, and the notes a building agent needs. It writes the plan only when no decisions row is open and the design's trace table has no gap. Use it whenever the user asks in a dbUnit repository to write, draft, or update the implementation plan, the build plan, or the phases of a feature, or to say what is left before a feature can be built. Do not use it to review the requirements and design (dbunit:review-feature-docs), to decide rows (dbunit:feature-decide), to build the phases, or for a code findings plan (dbunit:review-code-find).
 ---
 
 # Write a feature's implementation plan
 
-The shell starts at the repository root. `docs/README.adoc` holds the rules of the plan (its Rules for the Implementation Plan) and of the documents it builds from.
+The shell starts at the repository root. `${CLAUDE_PLUGIN_ROOT}/references/feature-documents.adoc` holds the rules of the plan (its Rules for the Implementation Plan) and of the documents it builds from.
 
 ## Preconditions
 
 Read the feature's checklist (`<feature>-checklist.adoc` next to the decisions document) first. Check these before writing; when one fails, report what blocks the plan and stop.
 
 * **No open row.** Read every row's Status cell of the feature's decisions document on disk (`$DBUNIT_PLANS_DIR/todo/<release folder>/`). Every row other than `Skip` has a Decided line. A decided row whose outcome is not yet in the requirements or the design is open too.
-* **No gap.** Run the script of `dbunit-review-feature-docs` on the pair. It reports no `design-uncited`, `design-no-trace`, or `trace-missing-id`.
+* **No gap.** Run the script of `dbunit:review-feature-docs` on the pair. It reports no `design-uncited`, `design-no-trace`, or `trace-missing-id`.
 * **Committed.** The requirements and the design are committed (`git status`), so that the plan names the commit it reads them at. When they are not, offer the commit.
 
 ## Where it goes
@@ -33,7 +33,7 @@ Read the feature's checklist (`<feature>-checklist.adoc` next to the decisions d
 * Put renames, moves, and small API first, so that later phases use the final names.
 * Group the steps that share a mechanism or a class, so that one session holds what it needs.
 * One phase per session, ending in verified local commits that the maintainer reviews before the next. Never push.
-* Name a model for each phase: one that is specified to the letter can go to a smaller model; one that rests on JUnit, Spring, or driver internals, or on the optional-library linkage rules, goes to the strongest, as a wrong guess there passes the unit tests and fails later. Whichever model builds a phase, a review of its commits with `dbunit-review-rules` and a read of the diff against the requirement IDs comes before the next.
+* Name a model for each phase: one that is specified to the letter can go to a smaller model; one that rests on JUnit, Spring, or driver internals, or on the optional-library linkage rules, goes to the strongest, as a wrong guess there passes the unit tests and fails later. Whichever model builds a phase, a review of its commits with `dbunit:review-rules` and a read of the diff against the requirement IDs comes before the next.
 * Name the order inside each phase, and say once that the phases rule over any other order the decisions document gives.
 
 ## Where each commit goes
@@ -65,4 +65,4 @@ In chat: the path of the plan, the phases each in a line with its IDs and model,
 
 ## What this skill does not do
 
-It does not review the documents (`dbunit-review-feature-docs`), decide rows (`dbunit-feature-decide`), or build a phase.
+It does not review the documents (`dbunit:review-feature-docs`), decide rows (`dbunit:feature-decide`), or build a phase.

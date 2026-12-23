@@ -1,12 +1,12 @@
 ---
 argument-hint: '[problem or feature] [similar issue] [milestone]'
-name: dbunit-issue-create
-description: Prepares and creates a dbUnit GitHub issue the repository's way - checks that the code is released (a defect only in unreleased code gets no issue), searches open and closed issues for duplicates, writes the body in the Problem / Steps to reproduce / Actual result / Expected result form about committed code only, takes the labels, type and assignee from a sibling issue, sets the next minor release as the milestone, and creates it only after a dry run the user approved. Use it whenever the user asks in the dbUnit repo to create, file, open or raise a GitHub issue, to record a problem found in passing (a flaky test, an unrelated bug, tech debt, a docs error), or when another dbUnit skill needs an issue number (dbunit-review-code-fix, dbunit-issue-work, dbunit-review-address). Do not use it to check or fix the state, labels or milestones of existing issues (dbunit-review-issues-status) or to work on an issue (dbunit-issue-work).
+name: issue-create
+description: Prepares and creates a dbUnit GitHub issue the repository's way - checks that the code is released (a defect only in unreleased code gets no issue), searches open and closed issues for duplicates, writes the body in the Problem / Steps to reproduce / Actual result / Expected result form about committed code only, takes the labels, type and assignee from a sibling issue, sets the next minor release as the milestone, and creates it only after a dry run the user approved. Use it whenever the user asks in a dbUnit repository to create, file, open or raise a GitHub issue, to record a problem found in passing (a flaky test, an unrelated bug, tech debt, a docs error), or when another dbUnit skill needs an issue number (dbunit:review-code-fix, dbunit:issue-work, dbunit:review-address). Do not use it to check or fix the state, labels or milestones of existing issues (dbunit:review-issues-status) or to work on an issue (dbunit:issue-work).
 ---
 
 # Create a dbUnit GitHub issue
 
-Paths such as `scripts/` are relative to this skill's folder, `.claude/skills/dbunit-issue-create/` in the repository. The shell starts at the repository root. Run Python as `python -I -X utf8 <script>`. The tracker is `dbunit/dbunit-extension`.
+Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`. The tracker is `dbunit/dbunit-extension`.
 
 ## 1. Decide whether an issue is due
 
@@ -30,7 +30,7 @@ The title states the defect or the feature in one sentence, with no issue number
 ## 3. Dry run
 
 ```
-python -I -X utf8 .claude/skills/dbunit-issue-create/scripts/create_issue.py . --title "<title>" --body-file <file> \
+python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/create_issue.py" . --title "<title>" --body-file <file> \
   --like <sibling issue> [--type Bug|Feature|Task] [--label "<label>"]... [--assignee <login>] \
   [--milestone <title>] --lines <path>:<from>-<to> [--lines ...]
 ```
@@ -50,4 +50,4 @@ Creating an issue is visible to everyone and notifies its assignee. Show the use
 
 Report the number and URL. The work that references it then carries `Refs: <n>` in its commit footer and `issue="<n>"` on its `changes.xml` action, which the calling skill or the user adds.
 
-A new issue starts in the project's Backlog. When its work starts now, or its commit is there already, set the project Status to In progress right away, without asking, with the commands of "When a commit lands" in the `dbunit-review-issues-status` skill; leave an issue for later in the Backlog. The development links are that skill's job too.
+A new issue starts in the project's Backlog. When its work starts now, or its commit is there already, set the project Status to In progress right away, without asking, with the commands of "When a commit lands" in the `dbunit:review-issues-status` skill; leave an issue for later in the Backlog. The development links are that skill's job too.

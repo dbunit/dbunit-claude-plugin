@@ -1,5 +1,5 @@
 """Checks a feature's requirements and design documents against the mechanical rules of
-docs/README.adoc.
+<plugin>/references/feature-documents.adoc.
 
 usage: check_feature_docs.py <requirements.adoc> <design.adoc> [--json <out file>]
                              [--not-design <prefixes>]
