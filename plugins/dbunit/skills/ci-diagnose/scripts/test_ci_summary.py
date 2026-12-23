@@ -124,6 +124,31 @@ def main(work):
         ["[ERROR] " + extension, "\tCould not find artifact org.example:plugin:jar:1.0 in central"])
     expect("a build extension that does not exist is none", causes, [])
 
+    causes, _, evidence = ci_summary.classify(
+        ["wget: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.zip"])
+    expect("a wrapper that cannot load Maven is a failed download", [cause for cause, _ in causes], ["maven-wrapper"])
+    expect("its evidence names the file", len(evidence), 1)
+    causes, _, evidence = ci_summary.classify(
+        ["[ERROR] An error occurred while transferring artifact canonical: binary,org.eclipse.platform_root,4.32.0 from repository https://download.eclipse.org/releases/2024-06:",
+         "[ERROR]       SHA-512 hash is not as expected. Expected: 89fa and found 811d",
+         "[ERROR] Could not mirror artifact binary,org.eclipse.platform_root,4.32.0 into the local Maven repository.See log output for details."])
+    expect("a damaged bundle is a failed download", [cause for cause, _ in causes], ["p2-download"])
+    expect("its evidence names the bundle", len(evidence), 2)
+    causes, _, _ = ci_summary.classify(
+        ["[ERROR] Failed to execute goal org.apache.maven.plugins:maven-pmd-plugin:3.28.0:check (pmd-check) on project core: PMD 7.17.0 has found 64 violations."])
+    expect("PMD findings are named", [cause for cause, _ in causes], ["pmd"])
+    failed = "org.dbunit.eclipse.dataset.ui.EditorTest.testLoad_whenEmpty_shows"
+    _, tests, _ = ci_summary.classify([f"{failed} -- Time elapsed: 0.012 s <<< FAILURE!"])
+    expect("a test that Tycho ran is named", tests, [failed])
+
+    ci_summary.gh = lambda *args: json.dumps(run_of(1, code, conclusion="failure"))
+    ci_summary.gh_json_lines = lambda path, _: ["The job was not acquired by Runner of type hosted even after multiple attempts"] \
+        if "annotations" in path else [{"id": 1, "name": "build", "status": "completed", "conclusion": "cancelled"}]
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        ci_summary.main([repo, "--run", "1", "--out", os.path.join(work, "logs")])
+    expect("a job that no machine took is not a cancelled one", "cause: runner" in printed.getvalue(), True)
+
     print("every case behaves")
 
 

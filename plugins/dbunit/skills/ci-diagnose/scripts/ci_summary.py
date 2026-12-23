@@ -43,17 +43,23 @@ SIGNATURES = [
                          r"TLS handshake timeout|net/http: request canceled",
      "The image registry timed out (icr.io for DB2). Infrastructure: re-run the job."),
     ("maven-wrapper", r"Could not find or load main class org\.apache\.maven\.wrapper\.MavenWrapperMain|"
-                      r"ClassNotFoundException: org\.apache\.maven\.wrapper\.MavenWrapperMain",
-     "The Maven wrapper's jar did not download, so ./mvnw could not start. Infrastructure: "
+                      r"ClassNotFoundException: org\.apache\.maven\.wrapper\.MavenWrapperMain|"
+                      r"Failed to fetch \S+/apache-maven-\S+",
+     "The Maven wrapper's jar or Maven itself did not download, so ./mvnw could not start. Infrastructure: "
      "re-run the job. The jar-free wrapper script (distributionType=only-script) has no jar."),
     ("maven-download", r"status code: 429|Too Many Requests|Could not transfer artifact|"
                        r"Failed to read artifact descriptor|Connection reset by peer",
      "A Maven Central download failed. Infrastructure: re-run; if it repeats, check the cache "
      "steps of the workflow."),
+    ("p2-download", r"Could not mirror artifact|An error occurred while transferring artifact",
+     "The Eclipse download site did not deliver a bundle, or delivered a damaged one. Infrastructure: "
+     "re-run the job."),
     ("compile", r"COMPILATION ERROR|Compilation failure",
      "The code does not compile. Reproduce with ./mvnw clean test-compile."),
     ("checkstyle", r"maven-checkstyle-plugin.*([Vv]iolation|[Ff]ailed)|You have [1-9]\d* Checkstyle violation",
      "Checkstyle violations. Reproduce with ./mvnw checkstyle:check."),
+    ("pmd", r"maven-pmd-plugin.*PMD \S+ has found \d+ violation",
+     "PMD violations. Reproduce with ./mvnw verify -DskipTests."),
     ("javadoc", r"maven-javadoc-plugin.*(error|failed)|javadoc: error",
      "Javadoc errors. Reproduce with ./mvnw javadoc:javadoc."),
     ("test-failure", r"<<< (FAILURE|ERROR)!|There are test failures",
@@ -161,20 +167,28 @@ def classify(lines):
             causes.append((cause, advice))
     tests = []
     for line in lines:
-        m = re.match(r"^\[ERROR\] (org\.dbunit\.[\w.$]+(?:\.\w+)?)[ -]+Time elapsed.*<<< (FAILURE|ERROR)!", line)
+        m = re.match(r"^(?:\[ERROR\] )?(org\.dbunit\.[\w.$]+(?:\.\w+)?)[ -]+Time elapsed.*<<< (FAILURE|ERROR)!", line)
         if m and m.group(1) not in tests:
             tests.append(m.group(1))
     evidence = []
     for line in lines:
-        if tests and re.match(r"^\[ERROR\] org\.dbunit\.\S+ -- Time elapsed", line):
+        if tests and re.match(r"^(?:\[ERROR\] )?org\.dbunit\.\S+ -- Time elapsed", line):
             continue
         if re.search(r"ORA-\d{5}|<<< (FAILURE|ERROR)!|Failed to execute goal|Unable to pull|"
-                     r"^\s*Failed to read artifact descriptor|"
+                     r"^\s*Failed to read artifact descriptor|Could not mirror artifact|hash is not as expected|"
+                     r"^wget: Failed to fetch|"
                      r"COMPILATION ERROR|\.java:\[\d+,\d+\]|^\[ERROR\] +\S+:\d+ ", line):
             text = line.strip()[:220]
             if text not in evidence:
                 evidence.append(text)
     return causes, tests, evidence
+
+
+def cancelled_cause(messages):
+    """Returns the cause of a cancelled job, from the failure annotations GitHub put on it."""
+    if any("not acquired by Runner" in message for message in messages):
+        return "runner", "GitHub found no machine for the job. Infrastructure: re-run."
+    return "cancelled", "Cancelled, usually by a newer push to the same ref."
 
 
 def high_water_mark(lines):
@@ -279,7 +293,12 @@ def main(argv):
                     print(f"             log: {path}")
                     info.update(causes=causes, tests=tests, evidence=evidence)
             elif job["conclusion"] == "cancelled":
-                info["causes"] = [("cancelled", "Cancelled, usually by a newer push to the same ref.")]
+                messages = gh_json_lines(f"repos/{opts['gh_repo']}/check-runs/{job['id']}/annotations",
+                                         '.[] | select(.annotation_level == "failure") | .message | tojson')
+                info["causes"] = [cancelled_cause(messages)]
+                print(f"             cause: {info['causes'][0][0]}: {info['causes'][0][1]}")
+                for message in messages[:3]:
+                    print(f"             | {message[:220]}")
             run_info["jobs"].append(info)
         summary.append(run_info)
     with open(os.path.join(opts["out"], "summary.json"), "w", encoding="utf-8") as f:
