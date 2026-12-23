@@ -95,7 +95,7 @@ Copy each probe the plan cites into the probes folder, along with `scripts/run_p
 * A commit by another author is never a target without the maintainer's approval.
 * Say in the cell how this was decided.
 
-**Released code.** A defect in released code needs a GitHub issue and a `changes.xml` action. Unreleased code needs neither. The plan only says this; the issue is created after the maintainer chooses.
+**Released code.** A defect in released code needs a GitHub issue and a `changes.xml` action. Unreleased code needs neither, and neither does a documentation-only change: one to only site pages, the README, Javadoc, or code comments. When the text is right and the code is wrong, it is a code fix and needs both. The plan only says this; the issue is created after the maintainer chooses.
 
 **Options.** Every finding gets a recommended option and a test plan:
 * When the fix is not obvious, offer options A, B and C, with plain good and bad for each, and mark one "(recommended)".

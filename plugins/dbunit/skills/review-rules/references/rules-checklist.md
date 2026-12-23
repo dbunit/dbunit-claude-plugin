@@ -36,7 +36,7 @@ For each action the range adds or rewords:
 * The body is one line of prose [changes-xml-one-line]. The release announcement script reads one line per action and silently drops every action after a multi-line one, and the site report escapes HTML. For a list, write several actions with the same `issue`.
 * Judgement: `due-to` is the author of the commit that owns the action, `dev` the committer who brought it in, and the issue's assignee the same person as `due-to`; `<plugin>/skills/review-commits-accuracy/scripts/credit_check.py` checks them.
 * Judgement: the action uses the active voice (CLAUDE.md "Writing").
-* Judgement: only a change to released code gets an issue and an action (check with `git tag --contains` on the changed lines); the release `description` changes only for a new theme, and a commit that brings a new theme extends it in the same commit.
+* Judgement: only a change to released code gets an issue and an action (check with `git tag --contains` on the changed lines), and a documentation-only change, one to only site pages, the README, Javadoc, or code comments, gets neither, though its commit refers to an issue that already exists; the release `description` changes only for a new theme, and a commit that brings a new theme extends it in the same commit.
 
 ## Release prep (CLAUDE.md "Commit Types")
 

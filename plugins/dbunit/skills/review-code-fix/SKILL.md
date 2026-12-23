@@ -41,7 +41,7 @@ Deviations and new findings that need a decision become the next findings plan, 
 2. Make the fix, then run the touched test classes and the plan's probe on a compiled copy (`"${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/run_probe.py"`; `snapshot.sh` for the copy).
 3. For a new rule, mutate one line of the fix (flip a guard, change a constant). Check that exactly the intended tests fail, then revert the mutation.
 4. Update the docs and Javadoc the finding names, in the same commit as the code.
-5. Released code gets a `changes.xml` action, as `CLAUDE.md` describes, written as one plain-text line. When it brings a theme that the release's `description` attribute does not name yet, extend the description too. Unreleased code gets neither.
+5. Released code gets a `changes.xml` action, as `CLAUDE.md` describes, written as one plain-text line. When it brings a theme that the release's `description` attribute does not name yet, extend the description too. Unreleased code gets neither, and neither does a documentation-only change: one to only site pages, the README, Javadoc, or code comments.
 
 **Editing files.** On Windows with `core.autocrlf=true`, the working tree is CRLF, and multi-line exact-match edits often fail. Use `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/crlf_edit.py" <spec.py>`. It applies `EDITS = [(path, old, new)]` written with LF line ends, requires each `old` to occur exactly once, keeps each file's line ending, and writes nothing unless every edit applies.
 
@@ -67,7 +67,7 @@ Follow the commit rules of `CLAUDE.md`. They cover message format, fixups, atomi
 
 **Messages.** When fixups make a target's message untrue, add one `amend!` per target, created after that target's last fixup. It holds the full new message after its `amend! <subject>` line and keeps the original trailers. Commit with `git commit -F <message file>`. Stage an explicit file list per commit, and run `git status` before each commit.
 
-**Issues.** Only released code gets an issue. Create it only once the maintainer has chosen an option that needs one, with the `dbunit:issue-create` skill. The skill checks that the code is released, searches for duplicates, takes the labels, type and assignee from a sibling issue, sets the milestone, and points out a reserved REUSE ME number to repurpose. Without triage rights, or when the maintainer does not approve the dry run, write the title, body and suggested labels into the finding's *Processed* paragraph for the maintainer to file, and leave `Refs:` and the `changes.xml` issue number for later.
+**Issues.** Only released code gets an issue, and a documentation-only change gets none. Create it only once the maintainer has chosen an option that needs one, with the `dbunit:issue-create` skill. The skill checks that the code is released, searches for duplicates, takes the labels, type and assignee from a sibling issue, sets the milestone, and points out a reserved REUSE ME number to repurpose. Without triage rights, or when the maintainer does not approve the dry run, write the title, body and suggested labels into the finding's *Processed* paragraph for the maintainer to file, and leave `Refs:` and the `changes.xml` issue number for later.
 
 ## 5. Verify, in proportion
 
