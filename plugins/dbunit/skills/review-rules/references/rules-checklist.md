@@ -52,7 +52,7 @@ For each action the range adds or rewords:
 * JavaDoc on public classes and methods in `src/main` [javadoc-missing, WARN]; `@Override` methods are skipped. Judgement: active voice, complete sentences, a capital and a period in every part, `@param` and `@throws` included.
 * Judgement: exception and log messages, comments, and `.as()` messages use the active voice and the tense of CLAUDE.md "Writing": "Could not count the rows of table X", not "The rows of table X could not be counted".
 * `==` rather than `!=` in an `if` that has an `else` [not-equal-with-else, WARN].
-* The Logger is the first member of the class [logger-first, WARN].
+* The Logger, or in an Eclipse plugin the `ILog`, is the first member of the class [logger-first, WARN].
 * No `utils` or `helper` classes or packages [util-helper-name, WARN].
 * No `final` on classes [final-class, WARN, `src/main` only]. Not on value, data, config or stateless classes either; it is right only on a wrapper or proxy whose invariant a subclass would break, such as `TestScopedConnection`, or `UsedTesters.TesterReference`, whose identity `equals()` and `hashCode()` a subclass could break. The script skips a `final` class that extends a `java.lang.ref` reference or defines its own `equals()` or `hashCode()`; judge the rest.
 * Test classes end with `Test` (unit), `IT` (needs a database) or `AT` [test-class-suffix, WARN]; a `...Test` class that uses the database environment should be an `...IT` [test-needs-db-it, WARN].

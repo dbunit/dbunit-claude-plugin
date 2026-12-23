@@ -343,7 +343,7 @@ with open(os.path.join(root, "out.json"), encoding="utf-8") as f:
     capital_hits = json.load(f)["hits"].get("subject-capital", [])
 # ---- the sources of a module, at any depth; those of an example project under src/ are neither
 g("checkout", "-q", "-B", "module", base)
-FINAL = "package a;\npublic final class %s\n{\n    private int a;\n    private static final Logger LOG = null;\n}\n"
+FINAL = "package a;\npublic final class %s\n{\n    private int a;\n    private static final ILog LOG = ILog.of(X.class);\n}\n"
 w("bundles/m/src/main/java/a/Mod.java", FINAL % "Mod")
 w("src/example/src/main/java/a/Sample.java", FINAL % "Sample")
 commit("feat: Add a module\n\n* Add it.")

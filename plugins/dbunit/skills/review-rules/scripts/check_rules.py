@@ -40,7 +40,8 @@ TEXT_EXTENSIONS = (".java", ".xml", ".adoc", ".md", ".py", ".properties", ".sql"
                    ".yaml", ".json", ".csv", ".sh", ".ps1", ".bat", ".cmd", ".html", ".css", ".js")
 NOT_IMPERATIVE_OK = {"Process", "Address", "Pass", "Access", "Bias", "Express", "Discuss", "Bypass",
                      "Suppress", "Compress", "Miss", "Toss", "Gloss", "Focus", "Canvas", "Alias"}
-LOGGER_FIELD = re.compile(r"\b(static\s+final|final\s+static)\s+(\w+\.)*Logger\s+\w+\s*=")
+# ILog is the logger of an Eclipse plugin.
+LOGGER_FIELD = re.compile(r"\b(static\s+final|final\s+static)\s+(\w+\.)*(Logger|ILog)\s+\w+\s*=")
 # The first src folder of the path decides, so the sources of an example project under src/ are neither.
 MAIN_PATH = re.compile(r"^(?:(?!src/)[^/]+/)*src/main/")
 TEST_PATH = re.compile(r"^(?:(?!src/)[^/]+/)*src/test/")
@@ -437,7 +438,7 @@ def check_logger_first(rep, path, lines):
                     continue
                 if not s or s.startswith("//") or s.startswith("@"):
                     continue
-                if re.search(r"\bLogger\b", s):
+                if re.search(r"\b(Logger|ILog)\b", s):
                     return
                 if any(LOGGER_FIELD.search(l) for l in lines[j:]):
                     rep.add("WARN", "logger-first", f"{path}:{j + 1}", "the Logger is not the first member")
