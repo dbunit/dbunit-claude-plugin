@@ -52,7 +52,7 @@ No single signal is enough, and each one finds pairs the others miss. Gather can
 6. **Code added then removed.** Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/added_removed.py" . <base> <head>`. A method added by one commit and deleted by a later one is churn that blame can miss when the later commit deletes the whole block.
    Example: this found a rename commit whose helper the redesign of the same day deleted.
 7. **Same file, same topic, no shared lines.** For each file, list the range's commits on it (`git log --oneline <base>..<head> -- <file>`) and read what each changed (`git show`). Blame only shows line overlap. A commit on the same topic can edit a neighbouring section, as two "Update CLAUDE.md" commits did.
-8. **Helper leads.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/helper_inputs.sh" . <base> <head> <work>/helpers`. Start this plugin's three read-only helper agents on it, unless the user says not to:
+8. **Helper leads, optional.** Read the range in this session. Only when the user asks for helpers, or for a wide, independent lookup, run `bash "${CLAUDE_SKILL_DIR}/scripts/helper_inputs.sh" . <base> <head> <work>/helpers`, and start one to three of this plugin's read-only helper agents on it:
    * `dbunit:search` maps commits to feature areas and lists the shared files per area;
    * `dbunit:grep` finds file, issue, and wording chains across the messages and name-status lists;
    * `dbunit:docs` quotes the git or GitHub reference where a rule depends on it.

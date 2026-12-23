@@ -66,6 +66,8 @@ The author who carries the substance stays the author (`@by=`), and the other au
 
 == 5. Helper agent results
 
+(Only if helpers ran.)
+
 * `search` (<tool calls>, <minutes>): <what it found, and which leads became rows>.
 * `grep`: <...>.
 * `docs`: <...>.

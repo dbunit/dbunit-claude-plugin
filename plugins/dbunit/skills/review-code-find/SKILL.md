@@ -137,7 +137,7 @@ The plan's option text is shorthand, so the maintainer needs this explanation to
 
 ## Helpers
 
-Start this plugin's three read-only helper agents, which run on Haiku, unless the user says not to:
+Do the review in this session. Start one of this plugin's read-only helper agents, which run on Haiku, when the user asks for one, or for a wide, independent lookup, such as a census of a retired name. Each one costs a cold start, so prefer one to three:
 * `dbunit:search` maps where things live and how files relate;
 * `dbunit:grep` finds every use of a name, and its near misses;
 * `dbunit:docs` quotes the official API reference for a named version.
