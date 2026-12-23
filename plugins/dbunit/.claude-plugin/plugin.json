@@ -4,7 +4,7 @@
   "author": {
     "name": "dbUnit"
   },
-  "homepage": "https://github.com/dbunit/dbunit-claude-plugins",
-  "repository": "https://github.com/dbunit/dbunit-claude-plugins",
+  "homepage": "https://github.com/dbunit/dbunit-claude-plugin",
+  "repository": "https://github.com/dbunit/dbunit-claude-plugin",
   "license": "LGPL-2.1"
 }

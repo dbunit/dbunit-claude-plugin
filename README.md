@@ -1,4 +1,4 @@
-# dbUnit Claude Code plugins
+# dbUnit Claude Code plugin
 
 This repository holds the [Claude Code](https://code.claude.com/docs) skills and agents that all dbUnit repositories share, so that each one has a single definition. A change here reaches every repository.
 
@@ -31,7 +31,7 @@ The agents `dbunit:search`, `dbunit:grep`, and `dbunit:docs` are read-only helpe
 Run this once on each computer:
 
 ```
-claude plugin marketplace add dbunit/dbunit-claude-plugins
+claude plugin marketplace add dbunit/dbunit-claude-plugin
 claude plugin install dbunit@dbunit
 ```
 
@@ -41,7 +41,7 @@ To let a dbUnit repository offer the plugin to everyone who works on it, commit 
 {
   "extraKnownMarketplaces": {
     "dbunit": {
-      "source": { "source": "github", "repo": "dbunit/dbunit-claude-plugins" },
+      "source": { "source": "github", "repo": "dbunit/dbunit-claude-plugin" },
       "autoUpdate": true
     }
   },

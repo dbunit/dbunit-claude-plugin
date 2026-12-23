@@ -1,6 +1,6 @@
 {
   "name": "dbunit",
-  "description": "Claude Code plugins for working on the dbUnit repositories",
+  "description": "The Claude Code plugin for working on the dbUnit repositories",
   "owner": {
     "name": "dbUnit"
   },
