@@ -5,6 +5,7 @@
 # with an empty body.
 # usage: range_facts.sh <repo> <base> <head>
 # Exit code 1 means a STOP line was printed.
+# A release tag ends in a version, as in dbunit-3.5.4 or eclipse-plugin-1.0.1.
 repo="$1"; base="$2"; head="$3"
 if [ -z "$head" ]; then
   echo "usage: range_facts.sh <repo> <base> <head>" >&2
@@ -22,7 +23,7 @@ echo "merge commits: $merges"
 echo "authors:"
 git -C "$repo" shortlog -sne "$b..$h" | sed 's/^/  /'
 echo "release tags inside the range (must be none):"
-for t in $(git -C "$repo" tag --list 'dbunit-*'); do
+for t in $(git -C "$repo" tag --list '*-[0-9]*.[0-9]*'); do
   if git -C "$repo" merge-base --is-ancestor "$t" "$h" && ! git -C "$repo" merge-base --is-ancestor "$t" "$b"; then
     echo "  STOP: $t is inside the range"; stop=1
   fi
