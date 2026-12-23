@@ -1,0 +1,2 @@
+# Claude Code clones this repository to install the plugin, and bash cannot run a script with CRLF line ends.
+* text=auto eol=lf
