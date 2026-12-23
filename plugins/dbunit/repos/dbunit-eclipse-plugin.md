@@ -9,6 +9,11 @@
 * **Tip checks.** `verify_copy.sh . <work dir> <name> "baseline=./mvnw -B clean verify" "latest=./mvnw -B clean verify -Platest-target"`. Each step runs all tests, SpotBugs, Error Prone, and PMD, against the oldest and the newest supported Eclipse. The UI tests open windows, so do not run two builds at a time; on Linux without a display, put `xvfb-run -a` before `./mvnw`.
 * **Database checks.** None: the plugin uses no database.
 * **Sweeps.** The written rules, probes, stale names, and the flat diff lists. The others need the single module, the released jar, or the databases of `dbunit-extension`.
+* **Checks while working.** For the core bundle, `./mvnw clean verify -pl releng/org.dbunit.eclipse.target,bundles/org.dbunit.eclipse.dataset.core -Dtest=<Class>`, and without `-Dtest` for all of its tests. A change to the UI bundle needs `./mvnw clean verify`.
+* **Site.** Build it in a throwaway copy with `./mvnw -N clean site`, and read the changed pages under `target/site`.
+* **CI.** `build-any-branch.yml`: the job "Build and test" against the baseline and the latest Eclipse release, each with all tests, SpotBugs, Error Prone, and PMD. It can start by hand. Reproduce with `./mvnw clean verify`, for the latest release with `-Platest-target`. After a failure, `gh run download <id> -R dbunit/dbunit-eclipse-plugin -n test-results-0` (the baseline) or `-n test-results-1` (the latest) gives the test reports and the workbench log. Only the first part of `known-causes.md` applies. `publish-site.yml` publishes the site.
+* **Releases.** Every release so far shipped from `main`, the patch 1.0.1 too, and there is no release branch. `issue_status.py` expects the next minor release for work on `main`: when the maintainer plans a patch release from `main`, that patch is the right milestone, and the difference is no mistake.
+* **Issues.** Label groups `area:`, `format:`, `os:`, and `type:`. No project board is known, and the `CLAUDE.md` does not ask to change an issue when its commit lands: offer it.
 
 ## Rules reviews keep catching
 

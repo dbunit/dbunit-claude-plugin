@@ -11,6 +11,11 @@ The script defaults fit this repository.
 * **Tip checks.** `verify_copy.sh . <work dir> <name>`, with no steps. It runs the unit suite, javadoc, checkstyle, `changes:changes-validate`, and a test compile against the oldest supported versions (`-Poldest-supported-versions`), which fails on a JUnit or Spring API newer than the documented minimum. Expect no new javadoc warnings and 0 checkstyle errors. Also run `SiteAsciiDocTest` after doc edits.
 * **Database checks.** For anything that touches JDBC, SQL, metadata, or type handling, run `its_all_profiles.sh . HEAD <work dir> <touched IT classes>` (Docker needed), and the whole IT suite on hsqldb. Code that is not database-specific needs one hsqldb `clean verify`.
 * **Sweeps.** All of `sweeps.md`.
+* **Checks while working.** `./mvnw clean test` is the whole unit suite, and `./mvnw -o test -Dtest=<Class>` one class. The unit tests run in Europe/Berlin (the pom's `test.timezone`).
+* **Site.** Build it in a throwaway copy with `./mvnw clean package site -DskipTests`, and read the changed pages under `target/site`.
+* **CI.** `build-any-branch-with-all-dbs.yml`: the compile and the unit tests, the oldest supported versions, and the ITs of each profile of `database-profiles.txt`, in UTC. It can start by hand. Both parts of `known-causes.md` apply. `publish-docs.yml` publishes the site.
+* **Releases.** A minor release ships from `main`, and a patch release from `releases/<x.y>.x`.
+* **Issues.** Label groups `area:`, `db:`, `format:`, and `type:`. The project board is project 5, "dbunit-extension Kanban". The `CLAUDE.md` wants an issue's milestone, Status, and assignee set, without asking, when its commit lands. Many issues came from SourceForge.
 
 ## Rules reviews keep catching
 

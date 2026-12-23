@@ -10,6 +10,10 @@ Paths such as `references/` are relative to this skill's folder, `${CLAUDE_SKILL
 
 `${CLAUDE_PLUGIN_ROOT}/references/feature-documents.adoc` holds the rules of the decisions document and of the requirements and design documents that decisions change. `references/criteria.md` holds the criteria the maintainer decides by; read it before writing a recommendation.
 
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before writing a row, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives what a probe can run on. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+
 ## The document
 
 * It lives in `$DBUNIT_PLANS_DIR/todo/<release folder>/`, named for the feature, and never in the repository. Its probes live in a folder next to it, named for the document with `-probes`.
@@ -27,7 +31,7 @@ Paths such as `references/` are relative to this skill's folder, `${CLAUDE_SKILL
 ## Write a row
 
 1. **Today.** What happens now, with a short, concrete example: what the user writes and what they see. Name the code at a commit (`file:line at <hash>`) or the probe that shows it.
-2. **Probe.** A claim about behaviour (JUnit, Spring, a driver, or dbUnit) needs a small program that shows it, run before the row is written. Name the probe sample and the version it ran on. A claim read only from source says so.
+2. **Probe.** A claim about behaviour (of dbUnit, or of what it runs on, such as JUnit, Spring, a driver, Maven, or Eclipse) needs a small program that shows it, run before the row is written. Name the probe sample and the version it ran on. A claim read only from source says so.
 3. **Options.** Use letters, A first, with the pick marked `(pick)`. Each option says what the user writes and sees and what is lost and kept against the last release, not against the unreleased head. Say plainly when an option changes released code. When an option drops a feature, say whether adding it later breaks anyone.
 4. **Recommendation.** Pick by `references/criteria.md`, and give the one question that decides between the options. List the build work as information, never as the reason for a pick.
 5. **Dependencies.** Name the rows a row waits on, and the requirement IDs it would change.

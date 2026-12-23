@@ -6,9 +6,15 @@ description: Addresses the review feedback on a dbUnit pull request - from peopl
 
 # Address the review feedback on a dbUnit pull request
 
-Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`. The repository is `dbunit/dbunit-extension`. Keep the work files in a temporary folder, `<work dir>`, never in the repository.
+Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`. Keep the work files in a temporary folder, `<work dir>`, never in the repository.
 
-Each push re-runs the whole CI matrix and every review bot, whose quotas are small. Address all the feedback of a round before the maintainer pushes once.
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the checks to run and the rules that reviews keep catching. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+
+In the commands, `<repo>` is the GitHub repository, `dbunit/<name>`. The scripts find it by themselves.
+
+Each push re-runs the whole CI build and every review bot, whose quotas are small. Address all the feedback of a round before the maintainer pushes once.
 
 ## 1. Collect
 
@@ -50,9 +56,9 @@ Present the list in chat, one line per item with its thread, the verdict, the ev
 
 ## 4. Verify, in proportion
 
-* The touched test classes, then `./mvnw clean test`.
-* For JDBC, SQL, metadata or type handling, the touched ITs on every profile in a throwaway copy: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`.
-* The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <merge base> HEAD`. A leftover `fixup!` is expected here until the maintainer squashes.
+* The touched test classes, then the whole suite, with the commands of the repository's file.
+* In `dbunit-extension`, for JDBC, SQL, metadata or type handling, the touched ITs on every profile in a throwaway copy: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`.
+* The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <merge base> HEAD`, with the `--skip` list of the repository's file. A leftover `fixup!` is expected here until the maintainer squashes.
 * An autosquash dry run in a throwaway worktree, as the `dbunit:review-code-fix` skill does: the fixups apply cleanly and the final tree is unchanged.
 
 ## 5. Draft the replies and stop

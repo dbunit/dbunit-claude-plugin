@@ -10,6 +10,10 @@ Paths such as `scripts/` and `references/` are relative to this skill's folder, 
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/feature-documents.adoc` first: it holds the rules this review applies. `references/feature-docs-checklist.md` holds the judgement items, each with an example of what it finds.
 
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives how to build a snapshot for a probe. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+
 ## What the result is
 
 * A verdict in chat on four questions: does each document do its job; does the design meet every requirement; is the pair ready to build from, and what blocks it; and what comes next.
@@ -48,7 +52,7 @@ Answer "only what is needed" too: a requirement that a TODO row may cut is open,
 Sort each uncited ID into one of four groups:
 
 * **Covered, ID not cited:** the design says how, without the ID. Add the ID.
-* **Met without new code:** JUnit, Spring, JDBC, or an existing class already does it. The design's section for these gets one line naming what meets it. Check the claim in the code, or probe it.
+* **Met without new code:** JUnit, Spring, JDBC, Maven, Eclipse, or an existing class already does it. The design's section for these gets one line naming what meets it. Check the claim in the code, or probe it.
 * **Real gap:** nothing says how. A finding.
 * **Not a design topic:** process or documentation. It belongs in the plan.
 
@@ -60,7 +64,7 @@ Read the rows against each other, against the decided rows and their Amended lin
 
 ## 6. Probe
 
-A finding that rests on how JUnit, Spring, a driver, or dbUnit behaves needs a probe: a small program that shows it, with the recipe of `dbunit:review-code-find`. Put the probe in the decisions document's probes folder, and name the version it ran on in the row. A claim read only from source says so.
+A finding that rests on how dbUnit behaves, or what it runs on (JUnit, Spring, a driver, Maven, or Eclipse), needs a probe: a small program that shows it, with the recipe of `dbunit:review-code-find`. Put the probe in the decisions document's probes folder, and name the version it ran on in the row. A claim read only from source says so.
 
 ## 7. Write the rows
 

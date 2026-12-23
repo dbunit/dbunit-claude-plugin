@@ -6,7 +6,13 @@ description: Prepares and creates a dbUnit GitHub issue the repository's way - c
 
 # Create a dbUnit GitHub issue
 
-Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`. The tracker is `dbunit/dbunit-extension`.
+Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`.
+
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the labels, the milestones, and the project board. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+
+In the commands, `<repo>` is the GitHub repository, `dbunit/<name>`. The scripts find it by themselves.
 
 ## 1. Decide whether an issue is due
 
@@ -18,10 +24,10 @@ An issue exists for the users of a release. Create one only for a feature, a bug
 
 ## 2. Write the body
 
-Write it to a file in a temporary folder, never in the repository. For a Bug: `## Problem`, `## Steps to reproduce`, `## Actual result`, `## Expected result`. For a Feature or Task: at least `## Problem`, then what to add or change. Issue 1031 is a good model.
+Write it to a file in a temporary folder, never in the repository. For a Bug: `## Problem`, `## Steps to reproduce`, `## Actual result`, `## Expected result`. For a Feature or Task: at least `## Problem`, then what to add or change. Issue 1031 of `dbunit-extension` is a good model.
 * Describe the committed code only: name no file, class or plan document that is not committed, and no conversation or review round.
 * Put every `@Annotation` and code name in backticks. A bare `@name` notifies the GitHub user of that name.
-* Use dbUnit's own neutral names in examples (`ACCOUNT`, `CUSTOMER`, `TRANSACTION`), never names from a customer's code.
+* Use neutral names in examples (`ACCOUNT`, `CUSTOMER`, `TRANSACTION`), never names from a customer's code.
 * Cite GitHub issue numbers, never SourceForge ids.
 * Say which releases are affected when you know, such as "every release" or "since 3.4.0".
 
@@ -35,10 +41,10 @@ python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/create_issue.py" . --title "<titl
   [--milestone <title>] --lines <path>:<from>-<to> [--lines ...]
 ```
 
-* `--like` copies a sibling's labels, type and assignees; `--label` and `--assignee` add to them. Without a sibling, pick the labels from `gh label list -R dbunit/dbunit-extension --limit 200`: an `area:` label, `db:` for one database, `format:` for one dataset format.
-* The milestone defaults to the next minor release (newest `dbunit-X.Y.0` tag plus one minor), which is not the `changes.xml` SNAPSHOT version. Pass the next patch, such as `--milestone 3.5.4`, for a fix that goes to a release branch or to a work branch cut from one. A minor's work branch that starts at a patch tag takes the default.
+* `--like` copies a sibling's labels, type and assignees; `--label` and `--assignee` add to them. Without a sibling, pick the labels from `gh label list -R <repo> --limit 200`: an `area:` label, and the labels of the other groups that the repository has, such as `db:` for one database or `format:` for one dataset format.
+* The milestone defaults to the next minor release (newest `x.y.0` release tag plus one minor), which is not the `changes.xml` SNAPSHOT version. Pass the next patch, such as `--milestone 3.5.4`, for a fix that goes to a release branch or to a work branch cut from one. A minor's work branch that starts at a patch tag takes the default. When the next minor release has no open milestone, the script says so: ask the maintainer which one to use, or whether to create it.
 * `--lines` names the code a Bug is about, at `HEAD`; the script blames it and checks the owning commits against the release tags. A backport has another SHA on its release branch, so a line on main can be released though no tag contains its commit: then check the release branch and pass `--no-release-check`, saying why.
-* The assignee is whoever does the work. Ask when you are not sure; CLAUDE.md wants one set.
+* The assignee is whoever does the work. Ask when you are not sure; every `CLAUDE.md` wants one set.
 
 It prints the issue it would create, the similar issues with a word-overlap score, notes and every `PROBLEM`, then the exact command. It exits 1 while a problem remains. Read the similar issues: a `LIKELY DUPLICATE` that is open means adding to it, not filing anew.
 
@@ -50,4 +56,4 @@ Creating an issue is visible to everyone and notifies its assignee. Show the use
 
 Report the number and URL. The work that references it then carries `Refs: <n>` in its commit footer and `issue="<n>"` on its `changes.xml` action, which the calling skill or the user adds.
 
-A new issue starts in the project's Backlog. When its work starts now, or its commit is there already, set the project Status to In progress right away, without asking, with the commands of "When a commit lands" in the `dbunit:review-issues-status` skill; leave an issue for later in the Backlog. The development links are that skill's job too.
+Where the repository has a project board, a new issue starts in its Backlog. When its work starts now, or its commit is there already, set the project Status to In progress right away (without asking where the repository's `CLAUDE.md` wants that, and else once the user agrees), with the commands of "When a commit lands" in the `dbunit:review-issues-status` skill; leave an issue for later in the Backlog. The development links are that skill's job too.

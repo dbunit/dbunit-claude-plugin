@@ -1,9 +1,9 @@
 = GitHub Issue Status Review <yyyy-mm-dd>
 :toc:
 
-Checked at `<branch>` `<head sha>`, `origin/main` `<sha>`, base `<since tag>`, next minor release `<version>`, project 5 "dbunit-extension Kanban", open pull request `<n>` of the branch.
+Checked at `<branch>` `<head sha>`, `origin/main` `<sha>`, base `<since tag>`, next minor release `<version>`, project `<number>` "<title>" (or no project), open pull request `<n>` of the branch.
 
-Ranges: `<since>..dbunit-<patch>` for each patch release, `<latest minor tag>..origin/main`, `origin/main..<branch>`.
+Ranges: `<since>..<tag of the patch>` for each patch release, `<latest minor tag>..origin/main`, `origin/main..<branch>`.
 
 <n> issues referenced, <m> matching.
 

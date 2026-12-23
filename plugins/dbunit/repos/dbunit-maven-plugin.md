@@ -9,3 +9,8 @@
 * **Tip checks.** `verify_copy.sh . <work dir> <name> "verify=./mvnw -B clean verify"`. It runs the unit tests, and the integration tests with `maven-invoker-plugin`.
 * **Database checks.** None beyond the tip checks, which use an in-memory HSQLDB.
 * **Sweeps.** The written rules, probes, the public API diff (the Mojo parameters are public API too, and `javap` does not show those), stale names, and the flat diff lists.
+* **Checks while working.** `./mvnw clean test` is the whole unit suite, and `./mvnw -o test -Dtest=<Class>` one class. `./mvnw clean verify` adds the integration tests.
+* **Site.** Build it in a throwaway copy with `./mvnw clean package site -DskipTests`, and read the changed pages under `target/site`.
+* **CI.** `build-any-branch.yml` has one job, `compile-and-unit-test`, which runs `clean test`: it does not run the integration tests, so run `./mvnw clean verify` yourself before you call a change good. It cannot start by hand. Only the first part of `known-causes.md` applies. `publish-docs.yml` publishes the site.
+* **Releases.** Every release so far shipped from `main`, and there is no release branch. `issue_status.py` expects the next minor release for work on `main`: when the maintainer plans a patch release from `main`, that patch is the right milestone, and the difference is no mistake.
+* **Issues.** Label groups `area:`, `db:`, `format:`, `goal:`, and `type:`. No project board is known, and the `CLAUDE.md` does not ask to change an issue when its commit lands: offer it. Some issues came from SourceForge.

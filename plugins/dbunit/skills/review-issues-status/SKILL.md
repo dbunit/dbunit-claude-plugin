@@ -1,14 +1,20 @@
 ---
 argument-hint: '[base release] [branch] [rows to apply]'
 name: review-issues-status
-description: Reviews the commits that reference dbUnit GitHub issues and checks that each issue's GitHub state matches where its commits are. An issue whose fix is on main or in a release tag should be closed as completed in the right milestone, with an assignee, a type, labels that fit its commits, Status Done on the project board and a link to its merged pull request; an issue whose commits are only on an unmerged branch should still be open, In progress or In review, and linked to the branch or its pull request. It also flags milestones still open after their release, issues closed in a milestone without a commit, and changes.xml entries no commit backs. It writes an issue status review AsciiDoc, and applies the GitHub changes the maintainer approves. Use it whenever the user asks in a dbUnit repository to check, verify, reconcile or triage GitHub issue status, labels, project Status or Development links against commits, to apply or process rows of an issue status review, to close the issues of merged work, to check a milestone before or after a release, or whether the issues of a branch or release are closed. Use it too, without being asked, when a commit that references an issue lands on a working branch, to set that issue's milestone, Status and assignee. Do not use it to create issues (dbunit:issue-create), for GitHub PR review threads, or to edit changes.xml.
+description: Reviews the commits that reference dbUnit GitHub issues and checks that each issue's GitHub state matches where its commits are. An issue whose fix is on main or in a release tag should be closed as completed in the right milestone, with an assignee, a type, labels that fit its commits, Status Done on the project board where the repository has one, and a link to its merged pull request; an issue whose commits are only on an unmerged branch should still be open, In progress or In review, and linked to the branch or its pull request. It also flags milestones still open after their release, issues closed in a milestone without a commit, and changes.xml entries no commit backs. It writes an issue status review AsciiDoc, and applies the GitHub changes the maintainer approves. Use it whenever the user asks in a dbUnit repository to check, verify, reconcile or triage GitHub issue status, labels, project Status or Development links against commits, to apply or process rows of an issue status review, to close the issues of merged work, to check a milestone before or after a release, or whether the issues of a branch or release are closed. Where the repository's CLAUDE.md asks for it, use it too, without being asked, when a commit that references an issue lands on a working branch, to set that issue's milestone, Status, and assignee. Do not use it to create issues (dbunit:issue-create), for GitHub PR review threads, or to edit changes.xml.
 ---
 
 # Check dbUnit GitHub issue status against the commits
 
 Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run every Python script as `python -I -X utf8 <script>`.
 
-The tracker is GitHub `dbunit/dbunit-extension`. Cite GitHub issue numbers, states and milestones only, never SourceForge ids or dates from the `sf-migration` header of a migrated issue body.
+## The repository
+
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the release branches, the labels, and the project board. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+
+In the commands, `<repo>` is the GitHub repository, `dbunit/<name>`. The scripts find it by themselves.
+
+Cite GitHub issue numbers, states, and milestones only, never SourceForge ids or dates from the `sf-migration` header of a migrated issue body.
 
 ## The convention the review checks
 
@@ -16,7 +22,7 @@ The commits name their issues with `Refs: <n>` footer lines, and `src/changes/ch
 
 | Commits are | State | Milestone |
 |---|---|---|
-| in a release tag after the base (`dbunit-3.5.3`) | closed as completed | the earliest such release (`3.5.3`) |
+| in a release tag after the base (such as `dbunit-3.5.3` or `eclipse-plugin-1.0.1`) | closed as completed | the earliest such release (`3.5.3`) |
 | on `origin/main`, in no release tag | closed as completed | the next minor release (`3.6.0`) |
 | on `releases/X.Y.x` after its last tag | closed as completed | the next patch release |
 | only on the branch, not on `origin/main` | open | the release the branch ships in |
@@ -30,30 +36,31 @@ Every issue also has:
 * **A type.** It follows the delivering commits: `fix` gives Bug, `feat` gives Feature, anything else gives Task. A type already set stays: a migrated issue's type tells its origin better than the commit prefix does.
 * **Labels that fit its commits.**
   * Missing: the issue has none of the labels its commit scopes give (`dataset` gives `area: dataset`, `mariadb` gives `db: mysql`), or, when no scope gives one, no `area:`, `db:` or `format:` label at all. An issue whose commits are all `docs` needs only `documentation`, unless a scope gives an area: no area label fits a site page. A `format:` or `area: dataset/...` label counts for `area: dataset`. When all its commits have one type, the matching type label is needed too (`perf` gives `type: performance`), and a `!` commit needs `type: breaking-change`.
+  * Which label a scope, a package, or a file name gives is in `${CLAUDE_PLUGIN_ROOT}/repos/<name>.json`. A repository without `pathLabels` there gets no check for unexpected `area:`, `db:`, and `format:` labels.
   * Unexpected: an `area:`, `db:`, `format:`, `type:` or `documentation` label that no commit scope or type, changed package or changed file name supports (`H2JsonDataType` supports `db: h2`, `format: json` and `area: dataset/datatype`), and `wontfix`, `invalid` or `duplicate` on delivered work. `area: ext`, `area: logging` and `type: regression` are never unexpected: the commits cannot show them.
-* **A project item.** In project 5, "dbunit-extension Kanban", the Status is Done for a delivered issue, and In progress or In review for one only on the branch.
+* **A project item**, where the repository's JSON file names a project, such as project 5, "dbunit-extension Kanban". The Status is Done for a delivered issue, and In progress or In review for one only on the branch.
 * **A Development link.** A delivered issue links the merged pull request that contains its commits; commits pushed straight to main have none, and need none. An issue only on the branch links the branch or its open pull request. A link made by hand counts, but GitHub allows only ten of them per pull request, so the fix uses a `Closes #<n>` line in the pull request's description instead.
 
 On main, the milestone is the real next release, never the `changes.xml` SNAPSHOT version: the pom reads `3.5.1-SNAPSHOT` after `3.5.0` ships, but the next release is `3.6.0`. A backport has a new SHA on the release branch, so `git tag --contains` on a main commit does not find the patch release; the script matches the issue numbers instead.
 
 ## When a commit lands
 
-CLAUDE.md wants an issue's milestone, project Status, and assignee set when a commit that references it lands on a working branch, not at the release. For that, run no full review:
+The `CLAUDE.md` of `dbunit-extension` wants an issue's milestone, project Status, and assignee set when a commit that references it lands on a working branch, not at the release. In a repository whose `CLAUDE.md` does not say so, print the differences, and change nothing until the user agrees. Run no full review for this:
 
 1. `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/issue_status.py" . <work>/issue.json --branch <branch> --issue <n> [<n> ...]` prints each issue's differences and the commands that fix them.
-2. Run the commands for the milestone and the Status without asking, and `gh issue edit <n> -R dbunit/dbunit-extension --add-assignee <login>` for the commit's author. Leave out of a printed command any other change, such as a label or the type, and ask about it. The missing Development link of a branch without a pull request needs nothing: GitHub can link an existing branch only on the issue page.
+2. Where that `CLAUDE.md` asks for it, run the commands for the milestone and the Status without asking, and `gh issue edit <n> -R <repo> --add-assignee <login>` for the commit's author. Leave out of a printed command any other change, such as a label or the type, and ask about it. The missing Development link of a branch without a pull request needs nothing: GitHub can link an existing branch only on the issue page.
 3. Run the script again: the three fields must report no problem.
 
 ## 1. Collect and compare
 
 1. Run `git fetch --tags origin` so that the tags, `origin/main` and `origin/releases/*` are current.
 2. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/issue_status.py" . <work>/issue-status.json`. Options:
-   * `--since <tag>` is the base release, by default the newest `dbunit-X.Y.0` tag on `origin/main`. Its own issues are out of scope; pass an older tag to include them.
+   * `--since <tag>` is the base release, by default the newest `x.y.0` release tag on `origin/main`. Its own issues are out of scope; pass an older tag to include them.
    * `--branch <ref>` is the unmerged work, by default `HEAD`. When `HEAD` is on main, there is no branch range. Give a branch name: for a commit hash or a detached `HEAD`, the script prints a `NOTE` and checks neither the branch's pull request nor the Development links of its issues.
-   * `--main <ref>` defaults to `origin/main`, `--project <n>` to 5, and `--offline` skips GitHub and only collects.
+   * `--main <ref>` defaults to `origin/main`, `--project <n>` to the project of the repository's JSON file, and `--offline` skips GitHub and only collects.
    * `--issue <n> [<n> ...]` checks only those issues, and prints the commands that fix each (see "When a commit lands").
 
-   It needs the `read:project` scope of `gh`; without it GitHub refuses the project query with `INSUFFICIENT_SCOPES`. Ask the user to run `! gh auth refresh -h github.com -s read:project,project` (`project` is for applying Status changes).
+   Where the repository has a project, it needs the `read:project` scope of `gh`; without it GitHub refuses the project query with `INSUFFICIENT_SCOPES`. Ask the user to run `! gh auth refresh -h github.com -s read:project,project` (`project` is for applying Status changes).
 
    It is read-only. It reads every `Refs:` line of the raw commit bodies, because git's trailer parser drops a `Refs:` line that a blank line separates from the other trailers. It fetches the issues, and the merged pull requests of their commits, with batched GraphQL queries, and paginates every list call. For each fixable problem the JSON holds the command that fixes it, under `fixes`.
 3. Read the printed summary. It prints a line only for an issue with a problem or a note, then a count of the issues that match; offline, it prints every collected issue. Each line gives the issue, where its commits are, `+branch` when the branch also references it, `cx` when a `changes.xml` release in scope lists it, its GitHub state and milestone, and its problems or notes. After the issues come the milestone checks:
@@ -62,11 +69,11 @@ CLAUDE.md wants an issue's milestone, project Status, and assignee set when a co
    * an issue still open in a released milestone.
 
    Last come the `ALERT:` lines: a pull request that an issue must be linked to and that already has ten issues linked by hand, GitHub's limit. On an open pull request, `link_pr.py` still links with `Closes` lines. On a merged pull request a link made on the issue page fails, so the maintainer must unlink another issue first or leave the issue unlinked. Repeat every alert at the top of the report and in the review's Alerts section.
-4. Run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-commits-accuracy/scripts/credit_check.py" . <base> <branch>`, with the base of the branch's range. It prints an `ASSIGNEE` line, with the `gh issue edit` command that fixes it, for each issue not assigned to the logins its actions credit. Its `CREDIT` lines, a wrong `dev` or `due-to` in `changes.xml`, are for `dbunit:review-commits-accuracy`.
+4. Where the repository's file says that the credit check applies, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-commits-accuracy/scripts/credit_check.py" . <base> <branch>`, with the base of the branch's range. It prints an `ASSIGNEE` line, with the `gh issue edit` command that fixes it, for each issue not assigned to the logins its actions credit. Its `CREDIT` lines, a wrong `dev` or `due-to` in `changes.xml`, are for `dbunit:review-commits-accuracy`.
 
 ## 2. Judge each row
 
-The script derives the expected state mechanically. Read the commits before you call a difference a mismatch (`git show <sha>`, `gh issue view <n> -R dbunit/dbunit-extension`):
+The script derives the expected state mechanically. Read the commits before you call a difference a mismatch (`git show <sha>`, `gh issue view <n> -R <repo>`). The examples are of `dbunit-extension`:
 
 * **Context references.** A commit can name an old issue for background. For example, a docs commit names issue 673 (milestone `v2.6.*`) to explain a behavior. The script marks an issue closed in an earlier release as a note. Leave its milestone alone; the maintainer kept issue 206 in its migrated milestone for this reason.
 * **Follow-ups of released work.** A branch commit that corrects an issue released earlier (issue 752 of `3.5.0`) leaves that issue closed. If the commit changes released behavior, the repository's rule is a new issue. Recommend one; do not create it.
@@ -101,18 +108,18 @@ A row whose Claude Recommendation is `No action` is applied only when the mainta
 
 ## 5. Apply, when told to
 
-1. Check triage rights: `gh api repos/dbunit/dbunit-extension --jq .permissions`. Without `triage`, write the commands into the doc for the maintainer to run.
+1. Check triage rights: `gh api repos/<repo> --jq .permissions`. Without `triage`, write the commands into the doc for the maintainer to run.
 2. Read the review doc again, for the Status and recommendation cells the maintainer changed. Rerun the script and apply only rows whose GitHub state is still the one the doc recorded. Someone may have changed an issue in the meantime.
 3. Apply the approved rows:
-   * milestone, assignee and type, batched per value: `gh issue edit <n> <n> -R dbunit/dbunit-extension --milestone 3.6.0 --add-assignee <login> --type Bug`. GitHub can fail some issues of a large batch with "Something went wrong"; run those again one at a time;
-   * close one at a time, since `gh issue close` takes one number: `gh issue close <n> -R dbunit/dbunit-extension --reason completed`;
-   * labels: `gh issue edit <n> -R dbunit/dbunit-extension --add-label "area: database" --remove-label "db: oracle"`;
-   * project Status: `gh project item-edit --id <item id> --project-id <project id> --field-id <Status field id> --single-select-option-id <option id>`, with the ids from the `fixes` and `context` of the JSON; an issue not in the project first needs `gh project item-add 5 --owner dbunit --url <issue url>`;
+   * milestone, assignee and type, batched per value: `gh issue edit <n> <n> -R <repo> --milestone 3.6.0 --add-assignee <login> --type Bug`. GitHub can fail some issues of a large batch with "Something went wrong"; run those again one at a time;
+   * close one at a time, since `gh issue close` takes one number: `gh issue close <n> -R <repo> --reason completed`;
+   * labels: `gh issue edit <n> -R <repo> --add-label "area: database" --remove-label "db: oracle"`;
+   * project Status: `gh project item-edit --id <item id> --project-id <project id> --field-id <Status field id> --single-select-option-id <option id>`, with the ids from the `fixes` and `context` of the JSON; an issue not in the project first needs `gh project item-add <project number> --owner dbunit --url <issue url>`;
    * Development, for an issue only on the branch: `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/link_pr.py" <pull request> <n> <n> ...`. It prints the description it would write; rerun it with `--apply` to write it. It keeps the description, appends a `Closes #<n>` line for each issue no closing keyword names yet, and refuses a pull request that is not open or does not target the default branch, where GitHub ignores the keywords. Batch all the approved issues of one pull request in one call;
    * Development, for a delivered issue: the maintainer links the merged pull request on the issue page, under Development. Put the issue and pull request numbers in the report;
-   * a close reason from `not planned` to `completed`: `gh api -X PATCH repos/dbunit/dbunit-extension/issues/<n> -f state=closed -f state_reason=completed`;
-   * reopen an issue closed too early: `gh issue reopen <n> -R dbunit/dbunit-extension`;
-   * close a released milestone: `gh api -X PATCH repos/dbunit/dbunit-extension/milestones/<number> -f state=closed`.
+   * a close reason from `not planned` to `completed`: `gh api -X PATCH repos/<repo>/issues/<n> -f state=closed -f state_reason=completed`;
+   * reopen an issue closed too early: `gh issue reopen <n> -R <repo>`;
+   * close a released milestone: `gh api -X PATCH repos/<repo>/milestones/<number> -f state=closed`.
 4. Rerun the script. The applied rows must now report no problem, except the Development rows of delivered issues that wait for a link made on the issue page.
 5. Set each applied row's Status to `Done (<date>)` and report what changed.
 
