@@ -67,7 +67,7 @@ When the commit lands, check the issue's milestone, project Status, and assignee
 
 * The test class you touched, then the whole suite, with the commands of the repository's file.
 * For site pages, build the site in a throwaway copy, with the command of the repository's file.
-* In `dbunit-extension`, for JDBC, SQL, metadata or type handling, the touched ITs on every profile, in a throwaway copy: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, in the background. Read each profile's `Tests run:` line.
+* The database checks of the repository's file, in the background. Read each profile's `Tests run:` line. For every profile, when the file calls for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, which runs in a throwaway copy.
 * In `dbunit-extension`, for date or time values, the unit tests in a western time zone too: the pom pins Europe/Berlin.
 * In `dbunit-extension`, for YAML, JSON, or Excel code, `OptionalLibraryMissingTest`.
 * The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <base> HEAD`, with the `--skip` list of the repository's file.

@@ -57,7 +57,7 @@ Present the list in chat, one line per item with its thread, the verdict, the ev
 ## 4. Verify, in proportion
 
 * The touched test classes, then the whole suite, with the commands of the repository's file.
-* In `dbunit-extension`, for JDBC, SQL, metadata or type handling, the touched ITs on every profile in a throwaway copy: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`.
+* The database checks of the repository's file. For every profile, when the file calls for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, which runs in a throwaway copy.
 * The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <merge base> HEAD`, with the `--skip` list of the repository's file. A leftover `fixup!` is expected here until the maintainer squashes.
 * An autosquash dry run in a throwaway worktree, as the `dbunit:review-code-fix` skill does: the fixups apply cleanly and the final tree is unchanged.
 

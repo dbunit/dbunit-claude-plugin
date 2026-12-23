@@ -60,7 +60,7 @@ Then, in that copy, run the failing test as the repository's file says. In `dbun
 * a unit test: `./mvnw -o test -Dtest=<Class>`;
 * an IT on its profile: `./mvnw -o verify -P<profile> -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false "-Dit.test=<Class>"`. The server profiles need Docker running. Add `-Duser.timezone=UTC` for a date or time failure: the CI runner runs the ITs in UTC.
 * an order-dependent IT: replay the classes the job ran before it, in the job's order (see the reference);
-* the touched ITs on every profile: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . <sha> <work dir> <classes>`.
+* the touched ITs on every profile, when the database checks of the repository's file call for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . <sha> <work dir> <classes>`.
 
 Run long builds in the background and wait for the completion notice. Read the `Tests run:` lines: exit 0 alone does not prove the classes ran. Check `docker ps` afterwards for containers left running.
 

@@ -62,7 +62,7 @@ Add the Maven arguments that the repository's file gives for a snapshot.
 
 * **Intent.** Read the description and each linked issue. Does the change do what they ask, all of it and nothing else? A change of behavior that users of a release see needs an issue, a `changes.xml` action and docs.
 * **The diff,** commit by commit: `git log -p --reverse <merge base>..refs/pr/<n>`. Look for null handling, resources left open, broken rules of the repository's file, and in `dbunit-extension` wrong behavior on another database, time zones, the optional libraries (YAML, JSON, Excel), and a changed public API (the `dbunit:review-code-find` skill's `api_compat.py` compares the snapshot's classes with the last release jar).
-* **Tests.** A test that fails without the fix, naming per CLAUDE.md. Run the touched tests in the snapshot. In `dbunit-extension`, anything that needs a database is an `IT`: for database code, run the touched ITs on every profile: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . refs/pr/<n> <work dir> <IT classes>`, in the background.
+* **Tests.** A test that fails without the fix, naming per CLAUDE.md. Run the touched tests in the snapshot. In `dbunit-extension`, anything that needs a database is an `IT`: for database code, read the CI run of the pull request's head, which runs every profile, instead of running the profiles locally.
 * **Docs.** The site page, Javadoc and FAQ match the new behavior.
 * **Claims need proof.** Back a claim about behavior with a probe in the snapshot (`run_probe.py` of `dbunit:review-code-find`). For a pull request large enough to need sweeps, mutation runs or a findings plan, say so and offer `dbunit:review-code-find` on the range `<merge base>..refs/pr/<n>`.
 

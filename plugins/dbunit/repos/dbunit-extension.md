@@ -9,7 +9,11 @@ The script defaults fit this repository.
 * **Snapshot for probes.** `snapshot.sh . <sha> <dir>`, with no Maven arguments.
 * **Compiling one commit.** The default command of `compile_changed.sh`.
 * **Tip checks.** `verify_copy.sh . <work dir> <name>`, with no steps. It runs the unit suite, javadoc, checkstyle, `changes:changes-validate`, and a test compile against the oldest supported versions (`-Poldest-supported-versions`), which fails on a JUnit or Spring API newer than the documented minimum. Expect no new javadoc warnings and 0 checkstyle errors. Also run `SiteAsciiDocTest` after doc edits.
-* **Database checks.** For anything that touches JDBC, SQL, metadata, or type handling, run `its_all_profiles.sh . HEAD <work dir> <touched IT classes>` (Docker needed), and the whole IT suite on hsqldb. Code that is not database-specific needs one hsqldb `clean verify`.
+* **Database checks.** Run the touched ITs on hsqldb and on the database the change is about, and the whole IT suite on hsqldb. CI runs every profile after the push.
+
+  Run the touched ITs on every profile first when the change alters, for more than one database, the SQL that dbUnit sends, the JDBC metadata it reads, or how it reads or writes a column value. Do this once, on the finished work, not after each commit. When in doubt, leave it to CI.
+
+  One profile: `./mvnw -o verify -P<profile> -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false "-Dit.test=<IT classes>"`. Every profile: `its_all_profiles.sh . HEAD <work dir> <IT classes>`. The server databases need Docker.
 * **Sweeps.** All of `sweeps.md`.
 * **Checks while working.** `./mvnw clean test` is the whole unit suite, and `./mvnw -o test -Dtest=<Class>` one class. The unit tests run in Europe/Berlin (the pom's `test.timezone`).
 * **Site.** Build it in a throwaway copy with `./mvnw clean package site -DskipTests`, and read the changed pages under `target/site`.
