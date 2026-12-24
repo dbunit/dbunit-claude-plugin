@@ -152,6 +152,10 @@ def main(work):
     for issue in ("11", "12", "13", "14"):
         action(issue, "jeffjensen", "contrib")
         commit(repo, CONTRIB, f"fix: More for {issue}\n\nRefs: {issue}")
+    action("16", "jeffjensen", "contrib")
+    commit(repo, CONTRIB, "fix: Sixteen\n\nRefs: 16")
+    action("16", "jeffjensen", "stranger")
+    commit(repo, STRANGER, "fix: More for sixteen\n\nRefs: 16")
     bot_action("Update a from 1 to 2 (#9).")
     commit(repo, BOT, "build(deps): Bump a from 1 to 2")
     bot_action("Update b from 1 to 2 (#10).")
@@ -213,6 +217,13 @@ def main(work):
     expect("a name without a login in an action of the base may be any of the assignees",
            assignee_lines(out, "13") == ["UNKNOWN  issue 13: contrib, former; no login for An Earlier Person, "
                                          "so check the assignees by hand"], out)
+
+    out = online(repo, base, permissions, {"16": ["contrib", "stranger-login"]})
+    expect("an author without a login may be any of the assignees",
+           assignee_lines(out, "16") == ["UNKNOWN  issue 16: contrib, stranger-login; no login for Stranger, "
+                                         "so check the assignees by hand"], out)
+    out = online(repo, base, permissions, {"16": ["contrib"]})
+    expect("without another assignee there is nothing to check", not assignee_lines(out, "16"), out)
     print("every case behaves")
 
 

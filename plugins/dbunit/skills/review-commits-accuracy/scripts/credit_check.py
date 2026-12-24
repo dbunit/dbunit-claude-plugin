@@ -18,7 +18,8 @@ fixup! so that it lands at the bottom of the list. The maintainer's rules:
   the format its generator writes, and is not checked.
 
 A login comes from a users.noreply.github.com address, else from the <id> of the pom.xml
-<developer> whose <name> is the git name. A name with neither is reported as unknown.
+<developer> whose <name> is the git name. A name with neither is reported as unknown. Each assignee
+of an issue may be that person, so the check then prints no command for the assignees of the issue.
 
 Run it on the history as it lands (after the autosquash, or on dryrun-squash): a fixup! commit owns
 the lines it changes until it is squashed. --offline skips the GitHub queries: it does not check
@@ -147,6 +148,7 @@ def main(argv):
     devs = developers(repo, head)
     refs = refs_by_commit(repo, base, head)
     actions, earlier = actions_by_writer(repo, base, head)
+    earlier_logins, unknown = credited_earlier(earlier, devs)
     rights = {}
     problems = 0
     credited = {}
@@ -165,6 +167,8 @@ def main(argv):
         if author is None:
             print(f"UNKNOWN  {where}: no login for '{an}' <{ae}>; check dev and due-to by hand")
             problems += 1
+            if attrs.get("issue"):
+                unknown.setdefault(attrs["issue"], set()).add(an)
             continue
         brought_in = committer or author
         if committers is not None:
@@ -193,7 +197,6 @@ def main(argv):
         if attrs.get("issue"):
             credited.setdefault(attrs["issue"], set()).add(author)
     if not offline:
-        earlier_logins, unknown = credited_earlier(earlier, devs)
         for issue, logins in sorted(credited.items(), key=lambda kv: int(kv[0])):
             logins = logins | earlier_logins.get(issue, set())
             out = gh("issue", "view", issue, "-R", gh_repo, "--json", "assignees")
