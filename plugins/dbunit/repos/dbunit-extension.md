@@ -26,4 +26,5 @@ The script defaults fit this repository.
 * Don't use `final` on classes.
 * dbUnit never commits or rolls back a transaction it did not begin.
 * The same annotation behaves the same in the JUnit and Spring bindings.
+* Every setting of the annotations goes through one configuration annotation: no annotation for one feature or switch, and no per-test configuration yet.
 * Docs recommend the row count check on every run, locally and in CI, although it is off by default. A scheduled run alone is the last resort.
