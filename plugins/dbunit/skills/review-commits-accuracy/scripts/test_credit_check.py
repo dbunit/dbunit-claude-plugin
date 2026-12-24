@@ -3,12 +3,18 @@
 usage: test_credit_check.py <empty work dir>
 
 Prints "every case behaves" and exits 0, or names the failing case and exits 1. It runs the check
-with --offline, so it needs no GitHub access.
+with --offline, or with a stand-in for the GitHub CLI, so it needs no GitHub access.
 """
+import contextlib
+import io
+import json
 import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import credit_check  # noqa: E402
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "credit_check.py")
 CHANGES = "src/changes/changes.xml"
@@ -75,6 +81,32 @@ def problems(repo, base, *options):
     return done, found
 
 
+def online(repo, base, permissions, assignees):
+    """Runs the check with a stand-in for the GitHub CLI, and returns what it prints.
+
+    permissions maps a login to its permission, and assignees maps an issue to its assignees. GitHub
+    does not answer for a login or an issue that is missing.
+    """
+    def answer(*args):
+        if args[0] == "api":
+            return permissions.get(args[1].split("/")[4])
+        logins = assignees.get(args[2])
+        return None if logins is None else json.dumps({"assignees": [{"login": x} for x in logins]})
+
+    real, credit_check.gh = credit_check.gh, answer
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            credit_check.main([repo, base, "HEAD", "--gh-repo", "dbunit/example"])
+    finally:
+        credit_check.gh = real
+    return out.getvalue()
+
+
+def lines_of(out, issue):
+    return re.findall(rf"^(?:CREDIT|UNKNOWN) +\S+ issue={issue} .*$", out, re.M)
+
+
 def clean(found, issue):
     return all(number != issue for _, number in found)
 
@@ -135,6 +167,20 @@ def main(work):
     expect("offline, dev may be the author or the committer",
            clean(found, "2") and clean(found, "3"), done.stdout)
     expect("offline, due-to is still checked", ("CREDIT", "7") in found, done.stdout)
+
+    pushers = {"jeffjensen": "admin", "jacob": "write"}
+    out = online(repo, base, {**pushers, "contrib": "read"}, {})
+    expect("GitHub tells who can push",
+           not lines_of(out, "1") and "dev contrib, expected jeffjensen" in "".join(lines_of(out, "2"))
+           and "dev jeffjensen, expected jacob" in "".join(lines_of(out, "3")), out)
+    out = online(repo, base, {}, {})
+    expect("without an answer about the author's permission, neither dev is called wrong",
+           all(line.startswith("UNKNOWN") for issue in "123" for line in lines_of(out, issue))
+           and all(len(lines_of(out, issue)) == 1 for issue in "123"), out)
+    expect("without an answer, the login of an author who also committed the change is still right",
+           not lines_of(out, "4"), out)
+    expect("without an answer, a wrong due-to is still reported",
+           "due-to jeffjensen, expected contrib" in "".join(lines_of(out, "7")), out)
     print("every case behaves")
 
 
