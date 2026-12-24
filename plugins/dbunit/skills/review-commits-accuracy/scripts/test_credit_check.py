@@ -163,6 +163,8 @@ def main(work):
     for issue in ("11", "12", "13", "14", "17", "18"):
         action(issue, "jeffjensen", "contrib")
         commit(repo, CONTRIB, f"fix: More for {issue}\n\nRefs: {issue}")
+    ACTIONS.append('<action dev="jeffjensen" type="fix" due-to="stranger">No issue.</action>\n')
+    commit(repo, STRANGER, "fix: Without an issue")
     action("16", "jeffjensen", "contrib")
     commit(repo, CONTRIB, "fix: Sixteen\n\nRefs: 16")
     action("16", "jeffjensen", "stranger")
@@ -255,6 +257,17 @@ def main(work):
                                          "so check the assignees by hand"], out)
     out = online(repo, base, permissions, {"16": ["contrib"]})
     expect("without another assignee there is nothing to check", not assignee_lines(out, "16"), out)
+    out = online(repo, base, permissions, {"8": ["contrib"]})
+    expect("the assignees are checked when no author of the issue has a login",
+           assignee_lines(out, "8") == ["UNKNOWN  issue 8: contrib; found no login for Stranger, "
+                                        "so check the assignees by hand"], out)
+    out = online(repo, base, permissions, {"8": [], "16": ["contrib"]})
+    expect("the line of an author without a login asks for a check of the assignees",
+           not assignee_lines(out, "8") and all(
+               len(lines_of(out, issue)) == 1 and lines_of(out, issue)[0].endswith(
+                   "; check dev, due-to, and the assignees by hand") for issue in ("8", "16")), out)
+    expect("without an issue there are no assignees to check",
+           re.search(r"^UNKNOWN +\S+ issue=\? .*; check dev and due-to by hand$", out, re.M) is not None, out)
     print("every case behaves")
 
 
