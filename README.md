@@ -63,7 +63,7 @@ The plugin has no version number, so each new commit on `main` is an update. Wit
 * The JDK that the repository's own build needs, in `JAVA_HOME`.
 * The [GitHub CLI](https://cli.github.com), signed in, for the skills that read or change GitHub. `/dbunit:review-issues-status` also needs the `read:project` scope, and the `project` scope to change a project Status: `gh auth refresh -h github.com -s read:project,project`.
 * Docker, running, only to verify `dbunit-extension` against the server databases.
-* One normal build of the repository on this computer first: the scripts run Maven offline.
+* One normal build of the repository on this computer first: the scripts run Maven offline. The first snapshot also needs the Maven dependency plugin, which no build downloads. When it is missing, `snapshot.sh` prints the command that downloads it.
 * `unzip` in Git Bash, the first time a script runs `./mvnw`. Without it, the Maven wrapper reports that the distribution "might be compromised".
 * `DBUNIT_PLANS_DIR`, the folder for the review documents of a repository. Set it under `"env"` in the repository's `.claude/settings.local.json`, which is not committed. [The guide](docs/skills.adoc#setup) describes this and the other setting.
 
