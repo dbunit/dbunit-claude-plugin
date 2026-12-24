@@ -12,7 +12,8 @@ fixup! so that it lands at the bottom of the list. The maintainer's rules:
   to the repository (a committer, such as jacobjdev), else the login of whoever committed it. When
   GitHub does not say whether the author can push, either login may be right, and the check says so.
 * The issue the action names is assigned to the logins its actions credit with due-to. That includes
-  its system="github" actions that the base has already, whose due-to the check takes as it is.
+  its system="github" actions that the base has already. The check does not question their due-to,
+  but it counts one as a login only when GitHub has a user of that name. Else it reports the name.
 * A commit that an AI agent wrote (author Claude) is credited to whoever committed it.
 * An action of the Dependabot changelog workflow (dev="dependabot") that a bot's commit wrote keeps
   the format its generator writes, and is not checked.
@@ -107,9 +108,16 @@ def attributes(line):
     return dict(re.findall(r'([\w-]+)="([^"]*)"', line))
 
 
+def github_login(name):
+    """Returns the login of the GitHub user of that name as GitHub writes it, or None when GitHub has no
+    such user or does not answer."""
+    out = gh("api", f"users/{name}", "--jq", ".login")
+    return out.strip() if out else None
+
+
 def credited_earlier(earlier, devs):
-    """Maps each GitHub issue of the base's actions to the logins they credit, and to the names of the
-    people whose login is not known."""
+    """Maps each GitHub issue of the base's actions to the names they credit that can be logins, and to
+    the names of the people whose login is not known."""
     logins, names = {}, {}
     for line in earlier:
         attrs = attributes(line)
@@ -148,7 +156,8 @@ def main(argv):
     devs = developers(repo, head)
     refs = refs_by_commit(repo, base, head)
     actions, earlier = actions_by_writer(repo, base, head)
-    earlier_logins, unknown = credited_earlier(earlier, devs)
+    earlier_logins, earlier_names = credited_earlier(earlier, devs)
+    unknown = {}
     rights = {}
     problems = 0
     credited = {}
@@ -197,17 +206,29 @@ def main(argv):
         if attrs.get("issue"):
             credited.setdefault(attrs["issue"], set()).add(author)
     if not offline:
+        github_logins = {}
         for issue, logins in sorted(credited.items(), key=lambda kv: int(kv[0])):
-            logins = logins | earlier_logins.get(issue, set())
             out = gh("issue", "view", issue, "-R", gh_repo, "--json", "assignees")
             if out is None:
                 print(f"UNKNOWN  issue {issue}: GitHub did not answer")
                 problems += 1
                 continue
             now = {a["login"] for a in json.loads(out)["assignees"]}
-            if now != logins and unknown.get(issue):
-                print(f"UNKNOWN  issue {issue}: {', '.join(sorted(now)) or 'none'}; no login for "
-                      f"{', '.join(sorted(unknown[issue]))}, so check the assignees by hand")
+            github_logins.update({x.lower(): x for x in now})
+            earlier_unknown = set(earlier_names.get(issue, ()))
+            for name in earlier_logins.get(issue, ()):
+                if name.lower() not in github_logins:
+                    github_logins[name.lower()] = github_login(name)
+                if github_logins[name.lower()] is None:
+                    earlier_unknown.add(name)
+                else:
+                    logins.add(name)
+            logins = {github_logins.get(x.lower()) or x for x in logins}
+            nameless = earlier_unknown | unknown.get(issue, set())
+            # An action of the branch has a line of its own about its author, an earlier one has none.
+            if earlier_unknown or (nameless and now != logins):
+                print(f"UNKNOWN  issue {issue}: {', '.join(sorted(now)) or 'none'}; found no login for "
+                      f"{', '.join(sorted(nameless))}, so check the assignees by hand")
                 problems += 1
             elif now != logins:
                 edit = [f"--add-assignee {x}" for x in sorted(logins - now)]
