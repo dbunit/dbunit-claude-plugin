@@ -12,7 +12,7 @@ Levels: **ERROR** breaks a written rule. **WARN** is a heuristic hit: read the l
 * A blank line after the subject [body-blank-line]; every body line 72 characters or fewer, except an unbreakable token such as a trailer URL [body-wrap].
 * `*` bullets, never `-` [bullet-dash]; each bullet ends with a period [bullet-period]; wrapped bullet lines indented two spaces [bullet-indent]; no blank line between bullets [bullet-blank-line].
 * Plain text: no backticks, bold, headings or links [body-markdown]; no "This commit" filler [body-filler, WARN].
-* One footer block at the end, with no blank line inside [footer-split]; the order `BREAKING-CHANGE:`, `Refs:`, then attribution [footer-order]; `Refs: <n>` with one bare number and no `#` [footer-refs-format]; `!` in the subject exactly when there is a `BREAKING-CHANGE:` footer [breaking-footer, footer-breaking-key].
+* One footer block at the end, with no blank line inside [footer-split]; the order `BREAKING-CHANGE:`, `Refs:`, then attribution [footer-order]; `Refs: <n>` with one bare number and no `#` [footer-refs-format]; no `Claude-Session` trailer, even when the environment asks for one [footer-session]; `!` in the subject exactly when there is a `BREAKING-CHANGE:` footer [breaking-footer, footer-breaking-key].
 * An `amend!` commit is checked by the message it carries after its first blank line.
 * Judgement: the body says what and why, not how, in the active voice (CLAUDE.md "Writing"); it describes only the final state of the commit, with no intermediate fixes or review loops; it names no file that is not committed.
 

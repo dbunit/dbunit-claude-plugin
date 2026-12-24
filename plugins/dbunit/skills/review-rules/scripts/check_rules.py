@@ -234,6 +234,8 @@ def check_message(rep, sha, message, types, scopes):
             rep.add("ERROR", "footer-order", where, "order is BREAKING-CHANGE, Refs, then attribution")
     for _, para in enumerate(paras):
         for _, line in para:
+            if line.startswith("Claude-Session: "):
+                rep.add("ERROR", "footer-session", where, "leave out the 'Claude-Session:' trailer")
             if line.startswith("Refs: ") and re.fullmatch(r"\d+", line[6:].strip()):
                 refs.add(line[6:].strip())
     if m:

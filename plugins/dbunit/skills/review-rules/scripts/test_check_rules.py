@@ -203,7 +203,7 @@ in a short paragraph.
 BREAKING-CHANGE: none really, but the subject has the bang
 Refs: 3
 Co-Authored-By: Claude <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_0123456789012345678901234567890123456789
+Reviewed-by: https://example.org/reviews/0123456789012345678901234567890123456789
 """.replace("feat(dataset):", "feat(dataset)!:"))
 w("src/changes/changes.xml", '''<?xml version="1.0"?>
 <document xmlns="http://maven.apache.org/changes/2.0.0">
@@ -317,7 +317,7 @@ Refs: 6
 """)
 w("src/main/java/a/Late.java", "package a;\n/** D. */\npublic class Late\n{\n}\n")
 commit("fix(dataset)!: Change Late\n\nCo-Authored-By: X <x@x>\n")
-commit("fix: lower case subject for #7\n\nCo-Authored-By: X <x@x>\n")
+commit("fix: lower case subject for #7\n\nCo-Authored-By: X <x@x>\nClaude-Session: https://example.org/s\n")
 w("src/main/java/a/Late.java", "package a;\n/** D. */\npublic class Late\n{\n    int x;\n}\n")
 commit("fix(dataset): Fix Late\n\nRefs: 99\n")
 w("src/changes/changes.xml", CX % (ACT % ("1", "Old one.") + '      <action dev="d" type="change" system="jira">\n          Line one.\n          Line two.\n      </action>\n' + ACT % ("2", "Old two.") + ACT % ("77", "New seventy-seven.")))
@@ -353,7 +353,7 @@ module = run("module")
 expected_module = {"final-class": 1, "javadoc-missing": 1, "logger-first": 2, "test-method-name": 1, "no-test-change": 1}
 expected_bad = {"subject-format", "subject-type", "subject-scope", "subject-length", "subject-period",
     "subject-issue-number", "subject-imperative", "body-wrap", "bullet-dash", "bullet-period", "bullet-indent",
-    "bullet-blank-line", "body-markdown", "body-filler", "footer-split", "footer-refs-format", "footer-order",
+    "bullet-blank-line", "body-markdown", "body-filler", "footer-split", "footer-refs-format", "footer-order", "footer-session",
     "breaking-footer", "leftover-fixup", "subject-capital", "junit4-testng", "assertj-as-period",
     "test-method-name", "final-class", "javadoc-missing", "not-equal-with-else", "blank-after-brace",
     "logger-first", "util-helper-name", "test-class-suffix", "test-needs-db-it", "site-a-cell",
