@@ -28,3 +28,4 @@ The script defaults fit this repository.
 * The same annotation behaves the same in the JUnit and Spring bindings.
 * Every setting of the annotations goes through one configuration annotation: no annotation for one feature or switch, and no per-test configuration yet.
 * Docs recommend the row count check on every run, locally and in CI, although it is off by default. A scheduled run alone is the last resort.
+* The most common expected file has the ID column first, numbered from 1, and compares it with a greater-or-equal comparer. Test a change to the sort, the comparers, or the row matching with such a file: with more than 9 rows, with and without an omitted column, with and without `sortOnFilteredColumnsOnly`, and with actual IDs that start at 1 and at a higher number.
