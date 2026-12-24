@@ -4,8 +4,7 @@ usage: python -I mutsweep.py <compiled git archive copy> <report file> --mutants
 
 mutants.py defines MUTANTS = [(id, path, old snippet, new snippet, "TestClassA,TestClassB"), ...]; see mutants-example.py.
 
-The copy must have been built with
-  mvnw -o -q -DskipTests test-compile dependency:build-classpath "-Dmdep.outputFile=cp.txt" "-Dmdep.includeScope=test"
+The copy must come from snapshot.sh, which compiles it and writes its class path to cp.txt.
 For each mutant: replace one exact snippet in one source file (it must occur exactly once), compile only
 that file with javac into a scratch directory, copy its class files over target/classes, run
 "mvnw -o -q surefire:test -Dtest=<classes>" (no recompile), read the surefire XML reports, then put
