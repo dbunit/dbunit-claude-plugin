@@ -51,6 +51,7 @@ For each action the range adds or rewords:
 * No blank line after an opening brace [blank-after-brace].
 * JavaDoc on public classes and methods in `src/main` [javadoc-missing, WARN]; `@Override` methods are skipped. Judgement: active voice, complete sentences, a capital and a period in every part, `@param` and `@throws` included.
 * Judgement: exception and log messages, comments, and `.as()` messages use the active voice and the tense of CLAUDE.md "Writing": "Could not count the rows of table X", not "The rows of table X could not be counted".
+* Judgement: new log and exception messages say "the", not "you" or "your": "the expected file", not "your expected file". Older text may keep it.
 * `==` rather than `!=` in an `if` that has an `else` [not-equal-with-else, WARN].
 * The Logger, or in an Eclipse plugin the `ILog`, is the first member of the class [logger-first, WARN].
 * No `utils` or `helper` classes or packages [util-helper-name, WARN].
@@ -62,7 +63,7 @@ For each action the range adds or rewords:
 
 * No `a|` table cells [site-a-cell]: the Doxia bridge renders them as unprocessed text. Use plain `|` cells with `+` line breaks.
 * No root-relative `link:/page.html[]` [site-root-link]: the site lives under a project subpath. Use a path relative to the page.
-* Judgement: added prose uses the active voice (CLAUDE.md "Writing").
+* Judgement: added prose uses the active voice (CLAUDE.md "Writing"), and says "the", not "you" or "your". Older text may keep it.
 * Judgement: docs examples compile (`<plugin>/skills/review-code-find/scripts/doc_snippets.py`).
 
 ## Files
