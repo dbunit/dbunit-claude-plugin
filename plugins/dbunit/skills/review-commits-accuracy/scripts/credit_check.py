@@ -9,7 +9,8 @@ oldest commit of the range that has one. The second case is an action placed in 
 fixup! so that it lands at the bottom of the list. The maintainer's rules:
 * due-to is the GitHub login of whoever made the change: the author of the owning commit.
 * dev is the committer who brought the change in: the author's own login when the author can push
-  to the repository (a committer, such as jacobjdev), else the login of whoever committed it.
+  to the repository (a committer, such as jacobjdev), else the login of whoever committed it. When
+  GitHub does not say whether the author can push, either login may be right, and the check says so.
 * The issue the action names is assigned to the logins its actions credit with due-to.
 * A commit that an AI agent wrote (author Claude) is credited to whoever committed it.
 * An action of the Dependabot changelog workflow (dev="dependabot") that a bot's commit wrote keeps
@@ -150,8 +151,14 @@ def main(argv):
         else:
             if author not in rights:
                 out = gh("api", f"repos/{gh_repo}/collaborators/{author}/permission", "--jq", ".permission")
-                rights[author] = (out or "").strip()
-            want_dev = {author} if rights[author] in PUSH else {brought_in}
+                rights[author] = out.strip() if out else None
+            if rights[author] is None:
+                want_dev = {author, brought_in}
+            else:
+                want_dev = {author} if rights[author] in PUSH else {brought_in}
+            if rights[author] is None and len(want_dev) > 1 and attrs.get("dev") in want_dev:
+                print(f"UNKNOWN  {where}: GitHub did not say whether {author} can push; check dev by hand")
+                problems += 1
         wrong = []
         if attrs.get("due-to") != author:
             wrong.append(f"due-to {attrs.get('due-to')}, expected {author}")
