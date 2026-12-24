@@ -51,7 +51,11 @@ To enable the plugin for everyone who works on a dbUnit repository, commit this 
 }
 ```
 
-The plugin has no version number, so each new commit on `main` is an update. With `autoUpdate`, Claude Code fetches it by itself, and the next session uses it.
+To opt out in one repository, set `"dbunit@dbunit": false` under `"enabledPlugins"` in its `.claude/settings.local.json`. A `false` in the user settings has no effect there, because the project settings override it.
+
+A cloud session that Anthropic hosts does not add the marketplace, so this file does not give it the plugin.
+
+The plugin has no version number, so each new commit on `main` is an update. With `autoUpdate`, Claude Code fetches it by itself, and the next session uses it. A marketplace added with the command above starts without it: turn on auto-update for `dbunit` under `/plugin`, **Marketplaces**.
 
 ## What the skills need
 
