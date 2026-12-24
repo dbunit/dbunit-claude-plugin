@@ -11,9 +11,10 @@ it when a contributor stays the author of a group that holds your commit.
 
 The footer gets the members' trailers (git interpret-trailers --parse), deduplicated, in one
 block: BREAKING-CHANGE, then Refs, then the "+co" line, then the other trailers in the order
-first seen. It writes <dir>/<NAME>.txt and checks the format rules of CLAUDE.md: a
-Conventional Commits subject of 72 characters or fewer without a final period, a blank second
-line, body lines of 72 characters or fewer, and "*" bullets.
+first seen. It leaves out Claude-Session, which CLAUDE.md rules out. It writes
+<dir>/<NAME>.txt and checks the format rules of CLAUDE.md: a Conventional Commits subject of
+72 characters or fewer without a final period, a blank second line, body lines of 72
+characters or fewer, and "*" bullets.
 
 usage: python -I -X utf8 assemble_msgs.py <clone> <dir>
 Exit code 1 when a check fails; the files are written anyway so you can read them.
@@ -45,6 +46,8 @@ for part in re.split(r"^@@@ ", src, flags=re.M)[1:]:
     for n in nums:
         for line in git("interpret-trailers", "--parse", inp=git("show", "-s", "--format=%B", shas[n - 1])).splitlines():
             key = line.split(":", 1)[0].lower()
+            if key == "claude-session":
+                continue
             bucket = breaking if key in ("breaking-change", "breaking change") else refs if key == "refs" else rest
             if line.lower() not in {l.lower() for l in breaking + refs + rest}:
                 bucket.append(line)
