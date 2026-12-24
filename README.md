@@ -69,6 +69,7 @@ The plugin has no version number, so each new commit on `main` is an update. Wit
 * **What differs between repositories** is in `plugins/dbunit/repos/<repository>.md`: the release tags, the build and check commands, the rules to leave out, and the sweeps that apply. Change those facts there, not in a skill. A new repository needs a new file. The JSON file next to it holds what the scripts read: the issue labels of the commit scopes, and the number of the project board.
 * **The scripts** take the GitHub repository and the release tags from `plugins/dbunit/scripts/dbunit_repository.py`, so none of them names a repository.
 * **Paths.** A `SKILL.md` names its own folder `${CLAUDE_SKILL_DIR}` and the plugin's folder `${CLAUDE_PLUGIN_ROOT}`. Claude Code replaces these only in a `SKILL.md`, so the reference files write `<plugin>`.
+* **A description with a space and then a `#`**, such as `do #933`, needs single quotes around all of it. Without them, YAML reads the rest as a comment, and Claude gets only the part before it.
 * **Try a change** before you commit it: `claude --plugin-dir <this folder>/plugins/dbunit`, started in a dbUnit repository.
 * **Test it.** Run `claude plugin validate plugins/dbunit`, and the `test_*.py` script next to each script you changed: `python -I -X utf8 <test script> <empty folder>`.
 
