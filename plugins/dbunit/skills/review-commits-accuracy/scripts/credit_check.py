@@ -174,10 +174,12 @@ def main(argv):
         placed = "" if sha == writer else f", placed by {writer[:9]}"
         where = f"{CHANGES}:{line_no} issue={attrs.get('issue', '?')} (owner {sha[:9]} {an}{placed})"
         if author is None:
-            print(f"UNKNOWN  {where}: no login for '{an}' <{ae}>; check dev and due-to by hand")
+            by_hand = "dev, due-to, and the assignees" if attrs.get("issue") else "dev and due-to"
+            print(f"UNKNOWN  {where}: no login for '{an}' <{ae}>; check {by_hand} by hand")
             problems += 1
             if attrs.get("issue"):
                 unknown.setdefault(attrs["issue"], set()).add(an)
+                credited.setdefault(attrs["issue"], set())
             continue
         brought_in = committer or author
         if committers is not None:
