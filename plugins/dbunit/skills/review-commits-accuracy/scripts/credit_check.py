@@ -11,7 +11,8 @@ fixup! so that it lands at the bottom of the list. The maintainer's rules:
 * dev is the committer who brought the change in: the author's own login when the author can push
   to the repository (a committer, such as jacobjdev), else the login of whoever committed it. When
   GitHub does not say whether the author can push, either login may be right, and the check says so.
-* The issue the action names is assigned to the logins its actions credit with due-to.
+* The issue the action names is assigned to the logins its actions credit with due-to. That includes
+  its system="github" actions that the base has already, whose due-to the check takes as it is.
 * A commit that an AI agent wrote (author Claude) is credited to whoever committed it.
 * An action of the Dependabot changelog workflow (dev="dependabot") that a bot's commit wrote keeps
   the format its generator writes, and is not checked.
@@ -39,6 +40,7 @@ CHANGES = "src/changes/changes.xml"
 AI_AUTHORS = ("Claude",)
 BOT_DEV = "dependabot"
 PUSH = ("admin", "maintain", "write")
+LOGIN = r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
 
 
 def git(repo, *args):
@@ -80,10 +82,11 @@ def refs_by_commit(repo, base, head):
     return result
 
 
-def written_actions(repo, base, head):
-    """Maps the line number of each <action> line written by base..head to (commit, line)."""
+def actions_by_writer(repo, base, head):
+    """Returns the <action> lines of head: those that base..head wrote, as a map of the line number to
+    (commit, line), and the list of the others, which the base has already."""
     blame = git(repo, "blame", "--porcelain", f"{base}..{head}", "--", CHANGES)
-    result, commit, line_no = {}, None, None
+    written, earlier, commit, line_no = {}, [], None, None
     boundary = set()
     for line in blame.splitlines():
         m = re.match(r"^([0-9a-f]{40}) \d+ (\d+)", line)
@@ -91,9 +94,29 @@ def written_actions(repo, base, head):
             commit, line_no = m.group(1), int(m.group(2))
         elif line == "boundary":
             boundary.add(commit)
-        elif line.startswith("\t") and "<action " in line and commit not in boundary:
-            result[line_no] = (commit, line[1:])
-    return result
+        elif line.startswith("\t") and "<action " in line:
+            if commit in boundary:
+                earlier.append(line[1:])
+            else:
+                written[line_no] = (commit, line[1:])
+    return written, earlier
+
+
+def attributes(line):
+    return dict(re.findall(r'([\w-]+)="([^"]*)"', line))
+
+
+def credited_earlier(earlier, devs):
+    """Maps each GitHub issue of the base's actions to the logins they credit, and to the names of the
+    people whose login is not known."""
+    logins, names = {}, {}
+    for line in earlier:
+        attrs = attributes(line)
+        if attrs.get("system") == "github" and attrs.get("issue"):
+            who = devs.get(attrs.get("due-to"), attrs.get("due-to", ""))
+            target = logins if re.fullmatch(LOGIN, who) else names
+            target.setdefault(attrs["issue"], set()).add(who)
+    return logins, names
 
 
 def owner_of(writer, issue, refs):
@@ -123,12 +146,12 @@ def main(argv):
         gh_repo = github_repo(repo)
     devs = developers(repo, head)
     refs = refs_by_commit(repo, base, head)
-    actions = written_actions(repo, base, head)
+    actions, earlier = actions_by_writer(repo, base, head)
     rights = {}
     problems = 0
     credited = {}
     for line_no, (writer, text) in sorted(actions.items()):
-        attrs = dict(re.findall(r'([\w-]+)="([^"]*)"', text))
+        attrs = attributes(text)
         sha = owner_of(writer, attrs.get("issue"), refs)
         an, ae, cn, ce = git(repo, "show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce", sha).strip().split("\x00")
         if attrs.get("dev") == BOT_DEV and an.endswith("[bot]"):
@@ -170,14 +193,20 @@ def main(argv):
         if attrs.get("issue"):
             credited.setdefault(attrs["issue"], set()).add(author)
     if not offline:
+        earlier_logins, unknown = credited_earlier(earlier, devs)
         for issue, logins in sorted(credited.items(), key=lambda kv: int(kv[0])):
+            logins = logins | earlier_logins.get(issue, set())
             out = gh("issue", "view", issue, "-R", gh_repo, "--json", "assignees")
             if out is None:
                 print(f"UNKNOWN  issue {issue}: GitHub did not answer")
                 problems += 1
                 continue
             now = {a["login"] for a in json.loads(out)["assignees"]}
-            if now != logins:
+            if now != logins and unknown.get(issue):
+                print(f"UNKNOWN  issue {issue}: {', '.join(sorted(now)) or 'none'}; no login for "
+                      f"{', '.join(sorted(unknown[issue]))}, so check the assignees by hand")
+                problems += 1
+            elif now != logins:
                 edit = [f"--add-assignee {x}" for x in sorted(logins - now)]
                 edit += [f"--remove-assignee {x}" for x in sorted(now - logins)]
                 print(f"ASSIGNEE issue {issue}: {', '.join(sorted(now)) or 'none'}, expected "

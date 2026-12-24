@@ -107,6 +107,10 @@ def lines_of(out, issue):
     return re.findall(rf"^(?:CREDIT|UNKNOWN) +\S+ issue={issue} .*$", out, re.M)
 
 
+def assignee_lines(out, issue):
+    return re.findall(rf"^(?:ASSIGNEE|UNKNOWN) +issue {issue}: .*$", out, re.M)
+
+
 def clean(found, issue):
     return all(number != issue for _, number in found)
 
@@ -124,6 +128,10 @@ def main(work):
     git(repo, "config", "core.autocrlf", "false")
     write(repo, "pom.xml", POM)
     action("100", "jeffjensen", "jeffjensen")
+    action("11", "jeffjensen", "earlier")
+    action("12", "jeffjensen", "Jeff Jensen")
+    action("13", "jeffjensen", "An Earlier Person")
+    ACTIONS.append('<action dev="jeffjensen" type="fix" issue="14" due-to="earlier">Old tracker.</action>\n')
     commit(repo, JEFF, "chore: Base")
     base = git(repo, "rev-parse", "HEAD")
 
@@ -141,6 +149,9 @@ def main(work):
     commit(repo, JEFF, "fix: Record five and seven at the bottom")
     action("8", "jeffjensen", "stranger")
     commit(repo, STRANGER, "fix: Eight\n\nRefs: 8")
+    for issue in ("11", "12", "13", "14"):
+        action(issue, "jeffjensen", "contrib")
+        commit(repo, CONTRIB, f"fix: More for {issue}\n\nRefs: {issue}")
     bot_action("Update a from 1 to 2 (#9).")
     commit(repo, BOT, "build(deps): Bump a from 1 to 2")
     bot_action("Update b from 1 to 2 (#10).")
@@ -181,6 +192,27 @@ def main(work):
            not lines_of(out, "4"), out)
     expect("without an answer, a wrong due-to is still reported",
            "due-to jeffjensen, expected contrib" in "".join(lines_of(out, "7")), out)
+
+    permissions = {**pushers, "contrib": "read"}
+    out = online(repo, base, permissions, {"1": ["contrib"], "2": ["jacob"], "11": ["contrib", "earlier"],
+                                           "12": ["contrib", "jeffjensen"], "14": ["contrib"]})
+    expect("an issue assigned to the author of its action is right", not assignee_lines(out, "1"), out)
+    expect("a wrong assignee is reported with the command that fixes it",
+           "--add-assignee contrib --remove-assignee jacob" in "".join(assignee_lines(out, "2")), out)
+    expect("the issue keeps an assignee whom an action of the base credits",
+           not assignee_lines(out, "11"), out)
+    expect("a name in an action of the base counts as the login that the pom.xml gives it",
+           not assignee_lines(out, "12"), out)
+    expect("an action of the base for another issue tracker credits nobody on GitHub",
+           not assignee_lines(out, "14"), out)
+    expect("the base's actions are checked only for their assignees, not for dev and due-to",
+           not lines_of(out, "100") and not assignee_lines(out, "100"), out)
+    out = online(repo, base, permissions, {"11": ["earlier"], "13": ["contrib", "former"]})
+    expect("only the missing assignee is added",
+           assignee_lines(out, "11")[0].endswith("--add-assignee contrib"), out)
+    expect("a name without a login in an action of the base may be any of the assignees",
+           assignee_lines(out, "13") == ["UNKNOWN  issue 13: contrib, former; no login for An Earlier Person, "
+                                         "so check the assignees by hand"], out)
     print("every case behaves")
 
 
