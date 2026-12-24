@@ -21,9 +21,11 @@ CHANGES = "src/changes/changes.xml"
 JEFF = ("Jeff Jensen", "jeff@example.org")
 CONTRIB = ("A Contributor", "111+contrib@users.noreply.github.com")
 JACOB = ("Jacob", "222+jacob@users.noreply.github.com")
+CASED = ("Cased Author", "333+casedauthor@users.noreply.github.com")
 CLAUDE = ("Claude", "noreply@anthropic.com")
 STRANGER = ("Stranger", "stranger@example.org")
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
+GITHUB_USERS = ("jeffjensen", "contrib", "jacob", "earlier", "MixedCase", "CasedAuthor")
 POM = """<project>
   <developers>
     <developer>
@@ -85,9 +87,12 @@ def online(repo, base, permissions, assignees):
     """Runs the check with a stand-in for the GitHub CLI, and returns what it prints.
 
     permissions maps a login to its permission, and assignees maps an issue to its assignees. GitHub
-    does not answer for a login or an issue that is missing.
+    does not answer for a login or an issue that is missing, nor for a user not in GITHUB_USERS.
     """
     def answer(*args):
+        if args[0] == "api" and args[1].startswith("users/"):
+            name = args[1].split("/")[1]
+            return next((f"{x}\n" for x in GITHUB_USERS if x.lower() == name.lower()), None)
         if args[0] == "api":
             return permissions.get(args[1].split("/")[4])
         logins = assignees.get(args[2])
@@ -132,6 +137,9 @@ def main(work):
     action("12", "jeffjensen", "Jeff Jensen")
     action("13", "jeffjensen", "An Earlier Person")
     ACTIONS.append('<action dev="jeffjensen" type="fix" issue="14" due-to="earlier">Old tracker.</action>\n')
+    action("17", "jeffjensen", "no-such-user")
+    action("18", "jeffjensen", "mixedcase")
+    action("20", "jeffjensen", "CasedAuthor")
     commit(repo, JEFF, "chore: Base")
     base = git(repo, "rev-parse", "HEAD")
 
@@ -149,7 +157,10 @@ def main(work):
     commit(repo, JEFF, "fix: Record five and seven at the bottom")
     action("8", "jeffjensen", "stranger")
     commit(repo, STRANGER, "fix: Eight\n\nRefs: 8")
-    for issue in ("11", "12", "13", "14"):
+    for issue in ("19", "20"):
+        action(issue, "jeffjensen", "casedauthor")
+        commit(repo, CASED, f"fix: Cased {issue}\n\nRefs: {issue}")
+    for issue in ("11", "12", "13", "14", "17", "18"):
         action(issue, "jeffjensen", "contrib")
         commit(repo, CONTRIB, f"fix: More for {issue}\n\nRefs: {issue}")
     action("16", "jeffjensen", "contrib")
@@ -215,12 +226,32 @@ def main(work):
     expect("only the missing assignee is added",
            assignee_lines(out, "11")[0].endswith("--add-assignee contrib"), out)
     expect("a name without a login in an action of the base may be any of the assignees",
-           assignee_lines(out, "13") == ["UNKNOWN  issue 13: contrib, former; no login for An Earlier Person, "
+           assignee_lines(out, "13") == ["UNKNOWN  issue 13: contrib, former; found no login for An Earlier Person, "
                                          "so check the assignees by hand"], out)
+    out = online(repo, base, permissions, {"17": ["contrib", "former"], "18": ["MixedCase", "contrib"]})
+    expect("a name in an action of the base that no GitHub user has may be any of the assignees",
+           assignee_lines(out, "17") == ["UNKNOWN  issue 17: contrib, former; found no login for no-such-user, "
+                                         "so check the assignees by hand"], out)
+    expect("a login in an action of the base counts as GitHub writes it, whatever its case",
+           not assignee_lines(out, "18"), out)
+    out = online(repo, base, permissions, {"13": ["contrib"], "17": ["contrib"], "18": ["contrib"]})
+    expect("an earlier name without a login is reported even when the other assignees are right",
+           assignee_lines(out, "13") == ["UNKNOWN  issue 13: contrib; found no login for An Earlier Person, "
+                                         "so check the assignees by hand"]
+           and assignee_lines(out, "17") == ["UNKNOWN  issue 17: contrib; found no login for no-such-user, "
+                                             "so check the assignees by hand"], out)
+    expect("the command adds a login as GitHub writes it",
+           assignee_lines(out, "18")[0].endswith("--add-assignee MixedCase"), out)
+    out = online(repo, base, permissions, {"19": ["CasedAuthor"], "20": ["CasedAuthor"]})
+    expect("an assignee is the author of the action, whatever the case of the login",
+           not assignee_lines(out, "19") and not assignee_lines(out, "20"), out)
+    out = online(repo, base, permissions, {"20": []})
+    expect("the command adds an author whom two actions credit in different case only once",
+           assignee_lines(out, "20")[0].endswith("20 -R dbunit/example --add-assignee CasedAuthor"), out)
 
     out = online(repo, base, permissions, {"16": ["contrib", "stranger-login"]})
     expect("an author without a login may be any of the assignees",
-           assignee_lines(out, "16") == ["UNKNOWN  issue 16: contrib, stranger-login; no login for Stranger, "
+           assignee_lines(out, "16") == ["UNKNOWN  issue 16: contrib, stranger-login; found no login for Stranger, "
                                          "so check the assignees by hand"], out)
     out = online(repo, base, permissions, {"16": ["contrib"]})
     expect("without another assignee there is nothing to check", not assignee_lines(out, "16"), out)
