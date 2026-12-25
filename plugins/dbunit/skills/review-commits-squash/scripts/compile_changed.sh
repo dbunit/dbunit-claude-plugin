@@ -25,7 +25,8 @@ while read -r h; do
   if ! git -C "$wt" checkout -q --detach -f "$h" || [ "$(git -C "$wt" rev-parse HEAD)" != "$h" ]; then
     echo "$i $h CHECKOUT-FAILED" >> "$result"; continue
   fi
-  if (cd "$wt" && $build > "$result.$i.log" 2>&1); then
+  # Without an input of its own, a build such as npm reads the rest of the list, and the loop ends early.
+  if (cd "$wt" && $build < /dev/null > "$result.$i.log" 2>&1); then
     echo "$t" >> "$ok"
     echo "$i $h OK $(git -C "$wt" log -1 --format=%s | cut -c1-60)" >> "$result"
   else
