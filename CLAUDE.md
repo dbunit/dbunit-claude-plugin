@@ -109,3 +109,4 @@ claude --plugin-dir <this folder>/plugins/dbunit
   - Do not push commits unless told to: a push to main updates the plugin for everyone.
   - Do not open pull requests unless told to, as it prematurely uses the very limited code review services; the user knows when it is ready for that.
   - Wait until the code is pushed before replying to PR feedback.
+  - When adding or adapting a step of a CI workflow, run the exact command of every changed step locally first.
