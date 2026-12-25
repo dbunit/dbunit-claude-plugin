@@ -39,15 +39,15 @@ SIGNATURES = [
     ("connection-leak", r"ORA-12516|ORA-12519|ORA-00020",
      "Oracle refused connections: an IT leaks JDBC connections, not an infrastructure flake. "
      "Find the IT that does not close a connection; see the high water mark."),
-    ("registry-timeout", r"Unable to pull '[^']+' from registry|context deadline exceeded|"
-                         r"TLS handshake timeout|net/http: request canceled",
-     "The image registry timed out (icr.io for DB2). Infrastructure: re-run the job."),
+    ("registry-timeout", r"Unable to pull '[^']+'|Pulling \S+ failed on attempt \d+\.\n##\[error\]",
+     "The image registry timed out (icr.io for DB2) or refused the pull (Docker Hub). Infrastructure: re-run "
+     "the job; when it repeats, read the registry's answer in the saved log."),
     ("maven-wrapper", r"Could not find or load main class org\.apache\.maven\.wrapper\.MavenWrapperMain|"
                       r"ClassNotFoundException: org\.apache\.maven\.wrapper\.MavenWrapperMain|"
                       r"Failed to fetch \S+/apache-maven-\S+",
      "The Maven wrapper's jar or Maven itself did not download, so ./mvnw could not start. Infrastructure: "
      "re-run the job. The jar-free wrapper script (distributionType=only-script) has no jar."),
-    ("maven-download", r"(?:status code|HTTP Status): (?:429|503)|Too Many Requests|Could not transfer artifact|"
+    ("maven-download", r"(?:status code|HTTP Status): (?:429|503)|Could not transfer artifact|"
                        r"Failed to read artifact descriptor|Connection reset by peer",
      "A Maven Central download failed. Infrastructure: re-run; if it repeats, check the cache "
      "steps of the workflow."),
@@ -171,6 +171,10 @@ def classify(lines):
         if m and m.group(1) not in tests:
             tests.append(m.group(1))
     evidence = []
+    gave_up = re.search(r"(?m)^(.*)\n(Pulling \S+ failed on attempt \d+\.)\n##\[error\]", joined)
+    if gave_up:
+        # Docker's last words, which need not start with "Error response from daemon".
+        evidence = [text.strip()[:220] for text in gave_up.groups()]
     for line in lines:
         if tests and re.match(r"^(?:\[ERROR\] )?org\.dbunit\.\S+ -- Time elapsed", line):
             continue

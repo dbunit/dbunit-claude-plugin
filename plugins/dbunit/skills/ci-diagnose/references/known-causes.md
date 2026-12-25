@@ -6,7 +6,7 @@
 
 ## maven-download: Maven Central refused a download
 
-`status code: 429` and `Too Many Requests` (Maven 3.9), `HTTP Status: 429` (Maven 3.10), `Could not transfer artifact`, or, for the POM of a build extension, only `Failed to read artifact descriptor`, without the status. Infrastructure, so re-run. A version that does not exist fails the same way on every run: look for the artifact on Maven Central before you re-run twice.
+`status code: 429` (Maven 3.9), `HTTP Status: 429` (Maven 3.10), `Could not transfer artifact`, or, for the POM of a build extension, only `Failed to read artifact descriptor`, without the status. Infrastructure, so re-run. A version that does not exist fails the same way on every run: look for the artifact on Maven Central before you re-run twice.
 
 `Could not find artifact <artifact> in central`, with the cause `unknown`: the version does not exist, or Maven Central did not find it for a moment. Look for it on Maven Central. When it is there, re-run. Otherwise, correct the version.
 
@@ -60,9 +60,13 @@ The summary lists the failing tests. Read the assertion message in the saved log
 * Look for the leak in the ITs the range touched: a `getConnection()` or `createConnection()` result that is never closed, a field overwritten without closing the old connection, a `tearDown` that sets a connection to null without closing it.
 * Do not add Failsafe re-runs or connection retries. They hide the leak, and do not cover the Ant, Spring and extension ITs.
 
-## registry-timeout: the DB2 image pull
+## registry-timeout: an image pull
 
-`Unable to pull 'icr.io/db2_community/db2:...' from registry 'icr.io' ... context deadline exceeded`. icr.io regularly times out. The workflow keeps the image in the Actions cache and retries a pull for up to ten minutes. A job that still fails here failed on infrastructure: recommend `gh run rerun <run id> --failed -R <repo>`, and run it only when the user asks. The `container-start` cause the summary also lists here is the same event.
+`Error response from daemon: ... i/o timeout`, and `Pulling icr.io/db2_community/db2:... failed on attempt 5.` as the last line of the step that pulls the DB2 image. icr.io regularly times out. The workflow keeps the image in the Actions cache and retries a pull for up to ten minutes. A job that still fails here failed on infrastructure: recommend `gh run rerun <run id> --failed -R <repo>`, and run it only when the user asks. On a branch without that step, the Docker plugin of Maven pulls the image and writes `Unable to pull 'icr.io/db2_community/db2:...' from registry 'icr.io'`.
+
+`Unable to pull '<image>' : {...}` with `429 Too Many Requests` or `authentication required - incorrect username or password`: Docker Hub refused the image of MariaDB, MySQL, Oracle, or PostgreSQL. The workflow does not log in to Docker Hub, so this is no wrong password in the repository. Nothing retries these pulls, and a re-run within minutes can fail the same way, so wait longer before the next one. The evidence can cut the answer off: read it in the saved log.
+
+For every image: when the Docker plugin could not pull it, the summary also lists `container-start`, which is the same event. An image that does not exist fails the same way on every run: check its name and tag before you re-run twice.
 
 ## maven-download: the cache
 
