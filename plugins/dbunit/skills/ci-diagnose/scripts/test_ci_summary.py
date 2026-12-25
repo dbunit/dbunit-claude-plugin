@@ -15,6 +15,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ci_summary  # noqa: E402
 
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
 
 def git(repo, *args):
     done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")

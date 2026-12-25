@@ -8,6 +8,8 @@ import os
 import subprocess
 import sys
 
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLAUDE = "Co-Authored-By: Claude <noreply@anthropic.com>"
 SESSION = "Claude-Session: https://example.org/session_"

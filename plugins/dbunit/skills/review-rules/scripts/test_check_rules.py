@@ -14,6 +14,8 @@ import subprocess
 import sys
 import time
 
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
 here = os.path.dirname(os.path.abspath(__file__))
 checker = os.path.join(here, "check_rules.py")
 CLAUDE_MD = """- Commit Messages:

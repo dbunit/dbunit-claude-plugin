@@ -16,6 +16,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import credit_check  # noqa: E402
 
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "credit_check.py")
 CHANGES = "src/changes/changes.xml"
 JEFF = ("Jeff Jensen", "jeff@example.org")

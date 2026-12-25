@@ -10,6 +10,8 @@ import re
 import subprocess
 import sys
 
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "snapshot.sh").replace(os.sep, "/")
 PLUGIN = r"org\.apache\.maven\.plugins:maven-dependency-plugin:\d+(?:\.\d+)+"
 FAILURES = []
