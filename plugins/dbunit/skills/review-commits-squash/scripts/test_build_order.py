@@ -70,6 +70,9 @@ def branch(work, name, commits):
     done = run([git_bash(), os.path.join(HERE, "make_clone.sh"), repo, clone, base, "HEAD"], work)
     if done.returncode:
         sys.exit(f"make_clone.sh failed: {done.stdout}{done.stderr}")
+    # build_order.py commits in the clone as whoever runs it, and a CI runner has no git identity.
+    git(clone, "config", "user.name", "Jeff Jensen")
+    git(clone, "config", "user.email", "jeff@example.org")
     return repo, clone
 
 
