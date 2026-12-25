@@ -33,7 +33,7 @@ For each action the range adds or rewords:
 * `dev`, `type`, `issue`, `system` and `due-to` all set, `system="github"` [changes-xml-attribute]. An action of the Dependabot changelog workflow (`dev="dependabot"`) names a pull request, not an issue, and needs no `issue` or `system`.
 * `type` is `add`, `fix`, `update` or `remove` [changes-xml-type].
 * New actions go at the bottom of their release [changes-xml-order].
-* The body is one line of prose [changes-xml-one-line]. The release announcement script reads one line per action and silently drops every action after a multi-line one, and the site report escapes HTML. For a list, write several actions with the same `issue`.
+* The body is one line of prose [changes-xml-one-line]. The release announcement keeps a wrapped action whole, but the release workflow refuses an action with a blank line inside, and the site report escapes HTML. For a list, write several actions with the same `issue`.
 * Judgement: `due-to` is the author of the commit that owns the action, `dev` the committer who brought it in, and the issue's assignee the same person as `due-to`; `<plugin>/skills/review-commits-accuracy/scripts/credit_check.py` checks them.
 * Judgement: the action uses the active voice (CLAUDE.md "Writing").
 * Judgement: only a change to released code gets an issue and an action (check with `git tag --contains` on the changed lines), and a documentation-only change, one to only site pages, the README, Javadoc, or code comments, gets neither, though its commit refers to an issue that already exists; the release `description` changes only for a new theme, and a commit that brings a new theme extends it in the same commit.

@@ -511,7 +511,7 @@ def check_action(rep, version, attrib, text):
     if attrib.get("type") and attrib["type"] not in ACTION_TYPES:
         rep.add("ERROR", "changes-xml-type", where, f"type '{attrib['type']}' is not add, fix, update or remove")
     if "\n" in text:
-        rep.add("ERROR", "changes-xml-one-line", where, "multi-line body breaks the release announcement")
+        rep.add("ERROR", "changes-xml-one-line", where, "the body has more than one line, and a blank line in it stops the release")
 
 
 def version_and_timestamp(repo, ref):
