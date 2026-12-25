@@ -1,0 +1,172 @@
+"""Checks create_issue.py on a throwaway repository: above all, when it creates an issue and when it refuses.
+
+usage: test_create_issue.py <empty work dir>
+
+Prints "every case behaves" and exits 0, or names the failing case and exits 1. It never calls GitHub: canned answers
+take the place of gh, and a call without one fails the test.
+"""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import create_issue  # noqa: E402
+
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
+LABELS = ["area: dataset", "type: regression", "from-sourceforge"]
+BUG = "## Problem\n\nIt fails.\n\n## Steps to reproduce\n\nRead `Old.java`.\n\n" \
+      "## Actual result\n\nAn error.\n\n## Expected result\n\nNo error.\n"
+SIBLING = {"title": "Read a table", "labels": [{"name": "area: dataset"}, {"name": "from-sourceforge"}],
+           "assignees": [{"login": "somebody"}], "issueType": {"name": "Bug"}}
+
+
+class GitHub:
+    """Answers the calls of the script, and records what it would write."""
+
+    def __init__(self, triage=True, similar=()):
+        self.triage, self.similar, self.written = triage, list(similar), []
+
+    def run(self, args, check=True):
+        if args[0] == "git":
+            done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
+            if check and done.returncode:
+                raise RuntimeError(done.stderr)
+            return done.stdout
+        call = args[1:]
+        if "POST" in call:
+            self.written.append(args)
+            return json.dumps({"number": 7, "html_url": "https://github.com/o/r/issues/7"})
+        if call[:2] == ["issue", "view"]:
+            return json.dumps(SIBLING)
+        if call[:2] == ["api", "--paginate"] and call[2].startswith("repos/o/r/labels"):
+            return "\n".join(LABELS) + "\n"
+        if call[:2] == ["api", "repos/o/r/milestones?state=open&per_page=100"]:
+            return json.dumps([{"title": "3.6.0", "number": 36}, {"title": "3.5.1", "number": 35}])
+        if call == ["api", "repos/o/r", "--jq", ".permissions"]:
+            return json.dumps({"triage": self.triage})
+        if call[:4] == ["api", "-X", "GET", "search/issues"]:
+            return json.dumps({"items": self.similar})
+        sys.exit(f"FAILED: the script made a call that the test does not know: {' '.join(args)}")
+
+
+def git(repo, *args):
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")
+    if done.returncode:
+        sys.exit(f"git {' '.join(args)} failed: {done.stderr}")
+    return done.stdout.strip()
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as stream:
+        stream.write(text)
+
+
+def expect(name, actual, wanted):
+    if actual != wanted:
+        print(f"FAILED: {name}\n  expected {wanted}\n  but was  {actual}")
+        sys.exit(1)
+
+
+def create_repository(work):
+    """Creates a repository with the release 3.5.0, which has Old.java but not New.java."""
+    repo = os.path.join(work, "repo")
+    os.makedirs(repo)
+    git(repo, "init", "-q", "-b", "main")
+    for key, value in (("user.name", "Test"), ("user.email", "test@example.org"), ("core.autocrlf", "false"),
+                       ("commit.gpgsign", "false"), ("tag.gpgsign", "false")):
+        git(repo, "config", key, value)
+    for name in ("Old.java", "New.java"):
+        write(os.path.join(repo, name), "class A {\n}\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", f"feat: Add {name}")
+        if name == "Old.java":
+            git(repo, "tag", "dbunit-3.5.0")
+    return repo
+
+
+def main(work):
+    repo = create_repository(work)
+    body_file = os.path.join(work, "body.md")
+
+    def attempt(*options, body=BUG, title="Reader fails on empty tables", github=None):
+        """Runs the script. Returns its exit code, what it printed, and what it wrote to GitHub."""
+        write(body_file, body)
+        github = github or GitHub()
+        create_issue.run = github.run
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            code = create_issue.main([repo, "--title", title, "--body-file", body_file, "--gh-repo", "o/r", *options])
+        return code, printed.getvalue(), github.written
+
+    label = ("--label", "area: dataset")
+    bug = ("--type", "Bug", *label)
+    released = ("--lines", "Old.java:1-2")
+
+    code, printed, written = attempt(*bug, *released)
+    expect("a dry run without a problem succeeds", (code, "PROBLEM" in printed), (0, False))
+    expect("a dry run creates nothing", written, [])
+    expect("a dry run says that it is one", "dry run" in printed, True)
+    expect("the milestone is the next minor release", "milestone: 3.6.0 (number 36)" in printed, True)
+
+    code, printed, written = attempt(*bug, *released, "--assignee", "me", "--create")
+    expect("--create succeeds", (code, "created 7: https://github.com/o/r/issues/7" in printed), (0, True))
+    expect("--create makes one issue, with everything that the dry run showed", written,
+           [["gh", "api", "repos/o/r/issues", "-X", "POST", "-f", "title=Reader fails on empty tables",
+             "-F", f"body=@{body_file}", "-f", "type=Bug", "-F", "milestone=36", "-f", "labels[]=area: dataset",
+             "-f", "assignees[]=me"]])
+
+    for case, options, more, problem in (
+            ("a bug without its sections", (*bug, *released), {"body": "## Problem\n"}, "no '## Expected result' section"),
+            ("a name that notifies somebody", (*bug, *released), {"body": BUG + "Ask @somebody.\n"}, "bare @somebody"),
+            ("an unknown type", ("--type", "Defect", *label), {}, "type 'Defect' is not"),
+            ("a title with an issue number", (*bug, *released), {"title": "Reader fails as in #12"}, "names an issue number"),
+            ("a title that is too long", (*bug, *released), {"title": "a" * 257}, "longer than 256"),
+            ("no label", ("--type", "Bug", *released), {}, "no labels"),
+            ("a label that does not exist", (*bug, *released, "--label", "area: gone"), {}, "label 'area: gone' does not exist"),
+            ("a milestone that is not open", (*bug, *released, "--milestone", "9.9.0"), {}, "no open milestone '9.9.0'"),
+            ("no rights to set labels", (*bug, *released), {"github": GitHub(triage=False)}, "no triage rights"),
+            ("a bug that names no lines", bug, {}, "a Bug needs --lines"),
+            ("a bug in unreleased code", (*bug, "--lines", "New.java:1-2"), {}, "no line named by --lines is in a release"),
+            ("lines that do not exist", (*bug, "--lines", "Old.java:8-9"), {}, "no blame for Old.java:8-9"),
+            ("lines in another form", (*bug, "--lines", "Old.java"), {}, "is not <path>:<from>-<to>")):
+        code, printed, written = attempt(*options, "--create", **more)
+        expect(f"--create refuses {case}", (code, written), (1, []))
+        expect(f"the script names the problem: {case}",
+               any(problem in line for line in printed.splitlines() if line.startswith("PROBLEM:")), True)
+
+    code, _, written = attempt(*bug, "--lines", "New.java:1", "--lines", "Old.java:1", "--create")
+    expect("one released line is enough", (code, len(written)), (0, 1))
+    code, _, written = attempt(*bug, "--no-release-check", "--create")
+    expect("--no-release-check takes a bug without lines", (code, len(written)), (0, 1))
+    code, _, written = attempt("--type", "Feature", *label, "--create", body="## Problem\n\nMail a@example.org, `@Test`.\n")
+    expect("a feature needs only the problem, and code and mail addresses notify nobody", (code, len(written)), (0, 1))
+
+    code, printed, written = attempt("--like", "5", "--label", "type: regression", *released, "--milestone", "3.5.1", "--create")
+    expect("--like copies the type, the assignee, and the labels, but not the mark of the migration", (code, written[0][9:]),
+           (0, ["-f", "type=Bug", "-F", "milestone=35", "-f", "labels[]=area: dataset", "-f", "labels[]=type: regression",
+                "-f", "assignees[]=somebody"]))
+
+    similar = [{"number": 3, "state": "closed", "title": "Reader fails on empty tables"},
+               {"number": 4, "state": "open", "title": "Document the writer"}]
+    _, printed, _ = attempt(*bug, *released, github=GitHub(similar=similar))
+    expect("an issue with the same title is a likely duplicate", "LIKELY DUPLICATE 3 100% (closed)" in printed, True)
+    expect("the script does not list an issue about something else", "Document the writer" in printed, False)
+
+    write(os.path.join(repo, "src", "changes", "changes.xml"), '<action issue="8" type="fix">REUSE ME</action>\n')
+    _, printed, _ = attempt(*bug, *released, body=BUG + "See Gone.java.\n")
+    expect("the script names a reserved issue number", "changes.xml reserves issue 8" in printed, True)
+    expect("the script names a file that is not committed", "'Gone.java' is not a committed file" in printed, True)
+    expect("the script does not name a committed file", "'Old.java' is not" in printed, False)
+
+    print("every case behaves")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or os.path.isdir(sys.argv[1]) and os.listdir(sys.argv[1]):
+        sys.exit(__doc__)
+    main(os.path.abspath(sys.argv[1]))
