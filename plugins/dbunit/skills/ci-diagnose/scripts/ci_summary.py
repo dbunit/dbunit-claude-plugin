@@ -174,11 +174,12 @@ def classify(lines):
     for line in lines:
         if tests and re.match(r"^(?:\[ERROR\] )?org\.dbunit\.\S+ -- Time elapsed", line):
             continue
-        if re.search(r"ORA-\d{5}|<<< (FAILURE|ERROR)!|Failed to execute goal|Unable to pull|"
-                     r"^\s*Failed to read artifact descriptor|Could not mirror artifact|hash is not as expected|"
-                     r"^wget: Failed to fetch|"
-                     r"COMPILATION ERROR|\.java:\[\d+,\d+\]|^\[ERROR\] +\S+:\d+ ", line):
-            text = line.strip()[:220]
+        refused = re.search(r"Could not (?:transfer (?:artifact|metadata)|find artifact) .*?(?= and 'parent\.| @ line |$)", line)
+        if refused or re.search(r"ORA-\d{5}|<<< (FAILURE|ERROR)!|Failed to execute goal|Unable to pull|"
+                                r"^\s*Failed to read artifact descriptor|Could not mirror artifact|hash is not as expected|"
+                                r"^wget: Failed to fetch|"
+                                r"COMPILATION ERROR|\.java:\[\d+,\d+\]|^\[ERROR\] +\S+:\d+ ", line):
+            text = (refused[0] if refused else line.strip())[:220]
             if text not in evidence:
                 evidence.append(text)
     return causes, tests, evidence

@@ -8,6 +8,8 @@
 
 `status code: 429` and `Too Many Requests` (Maven 3.9), `HTTP Status: 429` (Maven 3.10), `Could not transfer artifact`, or, for the POM of a build extension, only `Failed to read artifact descriptor`, without the status. Infrastructure, so re-run. A version that does not exist fails the same way on every run: look for the artifact on Maven Central before you re-run twice.
 
+`Could not find artifact <artifact> in central`, with the cause `unknown`: the version does not exist, or Maven Central did not find it for a moment. Look for it on Maven Central. When it is there, re-run. Otherwise, correct the version.
+
 Where the `.mvn/maven.config` of a repository sets the retries, Maven tries a file again 10 times after a 429 or a 503, waiting 5 seconds longer each time, 275 seconds in all. When the answer names a wait (`Retry-After`), Maven waits that long each time instead. When that wait is more than 60 seconds, Maven 3.10 waits 60 seconds each time, and Maven 3.9 gives up at once.
 
 `(attempt 1 of 4)` in the log means that Maven did not read these settings and used its default of 3 retries, which wait 30 seconds in all. Maven 3.10 reads `aether.transport.http.*`, Maven 3.9 reads `aether.connector.http.*`, and each ignores the names of the other without a warning. So compare the names with the Maven version in `.mvn/wrapper/maven-wrapper.properties`; an older branch can have no such settings or the wrong names. Maven 3.9 does not log its retries.
