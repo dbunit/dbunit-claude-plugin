@@ -68,6 +68,53 @@ def behind(repo, ref, base_ref):
     return int(count) if count else None
 
 
+def branch_rules(gh_repo, base):
+    """Returns the rules that the active rule sets apply to the branch, or None when GitHub does not tell them."""
+    try:
+        lines = run(["gh", "api", "--paginate", f"repos/{gh_repo}/rules/branches/{base}?per_page=100", "--jq", ".[]"])
+    except RuntimeError:
+        return None
+    return [json.loads(line) for line in lines.splitlines() if line.strip()]
+
+
+def rules_line(base, protection, rules):
+    """Returns what a merge into the base needs, by its branch protection and its rule sets together."""
+    protected = bool(protection.get("url"))
+    hidden = not protected and protection.get("message") != "Branch not protected"
+    unread = "could not read the branch protection (it needs admin rights: with them, run the script again)" if hidden else "no branch protection"
+    untold = "could not read the rule sets (run the script again)"
+    # What one of the two asks for is certain. What neither asks for is not, when the script could not read one of them.
+    partial = hidden or rules is None
+    if not protected and not rules and not partial:
+        return f"rules of {base}: no rule set, and {unread}"
+
+    def enabled(key):
+        return (protection.get(key) or {}).get("enabled", False)
+
+    def settings(kind):
+        return [rule.get("parameters") or {} for rule in rules or [] if rule["type"] == kind]
+
+    reviews, statuses = settings("pull_request"), settings("required_status_checks")
+    old_statuses = protection.get("required_status_checks") or {}
+    approvals = max([(protection.get("required_pull_request_reviews") or {}).get("required_approving_review_count", 0)]
+                    + [review.get("required_approving_review_count", 0) for review in reviews])
+    resolution = enabled("required_conversation_resolution") or \
+        any(review.get("required_review_thread_resolution") for review in reviews)
+    linear = enabled("required_linear_history") or bool(settings("required_linear_history"))
+    checks = list(dict.fromkeys((old_statuses.get("contexts") or [])
+                                + [check["context"] for status in statuses for check in status["required_status_checks"]]))
+    strict = old_statuses.get("strict") or any(status.get("strict_required_status_checks_policy") for status in statuses)
+    otherwise = "unknown" if partial else "not required"
+    failed = [text for text, true in ((untold, rules is None), (unread, hidden)) if true]
+    source = f"; {', and '.join(failed)}, which can ask for more" if partial else \
+        "" if protected else f"; from the rule sets alone, as there is {unread}"
+    return (f"rules of {base}: {'at least ' if partial else ''}{approvals} approvals, "
+            f"conversation resolution {'required' if resolution else otherwise}, "
+            f"linear history {'required' if linear else otherwise}, "
+            f"required checks: {', '.join(checks) or ('unknown' if partial else 'none')}, "
+            f"up-to-date branch {'required' if strict else otherwise}{source}")
+
+
 def summary_line(body):
     """Returns the first line of a review comment that reads as text, without badges, markup or emoji."""
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", body.replace("\r", ""))
@@ -136,17 +183,8 @@ def main(argv):
                                 check=False) or "{}")
     settings = json.loads(run(["gh", "api", f"repos/{gh_repo}", "--jq",
                                "{allow_rebase_merge, allow_squash_merge, allow_merge_commit}"]))
-    if protection.get("url"):
-        reviews_needed = (protection.get("required_pull_request_reviews") or {}).get("required_approving_review_count", 0)
-        status_checks = protection.get("required_status_checks") or {}
-        checks = status_checks.get("contexts") or []
-        print(f"rules of {pr['baseRefName']}: {reviews_needed} approvals, "
-              f"conversation resolution {'required' if (protection.get('required_conversation_resolution') or {}).get('enabled') else 'not required'}, "
-              f"linear history {'required' if (protection.get('required_linear_history') or {}).get('enabled') else 'not required'}, "
-              f"required checks: {', '.join(checks) or 'none'}, "
-              f"up-to-date branch {'required' if status_checks.get('strict') else 'not required'}")
-    else:
-        print(f"rules of {pr['baseRefName']}: no branch protection readable (none, or no admin rights)")
+    rules = branch_rules(gh_repo, pr["baseRefName"])
+    print(rules_line(pr["baseRefName"], protection, rules))
     methods = [m for m, key in (("rebase", "allow_rebase_merge"), ("squash", "allow_squash_merge"),
                                 ("merge commit", "allow_merge_commit")) if settings.get(key)]
     print(f"merge methods allowed: {', '.join(methods)}")
@@ -222,7 +260,8 @@ def main(argv):
 
     if "--json" in argv:
         with open(argv[argv.index("--json") + 1], "w", encoding="utf-8") as f:
-            json.dump({"pr": pr, "threads": threads, "closing_issues": issues, "protection": protection}, f, indent=1)
+            json.dump({"pr": pr, "threads": threads, "closing_issues": issues, "protection": protection,
+                       "rules": rules}, f, indent=1)
     return 0
 
 

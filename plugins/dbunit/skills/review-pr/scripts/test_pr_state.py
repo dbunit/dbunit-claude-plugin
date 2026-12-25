@@ -1,9 +1,12 @@
-"""Checks how pr_state.py counts the commits of the base that a pull request lacks, in a throwaway repository.
+"""Checks how pr_state.py counts the commits of the base that a pull request lacks, and how it names the merge rules.
 
 usage: test_pr_state.py <empty work dir>
 
 Prints "every case behaves" and exits 0, or names the failing case and exits 1. It needs no GitHub access.
 """
+import contextlib
+import io
+import json
 import os
 import subprocess
 import sys
@@ -35,7 +38,139 @@ def expect(name, actual, wanted):
         sys.exit(1)
 
 
+def check_rules():
+    """Checks the line with the merge rules, for the two places where GitHub keeps them."""
+    unprotected, hidden = {"message": "Branch not protected"}, {"message": "Not Found"}
+    classic = {"url": "x", "required_status_checks": {"strict": True, "contexts": []},
+               "required_conversation_resolution": {"enabled": True}, "required_linear_history": {"enabled": True}}
+    rule_set = [{"type": "deletion"}, {"type": "required_linear_history"},
+                {"type": "required_status_checks",
+                 "parameters": {"strict_required_status_checks_policy": True,
+                                "required_status_checks": [{"context": "script-tests", "integration_id": 1}]}}]
+    review = {"type": "pull_request",
+              "parameters": {"required_approving_review_count": 2, "required_review_thread_resolution": True}}
+
+    expect("branch protection alone", pr_state.rules_line("main", classic, []),
+           "rules of main: 0 approvals, conversation resolution required, linear history required, "
+           "required checks: none, up-to-date branch required")
+    reviewed = {"url": "x", "required_pull_request_reviews": {"required_approving_review_count": 1},
+                "required_status_checks": {"strict": False, "contexts": ["build"]}}
+    expect("branch protection and a rule set together", pr_state.rules_line("main", reviewed, rule_set),
+           "rules of main: 1 approvals, conversation resolution not required, linear history required, "
+           "required checks: build, script-tests, up-to-date branch required")
+    expect("a rule set alone", pr_state.rules_line("main", unprotected, rule_set),
+           "rules of main: 0 approvals, conversation resolution not required, linear history required, "
+           "required checks: script-tests, up-to-date branch required; from the rule sets alone, as there is "
+           "no branch protection")
+    expect("a rule set next to branch protection that the script could not read",
+           pr_state.rules_line("main", hidden, rule_set),
+           "rules of main: at least 0 approvals, conversation resolution unknown, linear history required, "
+           "required checks: script-tests, up-to-date branch required; could not read the branch protection "
+           "(it needs admin rights: with them, run the script again), which can ask for more")
+    expect("a rule set for pull requests adds to the branch protection",
+           pr_state.rules_line("main", {"url": "x"}, [review]),
+           "rules of main: 2 approvals, conversation resolution required, linear history not required, "
+           "required checks: none, up-to-date branch not required")
+    expect("neither of them", pr_state.rules_line("main", unprotected, []),
+           "rules of main: no rule set, and no branch protection")
+    expect("no rule set, and branch protection that the script could not read", pr_state.rules_line("main", hidden, []),
+           "rules of main: at least 0 approvals, conversation resolution unknown, linear history unknown, "
+           "required checks: unknown, up-to-date branch unknown; could not read the branch protection "
+           "(it needs admin rights: with them, run the script again), which can ask for more")
+
+    def refuse(*_, **__):
+        raise RuntimeError("gh api: Not Found (HTTP 404)")
+
+    real, pr_state.run = pr_state.run, refuse
+    unread = pr_state.branch_rules("o/r", "main")
+    expect("rules that GitHub does not tell are not the same as none", pr_state.rules_line("main", unprotected, unread),
+           "rules of main: at least 0 approvals, conversation resolution unknown, linear history unknown, "
+           "required checks: unknown, up-to-date branch unknown; could not read the rule sets (run the script again), "
+           "which can ask for more")
+    expect("when the script could read neither, the line names both", pr_state.rules_line("main", hidden, unread),
+           "rules of main: at least 0 approvals, conversation resolution unknown, linear history unknown, "
+           "required checks: unknown, up-to-date branch unknown; could not read the rule sets (run the script again), "
+           "and could not read the branch protection (it needs admin rights: with them, run the script again), "
+           "which can ask for more")
+    expect("branch protection does not hide that the rule sets are missing", pr_state.rules_line("main", {"url": "x"}, unread),
+           "rules of main: at least 0 approvals, conversation resolution unknown, linear history unknown, "
+           "required checks: unknown, up-to-date branch unknown; could not read the rule sets (run the script again), which can ask for more")
+    pr_state.run = lambda *_, **__: '{"type":"deletion"}\n{"type":"required_linear_history"}\n'
+    expect("GitHub's answer has one rule per line", [r["type"] for r in pr_state.branch_rules("o/r", "main")],
+           ["deletion", "required_linear_history"])
+    pr_state.run = real
+
+
+def check_main(work, repo):
+    """Runs the script for pull request 7, the branch work of the repository, with canned answers in place of gh."""
+    origin = os.path.join(work, "origin.git")
+    git(work, "init", "-q", "--bare", origin)
+    git(repo, "remote", "add", "origin", origin)
+    git(repo, "push", "-q", "origin", "main", "work:refs/pull/7/head")
+    git(repo, "update-ref", "refs/remotes/origin/main", "main~2")
+
+    pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
+            "state": "OPEN", "isDraft": False, "baseRefName": "main", "headRefName": "work",
+            "headRefOid": git(repo, "rev-parse", "work"), "headRepositoryOwner": {"login": "o"},
+            "mergeStateStatus": "BEHIND", "mergeable": "MERGEABLE", "reviewDecision": "", "reviews": [], "commits": [],
+            "body": "", "statusCheckRollup": []}
+    rule = {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True,
+                                                             "required_status_checks": [{"context": "script-tests"}]}}
+    answers = {"repos/o/r": '{"allow_rebase_merge": true}',
+               "repos/o/r/branches/main/protection": '{"url": "x", "required_linear_history": {"enabled": true}}',
+               "repos/o/r/rules/branches/main?per_page=100": json.dumps(rule) + "\n",
+               f"query={pr_state.THREADS_QUERY}": "",
+               f"query={pr_state.ISSUES_QUERY}": "[]"}
+
+    def answer(args, check=True):
+        if args[0] == "git":
+            return real(args, check)
+        if args[1:3] == ["pr", "view"]:
+            return json.dumps(pull)
+        known = [text for call, text in answers.items() if call in args]
+        if not known:
+            sys.exit(f"FAILED: the script made a call that the test does not know: {' '.join(args)}")
+        return known[0]
+
+    real = pr_state.run
+
+    def attempt():
+        """Runs the script. Returns its exit code, what it says about the missing commits, and its line with the rules."""
+        pr_state.run, printed = answer, io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            code = pr_state.main([repo, "7", "--gh-repo", "o/r"])
+        pr_state.run = real
+        lines = printed.getvalue().splitlines()
+        return (code, [line for line in lines if line.startswith(("the head ", "could not count "))],
+                [line for line in lines if line.startswith("rules of ")])
+
+    code, lacking, rules = attempt()
+    expect("the script succeeds", code, 0)
+    expect("it fetches the base, and prints how many commits of it the head lacks", lacking,
+           ["the head lacks 2 commits of main, so its push run did not build the merge"])
+    expect("it prints the rules of the branch protection and of the rule sets", rules,
+           ["rules of main: 0 approvals, conversation resolution not required, linear history required, "
+            "required checks: script-tests, up-to-date branch required"])
+
+    git(repo, "update-ref", "refs/remotes/origin/main", "main~2")
+    git(repo, "config", "remote.origin.fetch", "+refs/heads/work:refs/remotes/origin/work")
+    code, lacking, _ = attempt()
+    expect("it updates the base also in a clone that tracks only another branch", (code, lacking),
+           (0, ["the head lacks 2 commits of main, so its push run did not build the merge"]))
+
+    git(origin, "update-ref", "refs/heads/main", git(repo, "rev-parse", "main~1"))
+    code, lacking, _ = attempt()
+    expect("it takes a base whose history someone rewrote", (code, lacking),
+           (0, ["the head lacks 1 commit of main, so its push run did not build the merge"]))
+
+    git(origin, "update-ref", "-d", "refs/heads/main")
+    code, lacking, _ = attempt()
+    expect("when it cannot fetch the base, it does not count with the old copy of it", (code, lacking),
+           (0, [UNCOUNTED]))
+
+
 def main(work):
+    check_rules()
     repo = os.path.join(work, "repo")
     os.makedirs(repo)
     git(repo, "init", "-q", "-b", "main")
@@ -63,6 +198,7 @@ def main(work):
                           (2, "the head lacks 2 commits of main, so its push run did not build the merge")):
         expect(f"the line for {lacking}", pr_state.behind_line(lacking, "main"), line)
 
+    check_main(work, repo)
     print("every case behaves")
 
 

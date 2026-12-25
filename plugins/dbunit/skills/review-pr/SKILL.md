@@ -27,7 +27,7 @@ Ask only when the request fits neither.
 python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/pr_state.py" . <n>
 ```
 
-It fetches the head as `refs/pr/<n>` without checking anything out, and prints the pull request's state, how many commits of the base its head lacks, the base branch's merge rules (its `rules of` line) and allowed merge methods, the checks, each reviewer's latest deciding review, every unresolved review thread with its link and thread id, the issues it closes, and its commits with their authors and any leftover `fixup!`, `amend!` or `squash!` commit. Everything below reviews `refs/pr/<n>` against the merge base it prints.
+It fetches the head as `refs/pr/<n>` without checking anything out, and prints the pull request's state, how many commits of the base its head lacks, the base branch's merge rules (its `rules of` line) and allowed merge methods, the checks, each reviewer's latest deciding review, every unresolved review thread with its link and thread id, the issues it closes, and its commits with their authors and any leftover `fixup!`, `amend!` or `squash!` commit. When the `rules of` line says that the script could not read the rule sets, or the branch protection although the user has admin rights, run it again before you go by that line. Name what the line calls unknown as not checked. Everything below reviews `refs/pr/<n>` against the merge base it prints.
 
 Read its local-branch line. When the local branch of the same name differs from the head, the user has rewritten or added commits that are not pushed: the review covers the head only. Say so, and offer to review the local branch instead, which needs a push before the pull request shows it.
 
