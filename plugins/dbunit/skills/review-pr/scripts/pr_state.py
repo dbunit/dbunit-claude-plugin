@@ -5,7 +5,8 @@ usage: pr_state.py <repo dir> <pr number> [--gh-repo <owner>/<name>] [--json <ou
 Read-only. It fetches the pull request head as refs/pr/<n> (never checking it out), and prints
 the pull request's facts, the merge rules of its base branch, the latest deciding review of
 each reviewer, every unresolved review thread, the issues it closes, its commits with their
-authors, and whether the local branch of the same name holds the same tree.
+authors, how many commits of the base it lacks, and whether the local branch of the same name
+holds the same tree.
 """
 import json
 import os
@@ -50,6 +51,23 @@ def run(args, check=True):
     return out.stdout.decode("utf-8", "replace")
 
 
+def behind_line(lacking, base):
+    """Returns what the number of commits that the head lacks means, where None is an unknown number."""
+    if lacking is None:
+        return (f"could not count the commits of {base} that the head lacks: the fetch of {base} failed, "
+                f"so the base above can be too old or missing")
+    if lacking:
+        return (f"the head lacks {lacking} commit{'' if lacking == 1 else 's'} of {base}, "
+                f"so its push run did not build the merge")
+    return f"the head has every commit of {base}"
+
+
+def behind(repo, ref, base_ref):
+    """Returns how many commits of the base the pull request's head lacks, or None without the base in the checkout."""
+    count = run(["git", "-C", repo, "rev-list", "--count", f"{ref}..{base_ref}"], check=False).strip()
+    return int(count) if count else None
+
+
 def summary_line(body):
     """Returns the first line of a review comment that reads as text, without badges, markup or emoji."""
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", body.replace("\r", ""))
@@ -91,10 +109,14 @@ def main(argv):
     fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", f"+refs/pull/{number}/head:{ref}"],
                              capture_output=True).returncode == 0
     base_ref = f"origin/{pr['baseRefName']}"
-    run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", pr["baseRefName"]], check=False)
+    # The name alone updates origin/<base> only in a clone that tracks that branch: name both sides.
+    base_fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin",
+                                   f"+refs/heads/{pr['baseRefName']}:refs/remotes/{base_ref}"],
+                                  capture_output=True).returncode == 0
     if fetched:
         merge_base = run(["git", "-C", repo, "merge-base", base_ref, ref], check=False).strip()
         print(f"fetched as {ref}; base for reviews and checks: {merge_base[:9]} ({base_ref})")
+        print(behind_line(behind(repo, ref, base_ref) if base_fetched else None, pr["baseRefName"]))
         local = run(["git", "-C", repo, "rev-parse", "--verify", "-q", pr["headRefName"]], check=False).strip()
         if local:
             same_tree = run(["git", "-C", repo, "rev-parse", f"{local}^{{tree}}"]).strip() == \
