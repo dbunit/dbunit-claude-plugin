@@ -118,6 +118,9 @@ def main(work):
     expect("it names the branch too, which finds the run before a last push of only docs",
            f"--sha {docs[:9]} --branch work" in printed, True)
     expect("a run that lacks a profile's job is told", "MISSING" in summarise(repo, work, run_of(1, code)), True)
+    printed = summarise(repo, work, run_of(1, code, "pull_request", "action_required"))
+    expect("a run that waits for an approval ran no job", "NOT RUN" in printed and "approves" in printed, True)
+    expect("and misses no profile", "MISSING" in printed, False)
     printed = summarise(repo, work, run_of(1, code, workflow="lint-workflows.yml"), "actionlint")
     expect("a run of another workflow misses no profile", "MISSING" in printed, False)
     expect("a run of the build with the ref in its path is still one of the build",

@@ -252,6 +252,9 @@ def main(argv):
             print(f"  It skipped every job. When it is the pull request run of a branch of this repository, "
                   f"a push run built the branch: --sha {run['head_sha'][:9]} --branch {run['head_branch']}")
             continue
+        if run["conclusion"] == "action_required":
+            print("  NOT RUN  every job: the run waits until someone with write access approves it on its page")
+            continue
         jobs = gh_json_lines(f"repos/{opts['gh_repo']}/actions/runs/{run['id']}/jobs?per_page=100",
                              ".jobs[] | {id, name, status, conclusion}")
         jobs.sort(key=lambda j: short_name(j["name"]))
