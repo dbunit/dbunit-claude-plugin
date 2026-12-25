@@ -109,6 +109,9 @@ def main(work):
     printed = summarise(repo, work, skipped)
     expect("a skipped run named by its id misses no profile", "MISSING" in printed, False)
     expect("it points to the push run", f"--sha {code[:9]}" in printed, True)
+    printed = summarise(repo, work, run_of(3, docs, "pull_request", "skipped"))
+    expect("it names the branch too, which finds the run before a last push of only docs",
+           f"--sha {docs[:9]} --branch work" in printed, True)
     expect("a run that lacks a profile's job is told", "MISSING" in summarise(repo, work, run_of(1, code)), True)
     printed = summarise(repo, work, run_of(1, code, conclusion="failure"), "ITs", "skipped")
     expect("ITs skipped with the job they need miss no profile", "MISSING" in printed, False)

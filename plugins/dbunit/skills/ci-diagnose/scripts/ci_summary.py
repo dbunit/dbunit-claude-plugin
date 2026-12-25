@@ -1,16 +1,16 @@
 """Summarises a run of dbUnit's build workflow and classifies each failed job.
 
-usage: ci_summary.py <repo dir> [--run <id> | --pr <n> | --sha <sha> | --branch <name>]
+usage: ci_summary.py <repo dir> [--run <id> | --pr <n> | --sha <sha> [--branch <name>] | --branch <name>]
                      [--out <dir>] [--gh-repo <owner>/<name>] [--workflow <file name>]
 
 The repository is the dbunit repository with the name of the origin remote, and the workflow is the
 one build-any-branch*.yml file of the checkout, unless --gh-repo and --workflow name others.
 
 Without a selector it takes the runs of the checkout's HEAD commit. It leaves out skipped runs:
-the workflow skips the pull request run of a branch of this repository, as the push run builds
-the same commit. When the commit has no other run (the workflow ignores pushes that change only
-docs), it falls back to the newest run of the branch and says whether that run tested the same
-code.
+in some repositories, the workflow skips the pull request run of a branch of the repository, as
+the push run built the branch. When the commit has no other run (the workflow ignores pushes
+that change only docs), it falls back to the newest run of the branch and says whether that run
+tested the same code.
 
 It prints one line per job, the cause of each failed job with the failing tests and the evidence
 lines, and the Oracle license high water mark, which shows a connection leak in the ITs even on a
@@ -239,7 +239,7 @@ def main(argv):
               f"{run['status']} {run.get('conclusion') or ''}  {run.get('html_url', '')}")
         if run["conclusion"] == "skipped":
             print(f"  It skipped every job. When it is the pull request run of a branch of this repository, "
-                  f"the push run builds the commit: --sha {run['head_sha'][:9]}")
+                  f"a push run built the branch: --sha {run['head_sha'][:9]} --branch {run['head_branch']}")
             continue
         jobs = gh_json_lines(f"repos/{opts['gh_repo']}/actions/runs/{run['id']}/jobs?per_page=100",
                              ".jobs[] | {id, name, status, conclusion}")

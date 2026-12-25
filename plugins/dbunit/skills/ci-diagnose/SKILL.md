@@ -19,10 +19,14 @@ In the commands, `<repo>` is the GitHub repository, `dbunit/<name>`. The scripts
 ## 1. Find the run and summarise it
 
 ```
-python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/ci_summary.py" . [--run <id> | --pr <n> | --sha <sha> | --branch <name>] --out <work>/ci
+python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/ci_summary.py" . [--run <id> | --pr <n> | --sha <sha> [--branch <name>] | --branch <name>] --out <work>/ci
 ```
 
-With no selector it takes the runs of the local `HEAD`. It leaves out skipped runs: a pull request from a branch of this repository skips its run, as the push run of the branch builds the same commit. Only a fork's pull request has a run of its own. It prints:
+With no selector it takes the runs of the local `HEAD`. It leaves out skipped runs. Where the repository's file says that the build skips the pull request run of a branch of the repository, the push run of the branch stands for it, and only a fork's pull request has a run of its own. That push run leaves two gaps, so name the ones that apply before a merge:
+* it built the branch, not its merge with the base branch, which matters when the base has newer commits: `gh api repos/<repo>/compare/<head sha>...<base> --jq .ahead_by` counts them;
+* a last push that changes only docs has no run, and the skipped check of the pull request does not show whether the run before it was red. The `NOTE` line below names that run.
+
+The script prints:
 * one line per job, a `MISSING` line for a profile of `database-profiles.txt` that has no job, and a `NOT RUN` line when the ITs were skipped because the job that they need did not succeed;
 * for each failed job, the cause, the failing tests and the evidence lines, with the cleaned log saved under `--out`;
 * for each Oracle job, the license high water mark, with a verdict, or that the log has none.
