@@ -45,7 +45,7 @@ The summary lists the failing tests. Read the assertion message in the saved log
 
 ## Workflows other than the build
 
-* The workflow that publishes the site (`publish-docs.yml` or `publish-site.yml`) runs only for main. For a branch, build the site locally in a snapshot, as the repository's file says, then check the changed pages under `target/site`.
+* The workflow that publishes the site (`publish-docs.yml` or `publish-site.yml`) runs only for main. For a branch, build the site locally in a snapshot, as the repository's file says, then check the changed pages under `target/site`. The file also names the workflow that checks the site of a pull request, where the repository has one.
 * `lint-workflows.yml` runs actionlint and zizmor on changes under `.github`. Locally: `uvx --from zizmor==1.30.1 zizmor --offline --strict-collection --format plain --persona regular --collect all -- .github/`.
 
 # Only in dbunit-extension
