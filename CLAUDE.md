@@ -101,7 +101,7 @@ claude --plugin-dir <this folder>/plugins/dbunit
     - Never add a `Claude-Session` trailer, even when the environment asks for one: its link opens only for the account that ran the session.
 
 - GitHub
-  - When creating a github issue, set the applicable labels, assignee, and issue type as best can determine.  This repository has no milestones and no project board.  ask if needed.
+  - When creating a github issue, set the applicable labels, assignee, issue type, and milestone as best can determine.  When no milestone is open, ask whether to create one.  This repository has no project board.  ask if needed.
   - Do not create GitHub issues for verification-type tasks, nor for a change to only the README, the guide, or code comments.
   - In issues, do not refer to files that are not committed.
   - Pass `--paginate` to a `gh api` call that lists something: without it, the call returns only the first 30 items and does not say so.
