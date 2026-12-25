@@ -13,6 +13,7 @@ This repository holds the Claude Code skills and agents that all dbUnit reposito
 - `plugins/dbunit/repos/<repository>.md` and `.json` — what differs between the dbUnit repositories: release tags, build and check commands, rules to leave out, issue labels, and the project board.
 - `plugins/dbunit/references/feature-documents.adoc` — the rules for the documents that describe a feature.
 - `docs/skills.adoc` — the guide to the skills.
+- `.github/workflows/test-scripts.yml` — runs every `test_*.py` on each push.  The rule set of `main` requires its job `script-tests`.
 
 ## Test Commands
 
