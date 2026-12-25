@@ -27,7 +27,7 @@ With no selector it takes the runs of the local `HEAD`. It leaves out skipped ru
 * a last push that changes only docs has no run, and the skipped check of the pull request does not show whether the run before it was red. The `NOTE` line below names that run.
 
 The script prints:
-* one line per job, a `MISSING` line for a profile of `database-profiles.txt` that has no job, and a `NOT RUN` line when the ITs were skipped because the job that they need did not succeed;
+* one line per job, a `MISSING` line for a profile of `database-profiles.txt` that has no job, and a `NOT RUN` line when the ITs were skipped because the job that they need did not succeed, or when the whole run waits for an approval;
 * for each failed job, the cause, the failing tests and the evidence lines, with the cleaned log saved under `--out`;
 * for each Oracle job, the license high water mark, with a verdict, or that the log has none.
 
