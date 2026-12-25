@@ -79,12 +79,13 @@ claude --plugin-dir <this folder>/plugins/dbunit
 - Commit Messages:
   - Adhere strictly to de facto standard Git commit message formatting: a subject line, one blank line, the body, one blank line, then the footer.  Line wrapping is the rule most often missed.
   - Subject line:
-    - Use Conventional Commits format: `type: Description`, without a scope.
-    - Keep the whole line, including the `type: ` prefix, to 72 characters or fewer.  Aim for 50 or fewer when the meaning stays clear.  A `fixup! `, `amend! ` or `squash! ` prefix that git generates does not count.
+    - Use Conventional Commits format: `type(scope): Description`.  The scope is optional.
+    - Keep the whole line, including the `type(scope): ` prefix, to 72 characters or fewer.  Aim for 50 or fewer when the meaning stays clear.  A `fixup! `, `amend! ` or `squash! ` prefix that git generates does not count.
     - Capitalize the first word after the colon, use the imperative mood ("Add", not "Added" or "Adds"), and do not end the line with a period.
     - Do not put the issue number in the subject line.
     - **Commit Types:** `feat:` for what a skill or an agent does, `fix:`, `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `perf:`
-    - When no listed type fits, use the closest one and suggest the addition in the reply.
+    - **Scopes:** `ci-diagnose`, `feature-decide`, `feature-plan`, `issue-create`, `issue-work`, `review-address`, `review-code-find`, `review-code-fix`, `review-commits-accuracy`, `review-commits-squash`, `review-considered`, `review-feature-docs`, `review-issues-status`, `review-pr`, `review-rules`, `agents`, `repos`, `ci`
+    - When no listed type or scope fits, use the closest one and suggest the addition in the reply.
     - Mark a breaking change with `!` immediately before the colon (e.g. `feat!: Rename the review-pr skill`) and add a `BREAKING-CHANGE:` footer.  A change is breaking when it removes or renames a skill, an agent, or a setting that users of the plugin rely on.
   - Body:
     - Explain *what* changed and *why*, rather than *how*.  An optional short paragraph before the bullets can give the why.
