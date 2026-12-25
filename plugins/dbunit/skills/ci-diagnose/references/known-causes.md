@@ -6,7 +6,7 @@
 
 ## maven-download: Maven Central refused a download
 
-`status code: 429`, `Too Many Requests`, `Could not transfer artifact`, or, for the POM of a build extension, only `Failed to read artifact descriptor`, without the status. Infrastructure, so re-run. A version that does not exist fails the same way on every run: look for the artifact on Maven Central before you re-run twice.
+`status code: 429` and `Too Many Requests` (Maven 3.9), `HTTP Status: 429` (Maven 3.10), `Could not transfer artifact`, or, for the POM of a build extension, only `Failed to read artifact descriptor`, without the status. Infrastructure, so re-run. A version that does not exist fails the same way on every run: look for the artifact on Maven Central before you re-run twice.
 
 Where the `.mvn/maven.config` of a repository sets the retries, Maven tries a file again 10 times after a 429 or a 503, waiting 5 seconds longer each time, 275 seconds in all. When the answer names a wait (`Retry-After`), Maven waits that long each time instead. When that wait is more than 60 seconds, Maven 3.10 waits 60 seconds each time, and Maven 3.9 gives up at once.
 
