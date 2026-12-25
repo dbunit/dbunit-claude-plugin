@@ -6,11 +6,12 @@ usage: ci_summary.py <repo dir> [--run <id> | --pr <n> | --sha <sha> [--branch <
 The repository is the dbunit repository with the name of the origin remote, and the workflow is the
 one build-any-branch*.yml file of the checkout, unless --gh-repo and --workflow name others.
 
-Without a selector it takes the runs of the checkout's HEAD commit. It leaves out skipped runs:
-in some repositories, the workflow skips the pull request run of a branch of the repository, as
-the push run built the branch. When the commit has no other run (the workflow ignores pushes
-that change only docs), it falls back to the newest run of the branch and says whether that run
-tested the same code. For a workflow other than the build, it only names the two commits.
+Without a selector it takes the runs of the checkout's HEAD commit, and for a branch those of its
+newest commit on GitHub. It leaves out skipped runs: in some repositories, the workflow skips the
+pull request run of a branch of the repository, as the push run built the branch. When the commit
+has no other run (the workflow ignores pushes that change only docs), it falls back to the newest
+run of the branch and says whether that run tested the same code. For a workflow other than the
+build, it only names the two commits.
 
 It prints one line per job, the cause of each failed job with the failing tests and the evidence
 lines, and the Oracle license high water mark, which shows a connection leak in the ITs even on a
@@ -113,6 +114,14 @@ def coverage(repo, run_sha, sha):
     return f"Besides docs, {files} between the two, such as {code[0]}, so the run did not test {sha[:9]}."
 
 
+def branch_head(gh_repo, branch):
+    """Returns the newest commit of the branch on GitHub, or None when GitHub does not have the branch."""
+    try:
+        return gh("api", f"repos/{gh_repo}/commits/heads/{branch}", "--jq", ".sha").strip()
+    except RuntimeError:
+        return None
+
+
 def is_build(run):
     """Returns whether the run is one of the build: only it has a job per database profile and needs no run for docs."""
     # GitHub can add the ref to the path, as in .github/workflows/build-any-branch.yml@main.
@@ -132,6 +141,8 @@ def find_runs(opts, repo):
     if not sha and not branch:
         sha = git(repo, "rev-parse", "HEAD")
         branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    if branch and not sha:
+        sha = branch_head(opts["gh_repo"], branch)
     if sha and len(sha) < 40:
         sha = git(repo, "rev-parse", sha) or sha
     if sha:

@@ -60,6 +60,20 @@ def find(repo, runs, sha):
     return [run["id"] for run in picked], note or ""
 
 
+def find_branch(repo, runs, head):
+    """Returns the ids of the runs picked for the branch alone, and the note. Without a head, GitHub lacks the branch."""
+
+    def gh(*_):
+        if not head:
+            raise RuntimeError("gh: No commit found for the ref (HTTP 422)")
+        return head + "\n"
+
+    find(repo, runs, head)
+    ci_summary.gh = gh
+    picked, note = ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml", "branch": "work"}, repo)
+    return [run["id"] for run in picked], note or ""
+
+
 def summarise(repo, work, run, job="compile-and-unit-test", conclusion="success"):
     """Returns what the script prints for one run, named by its id, with one job."""
     ci_summary.gh = lambda *args: json.dumps(run)
@@ -100,6 +114,12 @@ def main(work):
     expect("a head that changes code takes the newest run there is", ids, [1])
     expect("its note names the code that the run did not test",
            "1 other file differs" in note and "src/main/java/B.java" in note, True)
+
+    expect("a branch whose head has a run needs no note", find_branch(repo, [run_of(1, code)], code), ([1], ""))
+    ids, note = find_branch(repo, [run_of(1, code)], docs)
+    expect("a branch whose head changes only docs takes the run of the commit before", ids, [1])
+    expect("and says so, as for a pull request", "Only docs differ" in note, True)
+    expect("a branch that is gone still shows its newest run", find_branch(repo, [run_of(1, code)], None), ([1], ""))
 
     _, note = find(repo, [run_of(1, "0" * 40)], docs)
     expect("the note says when a commit is not in the checkout", "lacks one of the two commits" in note, True)
