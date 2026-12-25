@@ -40,7 +40,7 @@ When the run it shows was cancelled, no complete run tested the code. Where the 
 
 A run still in progress: wait with `gh run watch <id> -R <repo> --exit-status` in the background and summarise when it ends. Don't poll.
 
-Other workflows: `--workflow lint-workflows.yml` works the same. The workflow that publishes the site runs only for main; see the reference for checking the site of a branch.
+Other workflows: `--workflow lint-workflows.yml` works the same, but its `NOTE` line only names the two commits, as each workflow checks other files: compare them (`git diff <run sha> <newest sha> --stat`). The workflow that publishes the site runs only for main; see the reference for checking the site of a branch.
 
 After a change to `ci_summary.py`, run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/test_ci_summary.py" <empty work dir>`. It must print that every case behaves.
 
