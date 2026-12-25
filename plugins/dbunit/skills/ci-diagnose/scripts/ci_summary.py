@@ -10,7 +10,7 @@ Without a selector it takes the runs of the checkout's HEAD commit. It leaves ou
 in some repositories, the workflow skips the pull request run of a branch of the repository, as
 the push run built the branch. When the commit has no other run (the workflow ignores pushes
 that change only docs), it falls back to the newest run of the branch and says whether that run
-tested the same code.
+tested the same code. For a workflow other than the build, it only names the two commits.
 
 It prints one line per job, the cause of each failed job with the failing tests and the evidence
 lines, and the Oracle license high water mark, which shows a connection leak in the ITs even on a
@@ -113,9 +113,15 @@ def coverage(repo, run_sha, sha):
     return f"Besides docs, {files} between the two, such as {code[0]}, so the run did not test {sha[:9]}."
 
 
+def is_build(run):
+    """Returns whether the run is one of the build: only it has a job per database profile and needs no run for docs."""
+    # GitHub can add the ref to the path, as in .github/workflows/build-any-branch.yml@main.
+    return os.path.basename(run["path"].split("@")[0]).startswith("build-any-branch")
+
+
 def find_runs(opts, repo):
     base = f"repos/{opts['gh_repo']}/actions/workflows/{opts['workflow']}/runs"
-    fields = "{id, head_sha, head_branch, event, status, conclusion, created_at, html_url}"
+    fields = "{id, path, head_sha, head_branch, event, status, conclusion, created_at, html_url}"
     if opts.get("run"):
         run = json.loads(gh("api", f"repos/{opts['gh_repo']}/actions/runs/{opts['run']}"))
         return [run], None
@@ -139,9 +145,14 @@ def find_runs(opts, repo):
             latest = [r for r in runs if r["head_sha"] == runs[0]["head_sha"]]
             note = None
             if sha:
-                note = (f"No run for {sha[:9]}: the workflow ignores pushes that change only src/site, "
-                        f".adoc or .md files, or the commit is not pushed. Showing the newest run of "
-                        f"{branch}, for {latest[0]['head_sha'][:9]}. " + coverage(repo, latest[0]["head_sha"], sha))
+                newest = f"Showing the newest run of {branch}, for {latest[0]['head_sha'][:9]}. "
+                if is_build(latest[0]):
+                    note = (f"No run for {sha[:9]}: the workflow ignores pushes that change only src/site, "
+                            f".adoc or .md files, or the commit is not pushed. " + newest
+                            + coverage(repo, latest[0]["head_sha"], sha))
+                else:
+                    note = (f"No run of {opts['workflow']} for {sha[:9]}. " + newest
+                            + "Compare the two commits: the run did not check what changed between them.")
             return latest, note
     return [], f"No run found for {sha or branch}."
 
@@ -248,7 +259,7 @@ def main(argv):
         if any(j["name"] == "ITs" and j["conclusion"] == "skipped" for j in jobs):
             # GitHub lists a skipped matrix as one job, without its profiles.
             print("  NOT RUN  the ITs of every database profile, as the job that they need did not succeed")
-        else:
+        elif is_build(run):
             for profile in expected_profiles(repo, run["head_sha"]):
                 if profile not in names:
                     print(f"  MISSING  no job for profile {profile} of database-profiles.txt")
