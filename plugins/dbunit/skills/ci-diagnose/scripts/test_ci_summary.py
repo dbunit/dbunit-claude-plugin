@@ -124,6 +124,16 @@ def main(work):
         ["[ERROR] " + extension, "\tCould not find artifact org.example:plugin:jar:1.0 in central"])
     expect("a build extension that does not exist is none", causes, [])
 
+    for status in ("status code: 429, reason phrase: Too Many Requests (429)", "status code: 503, reason phrase: Service Unavailable (503)",
+                   "HTTP Status: 429", "HTTP Status: 503"):
+        causes, _, _ = ci_summary.classify(
+            [f"[WARNING] Could not transfer metadata org.example:plugin/maven-metadata.xml from/to central (https://repo.maven.apache.org/maven2): {status}"])
+        expect(f"metadata refused with '{status}' is a failed download", [cause for cause, _ in causes], ["maven-download"])
+    causes, _, _ = ci_summary.classify(
+        ["[WARNING] GET request to https://repo.maven.apache.org/maven2/a.pom failed (attempt 1 of 11) due to status 429. Retrying in 5000 ms (due to retryInterval 5000 ms multiplied by execution count 1)...",
+         "[ERROR] org.dbunit.FooTest.testBar_whenBaz_fails -- Time elapsed: 0.012 s <<< FAILURE!"])
+    expect("a download that a retry brought is no cause", [cause for cause, _ in causes], ["test-failure"])
+
     causes, _, evidence = ci_summary.classify(
         ["wget: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.zip"])
     expect("a wrapper that cannot load Maven is a failed download", [cause for cause, _ in causes], ["maven-wrapper"])

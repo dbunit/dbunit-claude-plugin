@@ -47,7 +47,7 @@ SIGNATURES = [
                       r"Failed to fetch \S+/apache-maven-\S+",
      "The Maven wrapper's jar or Maven itself did not download, so ./mvnw could not start. Infrastructure: "
      "re-run the job. The jar-free wrapper script (distributionType=only-script) has no jar."),
-    ("maven-download", r"status code: 429|Too Many Requests|Could not transfer artifact|"
+    ("maven-download", r"(?:status code|HTTP Status): (?:429|503)|Too Many Requests|Could not transfer artifact|"
                        r"Failed to read artifact descriptor|Connection reset by peer",
      "A Maven Central download failed. Infrastructure: re-run; if it repeats, check the cache "
      "steps of the workflow."),
