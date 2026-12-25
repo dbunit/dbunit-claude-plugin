@@ -134,6 +134,23 @@ def main(work):
          "[ERROR] org.dbunit.FooTest.testBar_whenBaz_fails -- Time elapsed: 0.012 s <<< FAILURE!"])
     expect("a download that a retry brought is no cause", [cause for cause, _ in causes], ["test-failure"])
 
+    refused = "Could not transfer artifact org.example:parent:pom:1.0 from/to central (https://repo.maven.apache.org/maven2): HTTP Status: 429"
+    unresolved = ("Non-resolvable parent POM for org.example:child:1.0: The following artifacts could not be resolved: "
+                  f"org.example:parent:pom:1.0 (absent): {refused} and 'parent.relativePath' points at no local POM @ line 1, column 94")
+    _, _, evidence = ci_summary.classify([f"[FATAL] {unresolved}", f"[ERROR]     {unresolved} -> [Help 2]"])
+    expect("the evidence names a refused parent POM once", evidence, [refused])
+    unresolved = ("Non-resolvable import POM: The following artifacts could not be resolved: "
+                  f"org.example:parent:pom:1.0 (absent): {refused} @ line 1, column 216")
+    _, _, evidence = ci_summary.classify([f"[ERROR] {unresolved}", f"[ERROR]     {unresolved} -> [Help 2]"])
+    expect("the evidence names a refused BOM once", evidence, [refused])
+    metadata = refused.replace("artifact org.example:parent:pom:1.0", "metadata org.example:plugin/maven-metadata.xml")
+    _, _, evidence = ci_summary.classify([f"[WARNING] {metadata}"])
+    expect("the evidence names a refused metadata file", evidence, [metadata])
+    missing = "Could not find artifact org.example:plugin:jar:1.0 in central (https://repo.maven.apache.org/maven2)"
+    causes, _, evidence = ci_summary.classify([f"[ERROR] \t{missing}", f"\t{missing}"])
+    expect("an artifact that Maven Central did not find has no cause", causes, [])
+    expect("but the evidence names it once", evidence, [missing])
+
     causes, _, evidence = ci_summary.classify(
         ["wget: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.zip"])
     expect("a wrapper that cannot load Maven is a failed download", [cause for cause, _ in causes], ["maven-wrapper"])
