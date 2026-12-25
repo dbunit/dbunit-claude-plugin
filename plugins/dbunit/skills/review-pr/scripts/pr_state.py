@@ -5,7 +5,8 @@ usage: pr_state.py <repo dir> <pr number> [--gh-repo <owner>/<name>] [--json <ou
 Read-only. It fetches the pull request head as refs/pr/<n> (never checking it out), and prints
 the pull request's facts, the merge rules of its base branch, the latest deciding review of
 each reviewer, every unresolved review thread, the issues it closes, its commits with their
-authors, and whether the local branch of the same name holds the same tree.
+authors, how many commits of the base it lacks, and whether the local branch of the same name
+holds the same tree.
 """
 import json
 import os
@@ -48,6 +49,12 @@ def run(args, check=True):
     if check and out.returncode != 0:
         raise RuntimeError(" ".join(args[:3]) + ": " + out.stderr.decode("utf-8", "replace").strip())
     return out.stdout.decode("utf-8", "replace")
+
+
+def behind(repo, ref, base_ref):
+    """Returns how many commits of the base the pull request's head lacks, or None without the base in the checkout."""
+    count = run(["git", "-C", repo, "rev-list", "--count", f"{ref}..{base_ref}"], check=False).strip()
+    return int(count) if count else None
 
 
 def summary_line(body):
@@ -95,6 +102,14 @@ def main(argv):
     if fetched:
         merge_base = run(["git", "-C", repo, "merge-base", base_ref, ref], check=False).strip()
         print(f"fetched as {ref}; base for reviews and checks: {merge_base[:9]} ({base_ref})")
+        lacking = behind(repo, ref, base_ref)
+        if lacking is None:
+            print(f"could not count the commits of {pr['baseRefName']} that the head lacks")
+        elif lacking:
+            print(f"the head lacks {lacking} commit{'' if lacking == 1 else 's'} of {pr['baseRefName']}, "
+                  f"so its push run did not build the merge")
+        else:
+            print(f"the head has every commit of {pr['baseRefName']}")
         local = run(["git", "-C", repo, "rev-parse", "--verify", "-q", pr["headRefName"]], check=False).strip()
         if local:
             same_tree = run(["git", "-C", repo, "rev-parse", f"{local}^{{tree}}"]).strip() == \
