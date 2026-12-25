@@ -8,6 +8,12 @@
 
 `status code: 429`, `Too Many Requests`, `Could not transfer artifact`, or, for the POM of a build extension, only `Failed to read artifact descriptor`, without the status. Infrastructure, so re-run. A version that does not exist fails the same way on every run: look for the artifact on Maven Central before you re-run twice.
 
+Where the `.mvn/maven.config` of a repository sets the retries, Maven tries a file again 10 times after a 429 or a 503, waiting 5 seconds longer each time, 275 seconds in all. When the answer names a wait (`Retry-After`), Maven waits that long each time instead. When that wait is more than 60 seconds, Maven 3.10 waits 60 seconds each time, and Maven 3.9 gives up at once.
+
+`(attempt 1 of 4)` in the log means that Maven did not read these settings and used its default of 3 retries, which wait 30 seconds in all. Maven 3.10 reads `aether.transport.http.*`, Maven 3.9 reads `aether.connector.http.*`, and each ignores the names of the other without a warning. So compare the names with the Maven version in `.mvn/wrapper/maven-wrapper.properties`; an older branch can have no such settings or the wrong names. Maven 3.9 does not log its retries.
+
+The settings cover only what Maven downloads from its repositories, not the download of Maven by the wrapper, of the JDK by `setup-java`, or of Eclipse bundles by Tycho.
+
 ## maven-wrapper: the wrapper or Maven did not download
 
 `Could not find or load main class org.apache.maven.wrapper.MavenWrapperMain`, in the first step that runs `./mvnw`. A `mvnw` script that runs the wrapper jar downloads `.mvn/wrapper/maven-wrapper.jar` in every job, as the jar is not committed, and deletes it again when the download fails (`wget ... || rm -f`), so `./mvnw` then fails at once. The jar-free script of wrapper 3.3.4 (`distributionType=only-script`, no `MavenWrapperMain` in `mvnw`) downloads only the Maven distribution; a branch that still fails this way has the older script.
@@ -56,9 +62,9 @@ The summary lists the failing tests. Read the assertion message in the saved log
 
 `Unable to pull 'icr.io/db2_community/db2:...' from registry 'icr.io' ... context deadline exceeded`. icr.io regularly times out. The workflow keeps the image in the Actions cache and retries a pull for up to ten minutes. A job that still fails here failed on infrastructure: recommend `gh run rerun <run id> --failed -R <repo>`, and run it only when the user asks. The `container-start` cause the summary also lists here is the same event.
 
-## maven-download: the retries and the cache
+## maven-download: the cache
 
-Maven tries a file again 10 times after a 429 or a 503 (`.mvn/maven.config`), waiting 5 seconds longer each time, 275 seconds in all. When the answer names a wait (`Retry-After`), Maven waits that long each time instead, and gives up at once when it is more than 60 seconds. When it repeats, an artifact may be missing from the Maven cache: the cache is keyed on the pom hash, and the first job to finish saves it. A job that runs in parallel with `compile-and-unit-test` and resolves less can save a cache without the test dependencies. A version that does not exist is never cached and hits Central on every run; find it locally with `grep "POM for .* is missing"` on the step's output.
+When a refused download repeats, an artifact may be missing from the Maven cache: the cache is keyed on the pom hash, and the first job to finish saves it. A job that runs in parallel with `compile-and-unit-test` and resolves less can save a cache without the test dependencies. A version that does not exist is never cached and hits Central on every run; find it locally with `grep "POM for .* is missing"` on the step's output.
 
 ## test-failure: the traps
 
