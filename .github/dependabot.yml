@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Daily, so that a security fix of an action arrives soon, and all actions in one pull request.
+  # The cooldown of 3 days still leaves time to pull a bad release.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 3  # zizmor: ignore[dependabot-cooldown]
+    open-pull-requests-limit: 10
+    groups:
+      actions-updates:
+        patterns:
+          - "*"
