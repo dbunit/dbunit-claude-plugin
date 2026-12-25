@@ -41,7 +41,7 @@ The summary lists the failing tests. Read the assertion message in the saved log
 * `timeout`: the job hit its `timeout-minutes`. Find the step that hung; a hang in the ITs is often a lock wait on a row another connection holds.
 * `runner`: the runner died, ran out of disk, or never came: GitHub found no machine for the job within 15 minutes, and lists the job as cancelled in a failed run. Re-run.
 * `cancelled`: a newer push to the same ref cancelled the run (the workflow's concurrency group). Look at the newer run.
-* `skipped`: a job that needs a failed job is skipped, so look at the failed one. A build run that skipped every job is the pull request run of a branch of this repository: look at the push run of the same commit.
+* `skipped`: a job that needs a failed job is skipped, so look at the failed one. A build run that skipped every job is the pull request run of a branch of the repository, where the repository's file says that the build skips it: look at the newest push run of the branch. That run did not build the merge with the base branch.
 
 ## Workflows other than the build
 
