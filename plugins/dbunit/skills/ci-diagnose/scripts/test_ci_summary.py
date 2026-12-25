@@ -60,6 +60,20 @@ def find(repo, runs, sha):
     return [run["id"] for run in picked], note or ""
 
 
+def find_branch(repo, runs, head, error=None):
+    """Returns the ids of the runs picked for the branch alone, and the note. An error is the answer in place of a head."""
+
+    def gh(*_):
+        if error:
+            raise RuntimeError(error)
+        return head + "\n"
+
+    find(repo, runs, head)
+    ci_summary.gh = gh
+    picked, note = ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml", "branch": "work"}, repo)
+    return [run["id"] for run in picked], note or ""
+
+
 def summarise(repo, work, run, job="compile-and-unit-test", conclusion="success"):
     """Returns what the script prints for one run, named by its id, with one job."""
     ci_summary.gh = lambda *args: json.dumps(run)
@@ -100,6 +114,18 @@ def main(work):
     expect("a head that changes code takes the newest run there is", ids, [1])
     expect("its note names the code that the run did not test",
            "1 other file differs" in note and "src/main/java/B.java" in note, True)
+
+    expect("a branch whose head has a run needs no note", find_branch(repo, [run_of(1, code)], code), ([1], ""))
+    ids, note = find_branch(repo, [run_of(1, code)], docs)
+    expect("a branch whose head changes only docs takes the run of the commit before", ids, [1])
+    expect("and says so, as for a pull request", "Only docs differ" in note, True)
+    gone = find_branch(repo, [run_of(1, code)], None, "gh: No commit found for SHA: heads/work (HTTP 422)")
+    expect("a branch that the repository does not have shows its newest run, and says so", gone,
+           ([1], f"o/r has no branch work: someone deleted it, or a fork has it. Showing the newest run of work, for {code[:9]}."))
+    unread = find_branch(repo, [run_of(1, code)], None, "gh: Server Error (HTTP 502)")
+    expect("a branch whose newest commit the script could not read is not called gone", unread,
+           ([1], "Could not read the newest commit of work on GitHub, so newer commits can lack a run. "
+                 f"Showing the newest run of work, for {code[:9]}."))
 
     _, note = find(repo, [run_of(1, "0" * 40)], docs)
     expect("the note says when a commit is not in the checkout", "lacks one of the two commits" in note, True)

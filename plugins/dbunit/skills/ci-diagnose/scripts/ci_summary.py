@@ -6,11 +6,12 @@ usage: ci_summary.py <repo dir> [--run <id> | --pr <n> | --sha <sha> [--branch <
 The repository is the dbunit repository with the name of the origin remote, and the workflow is the
 one build-any-branch*.yml file of the checkout, unless --gh-repo and --workflow name others.
 
-Without a selector it takes the runs of the checkout's HEAD commit. It leaves out skipped runs:
-in some repositories, the workflow skips the pull request run of a branch of the repository, as
-the push run built the branch. When the commit has no other run (the workflow ignores pushes
-that change only docs), it falls back to the newest run of the branch and says whether that run
-tested the same code. For a workflow other than the build, it only names the two commits.
+Without a selector it takes the runs of the checkout's HEAD commit, and for a branch those of its
+newest commit on GitHub. It leaves out skipped runs: in some repositories, the workflow skips the
+pull request run of a branch of the repository, as the push run built the branch. When the commit
+has no other run (the workflow ignores pushes that change only docs), it falls back to the newest
+run of the branch and says whether that run tested the same code. For a workflow other than the
+build, it only names the two commits.
 
 It prints one line per job, the cause of each failed job with the failing tests and the evidence
 lines, and the Oracle license high water mark, which shows a connection leak in the ITs even on a
@@ -113,6 +114,14 @@ def coverage(repo, run_sha, sha):
     return f"Besides docs, {files} between the two, such as {code[0]}, so the run did not test {sha[:9]}."
 
 
+def branch_head(gh_repo, branch):
+    """Returns the newest commit of the branch, "" when the repository has no such branch, or None when GitHub did not say."""
+    try:
+        return gh("api", f"repos/{gh_repo}/commits/heads/{branch}", "--jq", ".sha").strip()
+    except RuntimeError as error:
+        return "" if "No commit found" in str(error) else None
+
+
 def is_build(run):
     """Returns whether the run is one of the build: only it has a job per database profile and needs no run for docs."""
     # GitHub can add the ref to the path, as in .github/workflows/build-any-branch.yml@main.
@@ -132,6 +141,8 @@ def find_runs(opts, repo):
     if not sha and not branch:
         sha = git(repo, "rev-parse", "HEAD")
         branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    if branch and not sha:
+        sha = branch_head(opts["gh_repo"], branch)
     if sha and len(sha) < 40:
         sha = git(repo, "rev-parse", sha) or sha
     if sha:
@@ -143,9 +154,11 @@ def find_runs(opts, repo):
         if runs:
             runs.sort(key=lambda r: r["created_at"], reverse=True)
             latest = [r for r in runs if r["head_sha"] == runs[0]["head_sha"]]
-            note = None
+            newest = f"Showing the newest run of {branch}, for {latest[0]['head_sha'][:9]}. "
+            lost = f"{opts['gh_repo']} has no branch {branch}: someone deleted it, or a fork has it. " if sha == "" else \
+                f"Could not read the newest commit of {branch} on GitHub, so newer commits can lack a run. "
+            note = lost + newest.strip()
             if sha:
-                newest = f"Showing the newest run of {branch}, for {latest[0]['head_sha'][:9]}. "
                 if is_build(latest[0]):
                     note = (f"No run for {sha[:9]}: the workflow ignores pushes that change only src/site, "
                             f".adoc or .md files, or the commit is not pushed. " + newest
