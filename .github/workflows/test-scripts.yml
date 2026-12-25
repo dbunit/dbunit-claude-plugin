@@ -1,0 +1,49 @@
+name: Test the scripts
+
+on:
+  # Adds the manual "Run workflow" button
+  workflow_dispatch:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  script-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      # Not with pytest: each test is a program that takes an empty folder and exits 1 when a case fails.
+      - name: Run each test_*.py
+        run: |
+          mapfile -t tests < <(git ls-files -- ':(glob)**/test_*.py')
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "::error::Found no test_*.py"
+            exit 1
+          fi
+          failed=()
+          for test in "${tests[@]}"; do
+            echo "::group::$test"
+            # The last line of a test says that its cases behave. A file that runs no case exits 0 without it.
+            output=$(python -I -X utf8 "$test" "$(mktemp -d)" 2>&1) && [[ ${output##*$'\n'} =~ behaves?$ ]] || failed+=("$test")
+            echo "$output"
+            echo "::endgroup::"
+          done
+          for test in "${failed[@]}"; do
+            echo "::error file=$test::$test failed"
+          done
+          echo "${#failed[@]} of ${#tests[@]} tests failed"
+          [ "${#failed[@]}" -eq 0 ]
