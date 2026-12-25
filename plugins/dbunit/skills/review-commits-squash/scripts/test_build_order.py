@@ -9,6 +9,8 @@ import os
 import subprocess
 import sys
 
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAILURES = []
 

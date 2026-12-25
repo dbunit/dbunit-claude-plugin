@@ -15,6 +15,8 @@ SCRIPT = os.path.join(SCRIPTS, "issue_status.py")
 sys.path.insert(0, SCRIPTS)
 import issue_status  # noqa: E402
 
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
 CHANGES = "src/changes/changes.xml"
 
 
