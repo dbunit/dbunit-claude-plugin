@@ -14,6 +14,7 @@ This repository holds the Claude Code skills and agents that all dbUnit reposito
 - `plugins/dbunit/references/feature-documents.adoc` — the rules for the documents that describe a feature.
 - `docs/skills.adoc` — the guide to the skills.
 - `.github/workflows/test-scripts.yml` — runs every `test_*.py` on each push.  The rule set of `main` requires its job `script-tests`.
+- `.github/workflows/lint-workflows.yml` — runs actionlint and zizmor on changes under `.github`.
 
 ## Test Commands
 
