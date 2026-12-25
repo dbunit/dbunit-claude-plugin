@@ -34,8 +34,8 @@ def commit(repo, *names):
     return git(repo, "rev-parse", "HEAD")
 
 
-def run_of(number, sha, event="push", conclusion="success"):
-    return {"id": number, "head_sha": sha, "head_branch": "work", "event": event, "conclusion": conclusion,
+def run_of(number, sha, event="push", conclusion="success", workflow="build-any-branch.yml"):
+    return {"id": number, "path": f".github/workflows/{workflow}", "head_sha": sha, "head_branch": "work", "event": event, "conclusion": conclusion,
             "status": "completed" if conclusion else "in_progress",
             "created_at": f"2026-12-16T00:00:{number:02}Z", "html_url": ""}
 
@@ -104,6 +104,11 @@ def main(work):
     _, note = find(repo, [run_of(1, "0" * 40)], docs)
     expect("the note says when a commit is not in the checkout", "lacks one of the two commits" in note, True)
 
+    ids, note = find(repo, [run_of(1, code, "workflow_dispatch", workflow="check-site.yml")], docs)
+    expect("another workflow falls back to the newest run of the branch too", ids, [1])
+    expect("its note does not say that a change of only docs needs no new run", "tested the same code" in note, False)
+    expect("its note names both commits", code[:9] in note and docs[:9] in note, True)
+
     expect("a skipped run alone is no run", find(repo, [skipped], code)[0], [])
 
     printed = summarise(repo, work, skipped)
@@ -113,6 +118,10 @@ def main(work):
     expect("it names the branch too, which finds the run before a last push of only docs",
            f"--sha {docs[:9]} --branch work" in printed, True)
     expect("a run that lacks a profile's job is told", "MISSING" in summarise(repo, work, run_of(1, code)), True)
+    printed = summarise(repo, work, run_of(1, code, workflow="lint-workflows.yml"), "actionlint")
+    expect("a run of another workflow misses no profile", "MISSING" in printed, False)
+    expect("a run of the build with the ref in its path is still one of the build",
+           ci_summary.is_build({"path": ".github/workflows/build-any-branch.yml@refs/heads/main"}), True)
     printed = summarise(repo, work, run_of(1, code, conclusion="failure"), "ITs", "skipped")
     expect("ITs skipped with the job they need miss no profile", "MISSING" in printed, False)
     expect("but the summary says that they did not run", "NOT RUN" in printed, True)
