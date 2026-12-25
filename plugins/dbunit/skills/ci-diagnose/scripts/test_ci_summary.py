@@ -161,6 +161,24 @@ def main(work):
          "[ERROR] Could not mirror artifact binary,org.eclipse.platform_root,4.32.0 into the local Maven repository.See log output for details."])
     expect("a damaged bundle is a failed download", [cause for cause, _ in causes], ["p2-download"])
     expect("its evidence names the bundle", len(evidence), 2)
+    for refusal in ("failed to fetch oauth token: unexpected status from POST request to https://auth.docker.io/token: 429 Too Many Requests",
+                    "authentication required - incorrect username or password"):
+        causes, _, evidence = ci_summary.classify([f"[ERROR] DOCKER> I/O Error [Unable to pull 'postgres:16.3' : {{\"message\":\"{refusal}\"}}]"])
+        expect(f"an image that Docker Hub refused is no Maven download: {refusal}", [cause for cause, _ in causes], ["registry-timeout"])
+        expect(f"its evidence names the image: {refusal}", ["'postgres:16.3'" in line for line in evidence], [True])
+    answer = 'Error response from daemon: failed to resolve reference "icr.io/db2_community/db2:11.5.9.0": dial tcp 169.62.37.246:443: i/o timeout'
+    attempt = "Pulling icr.io/db2_community/db2:11.5.9.0 failed on attempt 1."
+    causes, _, evidence = ci_summary.classify([answer, attempt, "##[error]Process completed with exit code 1."])
+    expect("a DB2 image that the workflow could not pull names the registry", [cause for cause, _ in causes], ["registry-timeout"])
+    expect("its evidence is the answer of the registry and the last attempt", evidence, [answer, attempt])
+    _, _, evidence = ci_summary.classify(["unexpected EOF", attempt, "##[error]Process completed with exit code 1."])
+    expect("the evidence has an answer that the daemon did not give", evidence, ["unexpected EOF", attempt])
+    causes, _, evidence = ci_summary.classify(
+        ['Error response from daemon: Get "https://icr.io/v2/": context deadline exceeded', attempt,
+         "Status: Downloaded newer image for icr.io/db2_community/db2:11.5.9.0",
+         "[ERROR] org.dbunit.FooIT.testBar_whenBaz_fails -- Time elapsed: 0.012 s <<< FAILURE!"])
+    expect("a DB2 image that a retry pulled is no cause", [cause for cause, _ in causes], ["test-failure"])
+    expect("and the answer before the retry is no evidence", evidence, [])
     causes, _, _ = ci_summary.classify(
         ["[ERROR] Failed to execute goal org.apache.maven.plugins:maven-pmd-plugin:3.28.0:check (pmd-check) on project core: PMD 7.17.0 has found 64 violations."])
     expect("PMD findings are named", [cause for cause, _ in causes], ["pmd"])
