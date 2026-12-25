@@ -133,6 +133,19 @@ def main(work):
         ["[WARNING] GET request to https://repo.maven.apache.org/maven2/a.pom failed (attempt 1 of 11) due to status 429. Retrying in 5000 ms (due to retryInterval 5000 ms multiplied by execution count 1)...",
          "[ERROR] org.dbunit.FooTest.testBar_whenBaz_fails -- Time elapsed: 0.012 s <<< FAILURE!"])
     expect("a download that a retry brought is no cause", [cause for cause, _ in causes], ["test-failure"])
+    causes, _, _ = ci_summary.classify(
+        ["[WARNING] GET request to https://repo.maven.apache.org/maven2/a.pom failed (attempt 1 of 11) due to java.net.SocketException: Connection reset by peer. Retrying immediately...",
+         "[ERROR] org.dbunit.FooTest.testBar_whenBaz_fails -- Time elapsed: 0.012 s <<< FAILURE!"])
+    expect("a download that a retry brought after a connection reset is no cause", [cause for cause, _ in causes], ["test-failure"])
+    for reset in ("Connection reset", "Connection reset by peer"):
+        causes, _, _ = ci_summary.classify(
+            [f"[WARNING] Could not transfer metadata org.example:plugin/maven-metadata.xml from/to central (https://repo.maven.apache.org/maven2): {reset}"])
+        expect(f"metadata that Maven gave up on after '{reset}' is a failed download", [cause for cause, _ in causes], ["maven-download"])
+    causes, _, _ = ci_summary.classify(
+        ["[ERROR] org.dbunit.FooIT.testBar_whenBaz_fails -- Time elapsed: 0.012 s <<< ERROR!",
+         "org.postgresql.util.PSQLException: An I/O error occurred while sending to the backend.",
+         "Caused by: java.net.SocketException: Connection reset by peer"])
+    expect("a database connection that was reset is no failed download", [cause for cause, _ in causes], ["test-failure"])
 
     refused = "Could not transfer artifact org.example:parent:pom:1.0 from/to central (https://repo.maven.apache.org/maven2): HTTP Status: 429"
     unresolved = ("Non-resolvable parent POM for org.example:child:1.0: The following artifacts could not be resolved: "

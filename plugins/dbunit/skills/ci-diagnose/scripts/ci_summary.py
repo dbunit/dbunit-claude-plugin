@@ -48,7 +48,7 @@ SIGNATURES = [
      "The Maven wrapper's jar or Maven itself did not download, so ./mvnw could not start. Infrastructure: "
      "re-run the job. The jar-free wrapper script (distributionType=only-script) has no jar."),
     ("maven-download", r"(?:status code|HTTP Status): (?:429|503)|Could not transfer artifact|"
-                       r"Failed to read artifact descriptor|Connection reset by peer",
+                       r"Failed to read artifact descriptor|Could not transfer metadata .*Connection reset",
      "A Maven Central download failed. Infrastructure: re-run; if it repeats, check the cache "
      "steps of the workflow."),
     ("p2-download", r"Could not mirror artifact|An error occurred while transferring artifact",
