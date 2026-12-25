@@ -27,8 +27,9 @@ SIBLING = {"title": "Read a table", "labels": [{"name": "area: dataset"}, {"name
 class GitHub:
     """Answers the calls of the script, and records what it would write."""
 
-    def __init__(self, triage=True, similar=()):
-        self.triage, self.similar, self.written = triage, list(similar), []
+    def __init__(self, triage=True, similar=(), milestones=({"title": "3.6.0", "number": 36}, {"title": "3.5.1", "number": 35}), closed=("3.5.0",)):
+        self.triage, self.similar, self.milestones, self.written = triage, list(similar), list(milestones), []
+        self.closed = list(closed)
 
     def run(self, args, check=True):
         if args[0] == "git":
@@ -45,7 +46,9 @@ class GitHub:
         if call[:2] == ["api", "--paginate"] and call[2].startswith("repos/o/r/labels"):
             return "\n".join(LABELS) + "\n"
         if call[:2] == ["api", "repos/o/r/milestones?state=open&per_page=100"]:
-            return json.dumps([{"title": "3.6.0", "number": 36}, {"title": "3.5.1", "number": 35}])
+            return json.dumps(self.milestones)
+        if call == ["api", "--paginate", "repos/o/r/milestones?state=closed&per_page=100", "--jq", ".[].title"]:
+            return "".join(title + "\n" for title in self.closed)
         if call == ["api", "repos/o/r", "--jq", ".permissions"]:
             return json.dumps({"triage": self.triage})
         if call[:4] == ["api", "-X", "GET", "search/issues"]:
@@ -72,9 +75,9 @@ def expect(name, actual, wanted):
         sys.exit(1)
 
 
-def create_repository(work):
-    """Creates a repository with the release 3.5.0, which has Old.java but not New.java."""
-    repo = os.path.join(work, "repo")
+def create_repository(work, name="repo", released=True):
+    """Creates a repository with the release 3.5.0, which has Old.java but not New.java, or one without a release."""
+    repo = os.path.join(work, name)
     os.makedirs(repo)
     git(repo, "init", "-q", "-b", "main")
     for key, value in (("user.name", "Test"), ("user.email", "test@example.org"), ("core.autocrlf", "false"),
@@ -84,7 +87,7 @@ def create_repository(work):
         write(os.path.join(repo, name), "class A {\n}\n")
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", f"feat: Add {name}")
-        if name == "Old.java":
+        if released and name == "Old.java":
             git(repo, "tag", "dbunit-3.5.0")
     return repo
 
@@ -93,7 +96,7 @@ def main(work):
     repo = create_repository(work)
     body_file = os.path.join(work, "body.md")
 
-    def attempt(*options, body=BUG, title="Reader fails on empty tables", github=None):
+    def attempt(*options, body=BUG, title="Reader fails on empty tables", github=None, repo=repo):
         """Runs the script. Returns its exit code, what it printed, and what it wrote to GitHub."""
         write(body_file, body)
         github = github or GitHub()
@@ -138,6 +141,24 @@ def main(work):
         expect(f"--create refuses {case}", (code, written), (1, []))
         expect(f"the script names the problem: {case}",
                any(problem in line for line in printed.splitlines() if line.startswith("PROBLEM:")), True)
+
+    _, printed, _ = attempt(*bug, *released, "--milestone", "9.9.0")
+    expect("a milestone that is not open comes with the open ones, and the command that creates it",
+           "open ones: 3.6.0, 3.5.1" in printed and "gh api repos/o/r/milestones -f title=9.9.0" in printed, True)
+    _, printed, _ = attempt(*bug, *released, "--milestone", "Next release")
+    expect("the command quotes a title with a space", "gh api repos/o/r/milestones -f 'title=Next release'. Then" in printed, True)
+    _, printed, _ = attempt(*bug, *released, "--milestone", "3.5.0")
+    expect("the script names a closed milestone as closed, without a command that creates it again",
+           ("the milestone '3.5.0' is closed; open ones: 3.6.0, 3.5.1. " in printed, "-f title=3.5.0" in printed), (True, False))
+    unreleased, task = create_repository(work, "unreleased", released=False), ("--type", "Task", *label)
+    code, printed, written = attempt(*task, "--create", github=GitHub(milestones=()), repo=unreleased)
+    expect("--create refuses without a release and a milestone", (code, written), (1, []))
+    expect("the script asks for a title, and names the command that creates a milestone",
+           "PROBLEM:   no milestone, as no release tag gives the next one; open ones: none. " in printed
+           and "gh api repos/o/r/milestones -f 'title=<title>'" in printed, True)
+    code, _, written = attempt(*task, "--milestone", "1.0.0", "--create", repo=unreleased,
+                               github=GitHub(milestones=[{"title": "1.0.0", "number": 1}]))
+    expect("with the milestone that the maintainer chose, --create succeeds", (code, "milestone=1" in written[0]), (0, True))
 
     code, _, written = attempt(*bug, "--lines", "New.java:1", "--lines", "Old.java:1", "--create")
     expect("one released line is enough", (code, len(written)), (0, 1))

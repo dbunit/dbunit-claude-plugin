@@ -133,8 +133,9 @@ assignee from a similar issue, and sets the milestone.
 |Shows a dry run, and creates the issue only after you approve it.
 |The problem or feature, and optionally a similar issue to copy from, an assignee, and a
 milestone.
-|The milestone is the next minor release. Where the repository has a project board, the
-Status is Backlog, or In progress when the work starts right away.
+|The milestone is the next minor release. When it does not exist, the skill asks whether to
+create it. Where the repository has a project board, the Status is Backlog, or In progress
+when the work starts right away.
 |"create an issue for the flaky export test"
 
 |`dbunit:issue-work`

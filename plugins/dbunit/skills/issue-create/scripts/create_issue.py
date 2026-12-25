@@ -10,7 +10,8 @@ command it would run. The issue belongs to the dbunit repository with the name o
 remote, unless --gh-repo names another. --like copies the labels (except from-sourceforge, which marks migrated
 issues), the type and the assignees of a sibling issue;
 the options given add to them. The milestone defaults to the next minor release (the newest
-x.y.0 release tag plus one minor), never the changes.xml SNAPSHOT version. A Bug needs
+x.y.0 release tag plus one minor), never the changes.xml SNAPSHOT version; when it is not
+open, the script says that it is closed, or names the command that creates one, and does not run it. A Bug needs
 --lines for the code it is about, so that the script can check that the code is released: an
 issue is for users of a release, so a defect only in unreleased code gets none. It refuses
 --create while a check fails.
@@ -18,6 +19,7 @@ issue is for users of a release, so a defect only in unreleased code gets none. 
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -197,8 +199,18 @@ def main(argv):
     milestones = gh_json("api", f"repos/{gh_repo}/milestones?state=open&per_page=100")
     milestone = next((m for m in milestones if m["title"] == milestone_title), None)
     if not milestone:
-        problems.append(f"no open milestone '{milestone_title}'; open ones: "
-                        + ", ".join(m["title"] for m in milestones))
+        open_ones = f"open ones: {', '.join(m['title'] for m in milestones) or 'none'}"
+        closed = run(["gh", "api", "--paginate", f"repos/{gh_repo}/milestones?state=closed&per_page=100",
+                      "--jq", ".[].title"]).splitlines()
+        if milestone_title in closed:
+            problems.append(f"the milestone '{milestone_title}' is closed; {open_ones}. When its release is out, the checkout "
+                            f"can lack the tag: run git fetch --tags, and try again. Or pass an open one with --milestone")
+        else:
+            missing = f"no open milestone '{milestone_title}'" if milestone_title else \
+                "no milestone, as no release tag gives the next one"
+            create = shlex.join(["gh", "api", f"repos/{gh_repo}/milestones", "-f", f"title={milestone_title or '<title>'}"])
+            problems.append(f"{missing}; {open_ones}. Ask the maintainer which one to use, or whether to create one: "
+                            f"{create}. Then pass it with --milestone")
 
     permissions = gh_json("api", f"repos/{gh_repo}", "--jq", ".permissions")
     if not permissions.get("triage"):
@@ -214,7 +226,7 @@ def main(argv):
     print(f"type:      {issue_type}")
     print(f"labels:    {', '.join(labels) or '-'}")
     print(f"assignee:  {', '.join(assignees) or '-'}")
-    print(f"milestone: {milestone_title}" + (f" (number {milestone['number']})" if milestone else ""))
+    print(f"milestone: {milestone_title or '-'}" + (f" (number {milestone['number']})" if milestone else ""))
     print(f"body:      {opts['body_file']}")
     for note in notes:
         print(f"note:      {note}")
