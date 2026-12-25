@@ -172,6 +172,11 @@ def main(work):
            (0, ["-f", "type=Bug", "-F", "milestone=35", "-f", "labels[]=area: dataset", "-f", "labels[]=type: regression",
                 "-f", "assignees[]=somebody"]))
 
+    _, _, written = attempt("--like", "5", "--type", "Task", "--assignee", "me", "--assignee", "you", "--create")
+    expect("--type and --assignee replace what --like copied", written[0][9:],
+           ["-f", "type=Task", "-F", "milestone=36", "-f", "labels[]=area: dataset", "-f", "assignees[]=me",
+            "-f", "assignees[]=you"])
+
     similar = [{"number": 3, "state": "closed", "title": "Reader fails on empty tables"},
                {"number": 4, "state": "open", "title": "Document the writer"}]
     _, printed, _ = attempt(*bug, *released, github=GitHub(similar=similar))

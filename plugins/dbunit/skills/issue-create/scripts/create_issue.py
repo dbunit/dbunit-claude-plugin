@@ -9,7 +9,7 @@ Without --create it changes nothing: it prints the checks, possible duplicates a
 command it would run. The issue belongs to the dbunit repository with the name of the origin
 remote, unless --gh-repo names another. --like copies the labels (except from-sourceforge, which marks migrated
 issues), the type and the assignees of a sibling issue;
-the options given add to them. The milestone defaults to the next minor release (the newest
+--label adds to its labels, and --type and --assignee replace its type and assignees. The milestone defaults to the next minor release (the newest
 x.y.0 release tag plus one minor), never the changes.xml SNAPSHOT version; when it is not
 open, the script says that it is closed, or names the command that creates one, and does not run it. A Bug needs
 --lines for the code it is about, so that the script can check that the code is released: an
