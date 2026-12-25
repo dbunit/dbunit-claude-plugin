@@ -109,6 +109,7 @@ def build(work):
     commit(repo, "docs(site): Show the notes\n\nRefs: 16")
     commit(repo, "docs(dataset): Describe the formats\n\nRefs: 17")
     commit(repo, "build: Update a plugin\n\nRefs: 18")
+    commit(repo, "feat(dataset): Read a format\n\nRefs: 19", folder="src/site/")
     return repo
 
 
@@ -188,6 +189,8 @@ def main(work):
     expect("an issue without docs or scopes needs some area label", missing_labels(18, "type: build"),
            ["an area, db or format label"])
 
+    expect("a changed site page allows the documentation label",
+           issue_status.check_labels(issues[19], {"labels": ["area: dataset", "documentation"]})[1], [])
     expect("an area that no commit supports is unexpected",
            issue_status.check_labels(issues[11], {"labels": ["area: dataset", "area: ant"]})[1], ["area: ant"])
 
