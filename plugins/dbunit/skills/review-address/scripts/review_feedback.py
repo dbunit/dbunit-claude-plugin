@@ -114,13 +114,16 @@ def plain(body, limit):
 
 
 def owner_commit(repo, ref, merge_base, path, line):
-    """Returns (sha, author, subject, in pull request) of the commit that last changed the line at the head."""
+    """Returns (sha, author, subject, in pull request) of the commit that last changed the line at the head.
+
+    The last one is None without a merge base, as the script then cannot tell.
+    """
     blame = git(repo, "blame", "--porcelain", "-L", f"{line},{line}", ref, "--", path)
     if not blame:
         return None
     sha = blame.split()[0]
     in_pr = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", merge_base, sha],
-                           capture_output=True).returncode == 0 and sha != merge_base
+                           capture_output=True).returncode == 0 and sha != merge_base if merge_base else None
     info = git(repo, "log", "-1", "--format=%h%x09%an%x09%s", sha).split("\t")
     return info[0], info[1], info[2], in_pr
 
@@ -140,8 +143,14 @@ def main(argv):
     ref = f"refs/pr/{number}"
     # fetch.prune=true deletes a ref fetched by an abbreviated refspec: qualify it, and do not prune.
     git(repo, "fetch", "-q", "--no-prune", "origin", f"+refs/pull/{number}/head:{ref}", check=True)
-    git(repo, "fetch", "-q", "--no-prune", "origin", pr["baseRefName"])
-    merge_base = git(repo, "merge-base", f"origin/{pr['baseRefName']}", ref, check=True)
+    # The name alone updates origin/<base> only in a clone that tracks that branch: name both sides.
+    base_fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin",
+                                   f"+refs/heads/{pr['baseRefName']}:refs/remotes/origin/{pr['baseRefName']}"],
+                                  capture_output=True).returncode == 0
+    merge_base = git(repo, "merge-base", f"origin/{pr['baseRefName']}", ref)
+    if not base_fetched:
+        print(f"NOTE could not fetch {pr['baseRefName']}, so the merge base can be too old or missing: a commit that the lines below "
+              f"count to this pull request can be one of {pr['baseRefName']}")
     print(f"{pr['number']}: {pr['title']}  ({pr['state']}, author {pr['author']['login']})")
     print(f"head {pr['headRefOid'][:9]} as {ref}, merge base {merge_base[:9]}")
     local = git(repo, "rev-parse", "--verify", "-q", pr["headRefName"])
@@ -175,7 +184,8 @@ def main(argv):
             owner_info = owner_commit(repo, ref, merge_base, thread["path"], thread["line"])
             if owner_info:
                 sha, author, subject, in_pr = owner_info
-                where = "in this pull request" if in_pr else "on the base, not in this pull request"
+                where = "in this pull request" if in_pr else "on the base, not in this pull request" \
+                    if in_pr is False else "the script cannot tell whether it is in this pull request"
                 print(f"     line last changed by {sha} {author} | {subject[:70]} ({where})")
                 thread["owner"] = {"sha": sha, "author": author, "subject": subject, "in_pr": in_pr}
         for comment in comments:
