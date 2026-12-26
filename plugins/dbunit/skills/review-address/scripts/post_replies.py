@@ -10,10 +10,12 @@ note, ignored, only before the section's text begins; inside the text it is part
 
 Dry run by default: it prints what it would post and every PROBLEM, and exits 1 while one
 remains. A problem is: the local branch is not the pull request head (the fixes are not pushed),
-a reply cites a commit the pushed head does not hold (a squash rewrote it), a bare @name that
-would notify that GitHub user, a signature line, a thread id that is not one of the pull
-request's, or a thread that is already resolved. With --post and no problem, it posts each
-reply, resolves the threads marked `resolve: yes`, and reads the threads back.
+the pull request's branch has no local one (pass --branch with the one that has the fixes, or with
+refs/pr/<n> when there is no fix left to push), a reply cites a commit the pushed head does not
+hold (a squash rewrote it), a bare @name that would notify that GitHub user, a signature line, a
+thread id that is not one of the pull request's, or a thread that is already resolved. With
+--post and no problem, it posts each reply, resolves the threads marked `resolve: yes`, and
+reads the threads back.
 """
 import json
 import os
@@ -22,7 +24,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo  # noqa: E402
+from dbunit_repository import github_repo, local_head  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -87,14 +89,18 @@ def main(argv):
     owner, name = gh_repo.split("/")
     post = "--post" in argv
 
-    pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json", "headRefName,headRefOid,state"]))
+    pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
+                         "headRefName,headRefOid,headRepositoryOwner,isCrossRepository,state"]))
     branch = argv[argv.index("--branch") + 1] if "--branch" in argv else pr["headRefName"]
     ref, head = f"refs/pr/{number}", pr["headRefOid"]
     # Fetch the commit that GitHub named. refs/pull/<n>/head can lag behind it, and a push can move it.
     run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", f"+{head}:{ref}"])
     problems = []
     local = run(["git", "-C", repo, "rev-parse", "--verify", "-q", branch], check=False).strip()
-    if local != head:
+    if local != head and "--branch" not in argv and not local_head(repo, pr):
+        problems.append(f"found no local branch for {branch}{' of the fork' if pr['isCrossRepository'] else ''}: "
+                        f"pass --branch <the branch that has the fixes>, or --branch {ref} when there is no fix left to push")
+    elif local != head:
         problems.append(f"local {branch} is {local[:9] or 'missing'}, the pull request head is {head[:9]}: "
                         f"push the fixes first, or pass --branch")
 

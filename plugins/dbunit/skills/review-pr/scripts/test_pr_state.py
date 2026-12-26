@@ -16,7 +16,7 @@ import pr_state  # noqa: E402
 
 os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
 
-UNCOUNTED = ("could not count the commits of main that the head lacks: the fetch of main failed, "
+UNCOUNTED = ("could not count the commits of main that the head lacks: could not fetch main from the dbUnit repository, "
              "so the base above can be too old or missing")
 
 
@@ -111,7 +111,7 @@ def check_main(work, repo):
 
     pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
             "state": "OPEN", "isDraft": False, "baseRefName": "main", "headRefName": "work",
-            "headRefOid": git(repo, "rev-parse", "work"), "headRepositoryOwner": {"login": "o"},
+            "headRefOid": git(repo, "rev-parse", "work"), "headRepositoryOwner": {"login": "o"}, "isCrossRepository": False,
             "mergeStateStatus": "BEHIND", "mergeable": "MERGEABLE", "reviewDecision": "", "reviews": [], "commits": [],
             "body": "", "statusCheckRollup": []}
     rule = {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True,
@@ -126,7 +126,7 @@ def check_main(work, repo):
         if args[0] == "git":
             return real(args, check)
         if args[1:3] == ["pr", "view"]:
-            return json.dumps(pull)
+            return json.dumps({field: pull[field] for field in args[args.index("--json") + 1].split(",")})
         known = [text for call, text in answers.items() if call in args]
         if not known:
             sys.exit(f"FAILED: the script made a call that the test does not know: {' '.join(args)}")
@@ -156,12 +156,20 @@ def check_main(work, repo):
     fetched = [f"fetched {head[:9]} as refs/pr/7; base for reviews and checks: {fork[:9]} (origin/main)",
                "local work is the pull request head"]
     expect("it names the commit that it fetched", [line for line in seen if line.startswith(("fetched ", "local "))], fetched)
+    pull.update(headRefName="main", isCrossRepository=True)
+    attempt()
+    expect("the branch main of a fork is not the local main", [line for line in seen if line.startswith("local ")], [])
+    pull.update(headRefName="work", isCrossRepository=False)
     git(origin, "update-ref", "refs/pull/7/head", "main")
     git(repo, "update-ref", "refs/pr/7", git(repo, "commit-tree", "-p", fork, "-m", "fix: Before a squash", f"{fork}^{{tree}}"))
     code, lacking, _ = attempt()
     expect("it takes the head that GitHub named, also when refs/pull/7/head is at another commit, and refs/pr/7 at an older one",
            (code, lacking, [line for line in seen if line.startswith(("fetched ", "local "))], git(repo, "rev-parse", "refs/pr/7")),
            (0, ["the head lacks 2 commits of main, so its push run did not build the merge"], fetched, head))
+    owner_of_origin, pr_state.origin_owner = pr_state.origin_owner, lambda _: "them"
+    code, lacking, _ = attempt()
+    expect("it does not count with the base of a fork", (code, lacking), (0, [UNCOUNTED]))
+    pr_state.origin_owner = owner_of_origin
     pull["headRefOid"] = "1" * 40
     attempt()
     expect("it says when it could not fetch the head", [line for line in seen if line.startswith(("fetched ", "could not fetch "))],

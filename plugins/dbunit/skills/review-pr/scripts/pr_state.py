@@ -16,7 +16,7 @@ import sys
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo  # noqa: E402
+from dbunit_repository import github_repo, local_head, origin_owner  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -55,8 +55,8 @@ def run(args, check=True):
 def behind_line(lacking, base):
     """Returns what the number of commits that the head lacks means, where None is an unknown number."""
     if lacking is None:
-        return (f"could not count the commits of {base} that the head lacks: the fetch of {base} failed, "
-                f"so the base above can be too old or missing")
+        return (f"could not count the commits of {base} that the head lacks: could not fetch {base} from the dbUnit "
+                f"repository, so the base above can be too old or missing")
     if lacking:
         return (f"the head lacks {lacking} commit{'' if lacking == 1 else 's'} of {base}, "
                 f"so its push run did not build the merge")
@@ -144,7 +144,7 @@ def main(argv):
     gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else github_repo(repo)
     owner, name = gh_repo.split("/")
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
-                         "number,title,author,state,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,"
+                         "number,title,author,state,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,isCrossRepository,"
                          "mergeStateStatus,mergeable,reviewDecision,reviews,commits,body,url,statusCheckRollup"]))
     print(f"{pr['number']}: {pr['title']}")
     print(f"{pr['url']}")
@@ -162,11 +162,13 @@ def main(argv):
     base_fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin",
                                    f"+refs/heads/{pr['baseRefName']}:refs/remotes/{base_ref}"],
                                   capture_output=True).returncode == 0
+    # The base of a fork can lack the newest commits of the one of the dbUnit repository.
+    base_fetched = base_fetched and origin_owner(repo) in ("", owner.lower())
     if fetched:
         merge_base = run(["git", "-C", repo, "merge-base", base_ref, ref], check=False).strip()
         print(f"fetched {head[:9]} as {ref}; base for reviews and checks: {merge_base[:9]} ({base_ref})")
         print(behind_line(behind(repo, ref, base_ref) if base_fetched else None, pr["baseRefName"]))
-        local = run(["git", "-C", repo, "rev-parse", "--verify", "-q", pr["headRefName"]], check=False).strip()
+        local = local_head(repo, pr)
         if local:
             same_tree = run(["git", "-C", repo, "rev-parse", f"{local}^{{tree}}"]).strip() == \
                 run(["git", "-C", repo, "rev-parse", f"{ref}^{{tree}}"]).strip()

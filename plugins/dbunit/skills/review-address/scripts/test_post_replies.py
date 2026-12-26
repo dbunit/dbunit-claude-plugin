@@ -21,8 +21,8 @@ os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a
 class GitHub:
     """Answers the calls of the script for pull request 7, and records what it would write."""
 
-    def __init__(self, head):
-        self.head, self.written, self.resolved = head, [], {"T_done"}
+    def __init__(self, pull):
+        self.pull, self.written, self.resolved = pull, [], {"T_done"}
 
     def threads(self):
         return "".join(json.dumps({"id": name, "isResolved": name in self.resolved, "path": "A.java", "line": None,
@@ -36,7 +36,7 @@ class GitHub:
                 raise RuntimeError(done.stderr)
             return done.stdout
         if args[1:3] == ["pr", "view"]:
-            return json.dumps({"headRefName": "work", "headRefOid": self.head, "state": "OPEN"})
+            return json.dumps({field: self.pull[field] for field in args[args.index("--json") + 1].split(",")})
         if args[1:3] == ["pr", "comment"]:
             self.written.append(("comment", args[3], args[args.index("--body") + 1]))
             return "https://github.com/o/r/pull/7#issuecomment-1\n"
@@ -86,12 +86,13 @@ def main(work):
     git(repo, "switch", "-q", "-c", "other")
     unpushed = commit(repo, "fix: Not pushed")
     replies = os.path.join(work, "replies.md")
+    pull = {"headRefName": "work", "headRefOid": head, "state": "OPEN", "isCrossRepository": False, "headRepositoryOwner": {"login": "o"}}
 
     def attempt(text, *options):
         """Runs the script. Returns its exit code, what it printed, and what it wrote to GitHub."""
         with open(replies, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(text)
-        github = GitHub(head)
+        github = GitHub(pull)
         post_replies.run = github.run
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -160,6 +161,35 @@ Thanks for the review.
     code, _, _ = attempt(good)
     expect("it takes the head that GitHub named, also when refs/pull/7/head is at another commit, and refs/pr/7 at an older one",
            (code, git(repo, "rev-parse", "refs/pr/7")), (0, head))
+
+    git(repo, "branch", "topic", head)
+    git(repo, "branch", "main", fix)
+    git(repo, "update-ref", "refs/remotes/origin/main", fix)
+    pull.update(headRefName="topic", isCrossRepository=True, headRepositoryOwner={"login": "them"})
+    code, printed, _ = attempt(good)
+    expect("the branch of a fork that someone checked out needs no --branch", (code, "PROBLEM" in printed), (0, False))
+    for name, fork, place in (("main", True, " of the fork"), ("gone", True, " of the fork"), ("gone", False, "")):
+        pull.update(headRefName=name, isCrossRepository=fork)
+        code, printed, written = attempt(good, "--post")
+        expect(f"for the branch {name}{place} without a local one, --post refuses, and the script says what to pass",
+               (code, written, [line for line in printed.splitlines() if line.startswith("PROBLEM ")]),
+               (1, [], [f"PROBLEM found no local branch for {name}{place}: pass --branch <the branch that has the fixes>, "
+                        "or --branch refs/pr/7 when there is no fix left to push"]))
+        code, printed, _ = attempt(good, "--branch", "refs/pr/7")
+        expect(f"and takes the replies with what it says: {name}{place}", (code, "PROBLEM" in printed), (0, False))
+
+    git(repo, "branch", "-f", "main", head)
+    pull.update(headRefName="main", isCrossRepository=True)
+    code, printed, _ = attempt(good)
+    expect("a local branch at the head needs no --branch, also when origin has a branch of that name",
+           (code, "PROBLEM" in printed), (0, False))
+
+    git(repo, "branch", "-f", "topic", unpushed)
+    for case, name, fork, options in (("a fork's branch with commits that are not pushed", "topic", True, []),
+                                      ("another branch that --branch names", "main", True, ["--branch", "other"])):
+        pull.update(headRefName=name, isCrossRepository=fork)
+        code, printed, _ = attempt(good, *options)
+        expect(f"the script says to push first: {case}", (code, "push the fixes first" in printed), (1, True))
 
     print("every case behaves")
 
