@@ -164,6 +164,11 @@ def main(work):
     expect("one released line is enough", (code, len(written)), (0, 1))
     code, _, written = attempt(*bug, "--no-release-check", "--create")
     expect("--no-release-check takes a bug without lines", (code, len(written)), (0, 1))
+    code, printed, written = attempt(*bug, "--lines", "New.java:1", "--no-release-check", "--create")
+    expect("--no-release-check takes a bug in lines without a release tag, and still names their commit",
+           (code, len(written), "is in no release tag" in printed), (0, 1, True))
+    code, _, written = attempt(*bug, "--lines", "Old.java:8-9", "--no-release-check", "--create")
+    expect("but no lines that do not exist", (code, written), (1, []))
     code, _, written = attempt("--type", "Feature", *label, "--create", body="## Problem\n\nMail a@example.org, `@Test`.\n")
     expect("a feature needs only the problem, and code and mail addresses notify nobody", (code, len(written)), (0, 1))
 

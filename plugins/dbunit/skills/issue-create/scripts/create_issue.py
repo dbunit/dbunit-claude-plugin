@@ -13,7 +13,8 @@ issues), the type and the assignees of a sibling issue;
 x.y.0 release tag plus one minor), never the changes.xml SNAPSHOT version; when it is not
 open, the script says that it is closed, or names the command that creates one, and does not run it. A Bug needs
 --lines for the code it is about, so that the script can check that the code is released: an
-issue is for users of a release, so a defect only in unreleased code gets none. It refuses
+issue is for users of a release, so a defect only in unreleased code gets none. With
+--no-release-check, it still says which commits own the lines, and takes the issue. It refuses
 --create while a check fails.
 """
 import json
@@ -180,7 +181,7 @@ def main(argv):
 
     if issue_type == "Bug":
         if opts["lines"]:
-            if not release_check(repo, opts["lines"], problems, notes):
+            if not release_check(repo, opts["lines"], problems, notes) and not opts["no_release_check"]:
                 problems.append("no line named by --lines is in a release: a defect only in unreleased "
                                 "code gets no issue; fix it as a fixup! of the commit that made it")
         elif not opts["no_release_check"]:
