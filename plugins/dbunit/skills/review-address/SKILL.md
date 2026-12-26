@@ -29,6 +29,8 @@ It fetches the head as `refs/pr/<n>` and prints:
 
 It writes `feedback.json` and `replies.md`, a reply draft with one section per unresolved thread. A rerun adds sections for new threads and keeps the text already written.
 
+When it notes that it could not fetch the base, run it again. When it still says so, find out by hand whether a commit is on the base before you make a `fixup!` of it.
+
 When it notes that the local branch differs from the head, the maintainer has rewritten or added commits since the push: read the code and place the fixes at the local branch, not at the head.
 
 ## 2. Check every claim, then sort

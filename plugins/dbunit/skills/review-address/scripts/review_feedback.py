@@ -140,8 +140,14 @@ def main(argv):
     ref = f"refs/pr/{number}"
     # fetch.prune=true deletes a ref fetched by an abbreviated refspec: qualify it, and do not prune.
     git(repo, "fetch", "-q", "--no-prune", "origin", f"+refs/pull/{number}/head:{ref}", check=True)
-    git(repo, "fetch", "-q", "--no-prune", "origin", pr["baseRefName"])
+    # The name alone updates origin/<base> only in a clone that tracks that branch: name both sides.
+    base_fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin",
+                                   f"+refs/heads/{pr['baseRefName']}:refs/remotes/origin/{pr['baseRefName']}"],
+                                  capture_output=True).returncode == 0
     merge_base = git(repo, "merge-base", f"origin/{pr['baseRefName']}", ref, check=True)
+    if not base_fetched:
+        print(f"NOTE could not fetch {pr['baseRefName']}, so the merge base can be too old: a commit that the lines below "
+              f"count to this pull request can be one of {pr['baseRefName']}")
     print(f"{pr['number']}: {pr['title']}  ({pr['state']}, author {pr['author']['login']})")
     print(f"head {pr['headRefOid'][:9]} as {ref}, merge base {merge_base[:9]}")
     local = git(repo, "rev-parse", "--verify", "-q", pr["headRefName"])

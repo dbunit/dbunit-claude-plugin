@@ -53,7 +53,7 @@ The `CLAUDE.md` of `dbunit-extension` wants an issue's milestone, project Status
 
 ## 1. Collect and compare
 
-1. Run `git fetch --tags origin` so that the tags, `origin/main` and `origin/releases/*` are current.
+1. Run `git fetch --tags origin`, and then `git fetch origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/releases/*:refs/remotes/origin/releases/*'`, so that the tags, `origin/main` and `origin/releases/*` are current, also in a clone that tracks only another branch.
 2. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/issue_status.py" . <work>/issue-status.json`. Options:
    * `--since <tag>` is the base release, by default the newest `x.y.0` release tag on `origin/main`. Its own issues are out of scope; pass an older tag to include them.
    * `--branch <ref>` is the unmerged work, by default `HEAD`. When `HEAD` is on main, there is no branch range. Give a branch name: for a commit hash or a detached `HEAD`, the script prints a `NOTE` and checks neither the branch's pull request nor the Development links of its issues.
