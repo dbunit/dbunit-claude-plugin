@@ -129,6 +129,13 @@ def main(work):
            ([1], "Could not read the newest commit of work on GitHub, so newer commits can lack a run. "
                  f"Showing the newest run of work, for {code[:9]}."))
 
+    asked = []
+    ci_summary.gh = lambda *args: asked.append(args[1]) or code + "\n"
+    ci_summary.gh_json_lines = lambda path, _: asked.append(path) or []
+    ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml", "branch": "fix/a#b"}, repo)
+    expect("a # in the name of a branch does not cut off the URL", [path for path in asked if "head_sha" not in path],
+           ["repos/o/r/commits/heads/fix/a%23b", "repos/o/r/actions/workflows/w.yml/runs?branch=fix/a%23b&per_page=20"])
+
     _, note = find(repo, [run_of(1, "0" * 40)], docs)
     expect("the note says when a commit is not in the checkout", "lacks one of the two commits" in note, True)
 

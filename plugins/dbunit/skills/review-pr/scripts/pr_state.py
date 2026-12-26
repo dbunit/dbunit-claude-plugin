@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
 from dbunit_repository import github_repo  # noqa: E402
@@ -71,7 +72,7 @@ def behind(repo, ref, base_ref):
 def branch_rules(gh_repo, base):
     """Returns the rules that the active rule sets apply to the branch, or None when GitHub does not tell them."""
     try:
-        lines = run(["gh", "api", "--paginate", f"repos/{gh_repo}/rules/branches/{base}?per_page=100", "--jq", ".[]"])
+        lines = run(["gh", "api", "--paginate", f"repos/{gh_repo}/rules/branches/{quote(base)}?per_page=100", "--jq", ".[]"])
     except RuntimeError:
         return None
     return [json.loads(line) for line in lines.splitlines() if line.strip()]
@@ -179,7 +180,7 @@ def main(argv):
     else:
         print(f"could not fetch pull/{number}/head")
 
-    protection = json.loads(run(["gh", "api", f"repos/{gh_repo}/branches/{pr['baseRefName']}/protection"],
+    protection = json.loads(run(["gh", "api", f"repos/{gh_repo}/branches/{quote(pr['baseRefName'])}/protection"],
                                 check=False) or "{}")
     settings = json.loads(run(["gh", "api", f"repos/{gh_repo}", "--jq",
                                "{allow_rebase_merge, allow_squash_merge, allow_merge_commit}"]))
