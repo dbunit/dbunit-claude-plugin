@@ -58,6 +58,7 @@ def main(work):
                 "git@github.com:someone/dbunit-eclipse-plugin.git", "https://github.com/dbunit/dbunit-eclipse-plugin/"):
         git(repo, "remote", "set-url", "origin", url)
         expect(f"the repository of {url}", repository.github_repo(repo), "dbunit/dbunit-eclipse-plugin")
+        expect(f"the owner of {url}", repository.origin_owner(repo), "someone" if "someone" in url else "dbunit")
 
     expect("no tags, no releases", repository.release_tags(repo), {})
     expect("no releases, no next minor", repository.next_minor(repo), None)
@@ -71,6 +72,17 @@ def main(work):
     unreleased = commit(repo)
     expect("a commit's first release", [repository.first_release(repo, sha) for sha in (first, patch, tenth, unreleased)],
            ["eclipse-plugin-1.0.0", "eclipse-plugin-1.0.1", "eclipse-plugin-1.9.0", None])
+
+    git(repo, "update-ref", "refs/remotes/origin/main", first)
+    git(repo, "branch", "topic", patch)
+    expect("the local branch of a pull request", [repository.local_head(repo, {"headRefName": name, "isCrossRepository": fork,
+                                                                                "headRepositoryOwner": {"login": "Them"}})
+                                                  for name, fork in (("main", False), ("topic", True), ("gone", False))],
+           [unreleased, patch, ""])
+    of_fork = {"headRefName": "main", "isCrossRepository": True, "headRepositoryOwner": {"login": "Them"}}
+    expect("the branch main of a fork is not the local main", repository.local_head(repo, of_fork), "")
+    git(repo, "remote", "set-url", "origin", "https://github.com/them/dbunit-eclipse-plugin.git")
+    expect("in a clone of that fork, it is", repository.local_head(repo, of_fork), unreleased)
 
     expect("a version", repository.parse_version("3.5.12"), (3, 5, 12))
     expect("other text is no version", [repository.parse_version(text) for text in ("3.5", "v2.6.*", "3.5.0-SNAPSHOT", None)],

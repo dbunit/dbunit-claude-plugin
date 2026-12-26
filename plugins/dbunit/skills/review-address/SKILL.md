@@ -29,7 +29,7 @@ It fetches the head as `refs/pr/<n>` and prints:
 
 It writes `feedback.json` and `replies.md`, a reply draft with one section per unresolved thread. A rerun adds sections for new threads and keeps the text already written.
 
-When it notes that it could not fetch the base, run it again. When it still says so, find out by hand whether a commit is on the base before you make a `fixup!` of it.
+When it notes that it could not fetch the base, run it again, in a clone of the dbUnit repository when `origin` is a fork. When it still says so, find out by hand whether a commit is on the base before you make a `fixup!` of it.
 
 When it notes that the local branch differs from the head, the maintainer has rewritten or added commits since the push: read the code and place the fixes at the local branch, not at the head.
 
@@ -81,7 +81,7 @@ Report the triage, the commits, the verification and the path of `replies.md`. D
    ```
    python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/post_replies.py" . <n> <work dir>/pr<n>/replies.md
    ```
-   It refuses while the local branch is not the pushed head, a reply cites a commit the head does not hold, has a bare `@name` or a signature, or answers a thread that is resolved or not on the pull request.
+   It refuses while the local branch is not the pushed head, a reply cites a commit the head does not hold, has a bare `@name` or a signature, or answers a thread that is resolved or not on the pull request. When the pull request's branch has no local one, it says what to pass as `--branch`.
 4. Show the maintainer the dry run. Posting is public and notifies the reviewers: run it with `--post` only after they approve. It resolves only the threads marked `resolve: yes`, and reads the threads back. Codex never resolves its own threads; CodeRabbit may resolve or re-open one by itself after a push.
 
 The fetch leaves `refs/pr/<n>` in the repository; `git update-ref -d refs/pr/<n>` removes it.

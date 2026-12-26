@@ -63,7 +63,8 @@ def main(work):
     git(repo, "update-ref", "refs/remotes/origin/main", start)
 
     pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
-            "state": "OPEN", "baseRefName": "main", "headRefName": "work", "headRefOid": head}
+            "state": "OPEN", "baseRefName": "main", "headRefName": "work", "headRefOid": head, "headRepositoryOwner": {"login": "o"},
+            "isCrossRepository": False}
     threads = "\n".join(json.dumps({"head": head, **thread_on(path)}) for path in ("base.txt", "work.txt"))
 
     def answer(args, check=True):
@@ -71,7 +72,7 @@ def main(work):
         if args[0] == "git":
             return real(args, check)
         if args[1:3] == ["pr", "view"]:
-            return json.dumps(pull)
+            return json.dumps({field: pull[field] for field in args[args.index("--json") + 1].split(",")})
         if args[2] == "graphql":
             expect("the script asks for the head of the threads",
                    ("headRefOid" in review_feedback.THREADS_QUERY, "{head: $head} + ." in args[-1]), (True, True))
@@ -96,6 +97,10 @@ def main(work):
            [line.split(" | ")[1] for line in lines if line.startswith("line last changed by ")],
            ["fix: Change the base (on the base, not in this pull request)", "fix: Change the branch (in this pull request)"])
     expect("a head that stays needs no note", [line for line in lines if line.startswith("NOTE ")], [])
+    pull.update(headRefName="main", isCrossRepository=True)
+    _, lines = attempt()
+    expect("the branch main of a fork is not the local main", [line for line in lines if line.startswith("NOTE ")], [])
+    pull.update(headRefName="work", isCrossRepository=False)
 
     git(origin, "update-ref", "refs/pull/7/head", "main")
     git(repo, "update-ref", "refs/pr/7", git(repo, "commit-tree", "-p", base, "-m", "fix: Before a squash", f"{base}^{{tree}}"))
@@ -123,11 +128,16 @@ def main(work):
     _, lines = attempt()
     expect("it takes a base whose history someone rewrote", [line for line in lines if line.startswith("head ")],
            [f"head {later[:9]} as refs/pr/7, merge base {base[:9]}"])
+    owner_of_origin, review_feedback.origin_owner = review_feedback.origin_owner, lambda _: "them"
+    _, lines = attempt()
+    expect("it notes that the base can be that of a fork", [line[:20] for line in lines if line.startswith("NOTE could ")],
+           ["NOTE could not fetch"])
+    review_feedback.origin_owner = owner_of_origin
     git(origin, "update-ref", "-d", "refs/heads/main")
     _, lines = attempt()
     expect("it notes that it could not fetch the base", [line for line in lines if line.startswith("NOTE could ")],
-           ["NOTE could not fetch main, so the merge base can be too old or missing: a commit that the lines below count to "
-            "this pull request can be one of main"])
+           ["NOTE could not fetch main from the dbUnit repository, so the merge base can be too old or missing: a commit "
+            "that the lines below count to this pull request can be one of main"])
     git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     code, lines = attempt()
     expect("without any copy of the base, it still shows the threads, and does not say where a commit is",

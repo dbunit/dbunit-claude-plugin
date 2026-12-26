@@ -29,6 +29,12 @@ def repository_name(repo):
     return name.group(1) if name else None
 
 
+def origin_owner(repo):
+    """Returns the owner of the origin remote on GitHub in lower case, such as dbunit, or "" for another host."""
+    owner = re.search(r"github\.com[:/]+([^/]+)/[^/]+/?$", git(repo, "remote", "get-url", "origin"))
+    return owner.group(1).lower() if owner else ""
+
+
 def github_repo(repo):
     """Returns the GitHub repository of a checkout, such as dbunit/dbunit-extension.
 
@@ -40,6 +46,18 @@ def github_repo(repo):
     if not name:
         sys.exit(f"{repo} has no origin remote that names its GitHub repository: pass --gh-repo <owner>/<name>")
     return f"{OWNER}/{name}"
+
+
+def local_head(repo, pull):
+    """Returns the commit of the local branch of a pull request, or "" without one.
+
+    A branch of a fork can have the name of one that the dbUnit repository has too, such as main. The local
+    branch of that name is then not the one of the pull request. It is when origin is that fork.
+    """
+    name, owner = pull["headRefName"], (pull["headRepositoryOwner"] or {}).get("login") or "?"
+    if pull["isCrossRepository"] and origin_owner(repo) != owner.lower() and git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{name}"):
+        return ""
+    return git(repo, "rev-parse", "--verify", "-q", name)
 
 
 def parse_version(text):
