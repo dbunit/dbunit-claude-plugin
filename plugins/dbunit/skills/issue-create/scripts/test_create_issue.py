@@ -136,6 +136,7 @@ def main(work):
             ("a bug that names no lines", bug, {}, "a Bug needs --lines"),
             ("a bug in unreleased code", (*bug, "--lines", "New.java:1-2"), {}, "no line named by --lines is in a release"),
             ("lines that do not exist", (*bug, "--lines", "Old.java:8-9"), {}, "no blame for Old.java:8-9"),
+            ("lines after the end of the file", (*bug, "--lines", "Old.java:1-3"), {}, "Old.java has only 2 of the 3 lines of Old.java:1-3"),
             ("lines in another form", (*bug, "--lines", "Old.java"), {}, "is not <path>:<from>-<to>")):
         code, printed, written = attempt(*options, "--create", **more)
         expect(f"--create refuses {case}", (code, written), (1, []))
@@ -164,6 +165,12 @@ def main(work):
     expect("one released line is enough", (code, len(written)), (0, 1))
     code, _, written = attempt(*bug, "--no-release-check", "--create")
     expect("--no-release-check takes a bug without lines", (code, len(written)), (0, 1))
+    code, printed, written = attempt(*bug, "--lines", "New.java:1", "--no-release-check", "--create")
+    expect("--no-release-check takes a bug in lines without a release tag, and still names their commit",
+           (code, len(written), "is in no release tag" in printed), (0, 1, True))
+    for lines in ("Old.java:8-9", "New.java:1-3"):
+        code, _, written = attempt(*bug, "--lines", lines, "--no-release-check", "--create")
+        expect(f"but no lines that do not exist: {lines}", (code, written), (1, []))
     code, _, written = attempt("--type", "Feature", *label, "--create", body="## Problem\n\nMail a@example.org, `@Test`.\n")
     expect("a feature needs only the problem, and code and mail addresses notify nobody", (code, len(written)), (0, 1))
 
