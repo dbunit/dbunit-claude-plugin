@@ -13,7 +13,8 @@ issues), the type and the assignees of a sibling issue;
 x.y.0 release tag plus one minor), never the changes.xml SNAPSHOT version; when it is not
 open, the script says that it is closed, or names the command that creates one, and does not run it. A Bug needs
 --lines for the code it is about, so that the script can check that the code is released: an
-issue is for users of a release, so a defect only in unreleased code gets none. It refuses
+issue is for users of a release, so a defect only in unreleased code gets none. With
+--no-release-check, it still says which commits own the lines, and takes the issue. It refuses
 --create while a check fails.
 """
 import json
@@ -102,10 +103,13 @@ def release_check(repo, specs, problems, notes):
         path, start = m.group(1), m.group(2)
         end = m.group(3) if m.lastindex == 3 else start
         blame = run(["git", "-C", repo, "blame", "-l", "-s", "-L", f"{start},{end}", "HEAD", "--", path], check=False)
-        owners = sorted({line[:40].lstrip("^") for line in blame.splitlines() if line.strip()})
+        found, wanted = blame.split("\n")[:-1], abs(int(end) - int(start)) + 1
+        owners = sorted({line[:40].lstrip("^") for line in found})
         if not owners:
             problems.append(f"no blame for {spec}")
             continue
+        if len(found) < wanted:  # git blame leaves out the lines after the end of the file, without an error
+            problems.append(f"{path} has only {len(found)} of the {wanted} lines of {spec}")
         for sha in owners:
             tag = first_release(repo, sha)
             subject = run(["git", "-C", repo, "log", "-1", "--format=%h %s", sha]).strip()
@@ -180,7 +184,7 @@ def main(argv):
 
     if issue_type == "Bug":
         if opts["lines"]:
-            if not release_check(repo, opts["lines"], problems, notes):
+            if not release_check(repo, opts["lines"], problems, notes) and not opts["no_release_check"]:
                 problems.append("no line named by --lines is in a release: a defect only in unreleased "
                                 "code gets no issue; fix it as a fixup! of the commit that made it")
         elif not opts["no_release_check"]:
