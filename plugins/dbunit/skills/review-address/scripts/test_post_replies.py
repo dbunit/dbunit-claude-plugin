@@ -155,6 +155,11 @@ Thanks for the review.
     code, printed, written = attempt("## T_one\nresolve: yes\n", "--post")
     expect("a section without text posts and resolves nothing", (code, written), (0, []))
 
+    git(origin, "update-ref", "refs/pull/7/head", fix)
+    code, _, _ = attempt(good)
+    expect("it takes the head that GitHub named, also when refs/pull/7/head is at another commit",
+           (code, git(repo, "rev-parse", "refs/pr/7")), (0, head))
+
     print("every case behaves")
 
 

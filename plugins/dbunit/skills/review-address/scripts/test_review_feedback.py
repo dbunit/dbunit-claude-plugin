@@ -1,4 +1,4 @@
-"""Checks which commits review_feedback.py counts to a pull request, on canned answers and a throwaway repository.
+"""Checks which commits review_feedback.py counts to a pull request, and which head it names, on canned answers and a throwaway repository.
 
 usage: test_review_feedback.py <empty work dir>
 
@@ -64,9 +64,10 @@ def main(work):
 
     pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
             "state": "OPEN", "baseRefName": "main", "headRefName": "work", "headRefOid": head}
-    threads = "\n".join(json.dumps(thread_on(path)) for path in ("base.txt", "work.txt"))
+    threads = "\n".join(json.dumps({"head": head, **thread_on(path)}) for path in ("base.txt", "work.txt"))
 
     def answer(args, check=True):
+        """Answers in place of gh. The filter of the script adds the head to each thread."""
         if args[0] == "git":
             return real(args, check)
         return json.dumps(pull) if args[1:3] == ["pr", "view"] else threads if args[2] == "graphql" else "[[]]"
@@ -88,11 +89,31 @@ def main(work):
     expect("a commit of the base is not one of the pull request",
            [line.split(" | ")[1] for line in lines if line.startswith("line last changed by ")],
            ["fix: Change the base (on the base, not in this pull request)", "fix: Change the branch (in this pull request)"])
+    expect("a head that stays needs no note", [line for line in lines if line.startswith("NOTE ")], [])
 
-    git(repo, "update-ref", "refs/remotes/origin/main", head)
+    git(origin, "update-ref", "refs/pull/7/head", "main")
+    code, lines = attempt()
+    expect("it takes the head that GitHub named, also when refs/pull/7/head is at another commit",
+           (code, [line for line in lines if line.startswith(("head ", "NOTE "))], git(repo, "rev-parse", "refs/pr/7")),
+           (0, [f"head {head[:9]} as refs/pr/7, merge base {base[:9]}"], head))
+
+    git(repo, "switch", "-q", "--detach")
+    later = commit(repo, "later.txt", "fix: Change the branch again")
+    git(repo, "push", "-q", "origin", "HEAD:refs/heads/work")
+    threads = json.dumps({"head": later, **thread_on("later.txt")})
+    code, lines = attempt()
+    expect("after a push during the run, it takes the head of the threads, and notes that the local branch is another commit",
+           (code, [line for line in lines if line.startswith(("head ", "NOTE ", "line last changed by "))]),
+           (0, [f"head {later[:9]} as refs/pr/7, merge base {base[:9]}",
+                f"NOTE local work is {head[:9]}, not the head: the threads below are about the head; "
+                "read the code at the local branch before fixing",
+                f"line last changed by {git(repo, 'rev-parse', '--short', later)} Jeff Jensen | "
+                "fix: Change the branch again (in this pull request)"]))
+
+    git(repo, "update-ref", "refs/remotes/origin/main", later)
     _, lines = attempt()
     expect("it takes a base whose history someone rewrote", [line for line in lines if line.startswith("head ")],
-           [f"head {head[:9]} as refs/pr/7, merge base {base[:9]}"])
+           [f"head {later[:9]} as refs/pr/7, merge base {base[:9]}"])
     git(origin, "update-ref", "-d", "refs/heads/main")
     _, lines = attempt()
     expect("it notes that it could not fetch the base", [line for line in lines if line.startswith("NOTE could ")],

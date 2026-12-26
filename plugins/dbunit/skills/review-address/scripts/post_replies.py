@@ -89,9 +89,9 @@ def main(argv):
 
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json", "headRefName,headRefOid,state"]))
     branch = argv[argv.index("--branch") + 1] if "--branch" in argv else pr["headRefName"]
-    ref = f"refs/pr/{number}"
-    run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", f"+refs/pull/{number}/head:{ref}"])
-    head = pr["headRefOid"]
+    ref, head = f"refs/pr/{number}", pr["headRefOid"]
+    # Fetch the commit that GitHub named. refs/pull/<n>/head can lag behind it, and a push can move it.
+    run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", f"+{head}:{ref}"])
     problems = []
     local = run(["git", "-C", repo, "rev-parse", "--verify", "-q", branch], check=False).strip()
     if local != head:

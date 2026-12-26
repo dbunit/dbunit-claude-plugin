@@ -26,6 +26,7 @@ THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
+      headRefOid
       reviewThreads(first: 50, after: $endCursor) {
         pageInfo { hasNextPage endCursor }
         nodes {
@@ -137,9 +138,16 @@ def main(argv):
 
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
                          "number,title,author,state,baseRefName,headRefName,headRefOid,url"]))
+    threads = [json.loads(line) for line in run(
+        ["gh", "api", "graphql", "--paginate", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}",
+         "-F", f"name={name}", "-F", f"number={number}", "--jq",
+         ".data.repository.pullRequest | .headRefOid as $head | .reviewThreads.nodes[] | {head: $head} + ."]).splitlines()
+        if line.strip()]
+    # The lines of the threads are those of the head in the same answer, which can be newer than the one above.
+    pr["headRefOid"] = head = [thread.pop("head") for thread in threads][-1] if threads else pr["headRefOid"]
     ref = f"refs/pr/{number}"
-    # fetch.prune=true deletes a ref fetched by an abbreviated refspec: qualify it, and do not prune.
-    git(repo, "fetch", "-q", "--no-prune", "origin", f"+refs/pull/{number}/head:{ref}", check=True)
+    # Fetch that commit. refs/pull/<n>/head can lag behind it, and a push can move it.
+    git(repo, "fetch", "-q", "--no-prune", "origin", f"+{head}:{ref}", check=True)
     # The name alone updates origin/<base> only in a clone that tracks that branch: name both sides.
     base_fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin",
                                    f"+refs/heads/{pr['baseRefName']}:refs/remotes/origin/{pr['baseRefName']}"],
@@ -149,16 +157,12 @@ def main(argv):
         print(f"NOTE could not fetch {pr['baseRefName']}, so the merge base can be too old: a commit that the lines below "
               f"count to this pull request can be one of {pr['baseRefName']}")
     print(f"{pr['number']}: {pr['title']}  ({pr['state']}, author {pr['author']['login']})")
-    print(f"head {pr['headRefOid'][:9]} as {ref}, merge base {merge_base[:9]}")
+    print(f"head {head[:9]} as {ref}, merge base {merge_base[:9]}")
     local = git(repo, "rev-parse", "--verify", "-q", pr["headRefName"])
-    if local and local != pr["headRefOid"]:
+    if local and local != head:
         print(f"NOTE local {pr['headRefName']} is {local[:9]}, not the head: the threads below are about the "
               f"head; read the code at the local branch before fixing")
 
-    threads = [json.loads(line) for line in run(
-        ["gh", "api", "graphql", "--paginate", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}",
-         "-F", f"name={name}", "-F", f"number={number}",
-         "--jq", ".data.repository.pullRequest.reviewThreads.nodes[]"]).splitlines() if line.strip()]
     shown = [t for t in threads if show_all or not t["isResolved"]]
     print(f"\n== review threads: {len(threads)}, {sum(not t['isResolved'] for t in threads)} unresolved")
     for index, thread in enumerate(shown, 1):
