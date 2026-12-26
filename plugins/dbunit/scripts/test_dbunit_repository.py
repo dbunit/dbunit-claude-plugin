@@ -72,6 +72,14 @@ def main(work):
     expect("a commit's first release", [repository.first_release(repo, sha) for sha in (first, patch, tenth, unreleased)],
            ["eclipse-plugin-1.0.0", "eclipse-plugin-1.0.1", "eclipse-plugin-1.9.0", None])
 
+    git(repo, "update-ref", "refs/remotes/origin/main", first)
+    git(repo, "branch", "topic", patch)
+    expect("the local branch of a pull request", [repository.local_head(repo, {"headRefName": name, "isCrossRepository": fork})
+                                                  for name, fork in (("main", False), ("topic", True), ("gone", False))],
+           [unreleased, patch, ""])
+    expect("the branch main of a fork is not the local main",
+           repository.local_head(repo, {"headRefName": "main", "isCrossRepository": True}), "")
+
     expect("a version", repository.parse_version("3.5.12"), (3, 5, 12))
     expect("other text is no version", [repository.parse_version(text) for text in ("3.5", "v2.6.*", "3.5.0-SNAPSHOT", None)],
            [None] * 4)

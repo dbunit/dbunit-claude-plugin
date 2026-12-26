@@ -16,7 +16,7 @@ import sys
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo  # noqa: E402
+from dbunit_repository import github_repo, local_head  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -144,7 +144,7 @@ def main(argv):
     gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else github_repo(repo)
     owner, name = gh_repo.split("/")
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
-                         "number,title,author,state,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,"
+                         "number,title,author,state,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,isCrossRepository,"
                          "mergeStateStatus,mergeable,reviewDecision,reviews,commits,body,url,statusCheckRollup"]))
     print(f"{pr['number']}: {pr['title']}")
     print(f"{pr['url']}")
@@ -166,7 +166,7 @@ def main(argv):
         merge_base = run(["git", "-C", repo, "merge-base", base_ref, ref], check=False).strip()
         print(f"fetched {head[:9]} as {ref}; base for reviews and checks: {merge_base[:9]} ({base_ref})")
         print(behind_line(behind(repo, ref, base_ref) if base_fetched else None, pr["baseRefName"]))
-        local = run(["git", "-C", repo, "rev-parse", "--verify", "-q", pr["headRefName"]], check=False).strip()
+        local = local_head(repo, pr)
         if local:
             same_tree = run(["git", "-C", repo, "rev-parse", f"{local}^{{tree}}"]).strip() == \
                 run(["git", "-C", repo, "rev-parse", f"{ref}^{{tree}}"]).strip()

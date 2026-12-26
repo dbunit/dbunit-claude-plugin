@@ -63,7 +63,7 @@ def main(work):
     git(repo, "update-ref", "refs/remotes/origin/main", start)
 
     pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
-            "state": "OPEN", "baseRefName": "main", "headRefName": "work", "headRefOid": head}
+            "state": "OPEN", "baseRefName": "main", "headRefName": "work", "headRefOid": head, "isCrossRepository": False}
     threads = "\n".join(json.dumps({"head": head, **thread_on(path)}) for path in ("base.txt", "work.txt"))
 
     def answer(args, check=True):

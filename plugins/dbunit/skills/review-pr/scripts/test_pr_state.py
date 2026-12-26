@@ -111,7 +111,7 @@ def check_main(work, repo):
 
     pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
             "state": "OPEN", "isDraft": False, "baseRefName": "main", "headRefName": "work",
-            "headRefOid": git(repo, "rev-parse", "work"), "headRepositoryOwner": {"login": "o"},
+            "headRefOid": git(repo, "rev-parse", "work"), "headRepositoryOwner": {"login": "o"}, "isCrossRepository": False,
             "mergeStateStatus": "BEHIND", "mergeable": "MERGEABLE", "reviewDecision": "", "reviews": [], "commits": [],
             "body": "", "statusCheckRollup": []}
     rule = {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True,

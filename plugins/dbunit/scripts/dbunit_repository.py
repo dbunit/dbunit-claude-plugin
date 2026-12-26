@@ -42,6 +42,18 @@ def github_repo(repo):
     return f"{OWNER}/{name}"
 
 
+def local_head(repo, pull):
+    """Returns the commit of the local branch of a pull request, or "" without one.
+
+    A branch of a fork can have the name of one that the dbUnit repository has too, such as main. The local
+    branch of that name is then not the one of the pull request.
+    """
+    name = pull["headRefName"]
+    if pull["isCrossRepository"] and git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{name}"):
+        return ""
+    return git(repo, "rev-parse", "--verify", "-q", name)
+
+
 def parse_version(text):
     """Returns the numbers of a version x.y.z, or None for other text."""
     match = VERSION.fullmatch(text or "")

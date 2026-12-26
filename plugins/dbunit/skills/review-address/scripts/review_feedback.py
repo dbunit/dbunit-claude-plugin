@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo  # noqa: E402
+from dbunit_repository import github_repo, local_head  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -137,7 +137,7 @@ def main(argv):
     owner, name = gh_repo.split("/")
 
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
-                         "number,title,author,state,baseRefName,headRefName,headRefOid,url"]))
+                         "number,title,author,state,baseRefName,headRefName,headRefOid,isCrossRepository,url"]))
     threads = [json.loads(line) for line in run(
         ["gh", "api", "graphql", "--paginate", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}",
          "-F", f"name={name}", "-F", f"number={number}", "--jq",
@@ -158,7 +158,7 @@ def main(argv):
               f"count to this pull request can be one of {pr['baseRefName']}")
     print(f"{pr['number']}: {pr['title']}  ({pr['state']}, author {pr['author']['login']})")
     print(f"head {head[:9]} as {ref}, merge base {merge_base[:9]}")
-    local = git(repo, "rev-parse", "--verify", "-q", pr["headRefName"])
+    local = local_head(repo, pr)
     if local and local != head:
         print(f"NOTE local {pr['headRefName']} is {local[:9]}, not the head: the threads below are about the "
               f"head; read the code at the local branch before fixing")
