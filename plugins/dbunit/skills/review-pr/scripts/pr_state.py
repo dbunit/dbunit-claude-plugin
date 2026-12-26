@@ -153,8 +153,9 @@ def main(argv):
     print(f"merge state {pr['mergeStateStatus']}, mergeable {pr['mergeable']}, "
           f"review decision {pr['reviewDecision'] or 'none'}")
 
-    ref = f"refs/pr/{number}"
-    fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", f"+refs/pull/{number}/head:{ref}"],
+    ref, head = f"refs/pr/{number}", pr["headRefOid"]
+    # Fetch the commit that the answer above is about. refs/pull/<n>/head can lag behind it, and a push can move it.
+    fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", f"+{head}:{ref}"],
                              capture_output=True).returncode == 0
     base_ref = f"origin/{pr['baseRefName']}"
     # The name alone updates origin/<base> only in a clone that tracks that branch: name both sides.
@@ -163,13 +164,13 @@ def main(argv):
                                   capture_output=True).returncode == 0
     if fetched:
         merge_base = run(["git", "-C", repo, "merge-base", base_ref, ref], check=False).strip()
-        print(f"fetched as {ref}; base for reviews and checks: {merge_base[:9]} ({base_ref})")
+        print(f"fetched {head[:9]} as {ref}; base for reviews and checks: {merge_base[:9]} ({base_ref})")
         print(behind_line(behind(repo, ref, base_ref) if base_fetched else None, pr["baseRefName"]))
         local = run(["git", "-C", repo, "rev-parse", "--verify", "-q", pr["headRefName"]], check=False).strip()
         if local:
             same_tree = run(["git", "-C", repo, "rev-parse", f"{local}^{{tree}}"]).strip() == \
                 run(["git", "-C", repo, "rev-parse", f"{ref}^{{tree}}"]).strip()
-            if local == pr["headRefOid"]:
+            if local == head:
                 print(f"local {pr['headRefName']} is the pull request head")
             elif same_tree:
                 print(f"local {pr['headRefName']} ({local[:9]}) has the same tree as the head: rewritten, not pushed")
@@ -178,7 +179,7 @@ def main(argv):
                 print(f"local {pr['headRefName']} ({local[:9]}) differs from the head: {ahead} of its commits are "
                       f"not in the head (rewritten or new, not pushed); a review of the head does not cover them")
     else:
-        print(f"could not fetch pull/{number}/head")
+        print(f"could not fetch {head[:9]}, the head of the pull request")
 
     protection = json.loads(run(["gh", "api", f"repos/{gh_repo}/branches/{quote(pr['baseRefName'])}/protection"],
                                 check=False) or "{}")

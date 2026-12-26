@@ -132,7 +132,7 @@ def check_main(work, repo):
             sys.exit(f"FAILED: the script made a call that the test does not know: {' '.join(args)}")
         return known[0]
 
-    real = pr_state.run
+    real, seen = pr_state.run, []
 
     def attempt():
         """Runs the script. Returns its exit code, what it says about the missing commits, and its line with the rules."""
@@ -140,7 +140,7 @@ def check_main(work, repo):
         with contextlib.redirect_stdout(printed):
             code = pr_state.main([repo, "7", "--gh-repo", "o/r"])
         pr_state.run = real
-        lines = printed.getvalue().splitlines()
+        lines = seen[:] = printed.getvalue().splitlines()
         return (code, [line for line in lines if line.startswith(("the head ", "could not count "))],
                 [line for line in lines if line.startswith("rules of ")])
 
@@ -151,6 +151,21 @@ def check_main(work, repo):
     expect("it prints the rules of the branch protection and of the rule sets", rules,
            ["rules of main: 0 approvals, conversation resolution not required, linear history required, "
             "required checks: script-tests, up-to-date branch required"])
+
+    head, fork = pull["headRefOid"], git(repo, "merge-base", "main", "work")
+    fetched = [f"fetched {head[:9]} as refs/pr/7; base for reviews and checks: {fork[:9]} (origin/main)",
+               "local work is the pull request head"]
+    expect("it names the commit that it fetched", [line for line in seen if line.startswith(("fetched ", "local "))], fetched)
+    git(origin, "update-ref", "refs/pull/7/head", "main")
+    code, lacking, _ = attempt()
+    expect("it takes the head that GitHub named, also when refs/pull/7/head is at another commit",
+           (code, lacking, [line for line in seen if line.startswith(("fetched ", "local "))], git(repo, "rev-parse", "refs/pr/7")),
+           (0, ["the head lacks 2 commits of main, so its push run did not build the merge"], fetched, head))
+    pull["headRefOid"] = "1" * 40
+    attempt()
+    expect("it says when it could not fetch the head", [line for line in seen if line.startswith(("fetched ", "could not fetch "))],
+           ["could not fetch 111111111, the head of the pull request"])
+    pull["headRefOid"] = head
 
     git(repo, "update-ref", "refs/remotes/origin/main", "main~2")
     git(repo, "config", "remote.origin.fetch", "+refs/heads/work:refs/remotes/origin/work")
