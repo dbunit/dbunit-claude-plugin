@@ -168,6 +168,16 @@ def check_main(work, repo):
     expect("when it cannot fetch the base, it does not count with the old copy of it", (code, lacking),
            (0, [UNCOUNTED]))
 
+    git(repo, "push", "-q", "origin", "main:refs/heads/next#1")
+    pull["baseRefName"] = "next#1"
+    for path in ("repos/o/r/branches/main/protection", "repos/o/r/rules/branches/main?per_page=100"):
+        answers[path.replace("main", "next%231")] = answers.pop(path)
+    code, lacking, rules = attempt()
+    expect("a # in the name of the base does not cut off the URLs", (code, lacking, rules),
+           (0, ["the head lacks 2 commits of next#1, so its push run did not build the merge"],
+            ["rules of next#1: 0 approvals, conversation resolution not required, linear history required, "
+             "required checks: script-tests, up-to-date branch required"]))
+
 
 def main(work):
     check_rules()
