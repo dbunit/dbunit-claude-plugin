@@ -25,6 +25,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
 from dbunit_repository import build_workflow, github_repo  # noqa: E402
@@ -117,7 +118,7 @@ def coverage(repo, run_sha, sha):
 def branch_head(gh_repo, branch):
     """Returns the newest commit of the branch, "" when the repository has no such branch, or None when GitHub did not say."""
     try:
-        return gh("api", f"repos/{gh_repo}/commits/heads/{branch}", "--jq", ".sha").strip()
+        return gh("api", f"repos/{gh_repo}/commits/heads/{quote(branch)}", "--jq", ".sha").strip()
     except RuntimeError as error:
         return "" if "No commit found" in str(error) else None
 
@@ -150,7 +151,7 @@ def find_runs(opts, repo):
         if runs:
             return runs, None
     if branch:
-        runs = without_skipped(gh_json_lines(f"{base}?branch={branch}&per_page=20", f".workflow_runs[] | {fields}"))
+        runs = without_skipped(gh_json_lines(f"{base}?branch={quote(branch)}&per_page=20", f".workflow_runs[] | {fields}"))
         if runs:
             runs.sort(key=lambda r: r["created_at"], reverse=True)
             latest = [r for r in runs if r["head_sha"] == runs[0]["head_sha"]]
