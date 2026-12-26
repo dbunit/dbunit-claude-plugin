@@ -16,7 +16,7 @@ The dbUnit repositories share this skill, but not their layout, tools, and rules
 
 ## 1. Fix the range
 
-* **Head.** `HEAD`, a branch, or a pull request: `git fetch --no-prune origin +refs/pull/<n>/head:refs/pr/<n>` (with `fetch.prune` set, the short `pull/<n>/head` form deletes the ref it fetched) and use `refs/pr/<n>`. Never check a pull request out in the working checkout.
+* **Head.** `HEAD`, a branch, or a pull request. For a pull request, run `git fetch --no-prune origin +<head>:refs/pr/<n>`, with the `<head>` that `gh pr view <n> -R dbunit/<name> --json headRefOid --jq .headRefOid` prints, and use `refs/pr/<n>`. Do not fetch `refs/pull/<n>/head`: it can lag behind the head. Never check a pull request out in the working checkout.
 * **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. The fork point is `git merge-base <head> origin/main`, and the tag is `git describe --tags --abbrev=0 --match '*-[0-9]*.[0-9]*' <head>`. The tag is the newer one when `git merge-base --is-ancestor <fork point> <tag>` succeeds. For a pull request, its base branch.
 * The script reads only through git, so the working tree, its CRLF line endings and uncommitted changes do not matter. Commit first anything that should be checked.
 
