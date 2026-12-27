@@ -31,7 +31,17 @@ It writes `feedback.json` and `replies.md`, a reply draft with one section per u
 
 When it notes that it could not fetch the base, run it again, in a clone of the dbUnit repository when `origin` is a fork. When it still says so, find out by hand whether a commit is on the base before you make a `fixup!` of it.
 
-When it notes that the local branch differs from the head, the maintainer has rewritten or added commits since the push: read the code and place the fixes at the local branch, not at the head.
+When it notes anything about the local branch after a push from just now, run it again before you act on the note, as GitHub can lag.
+
+When it notes that the local branch is ahead of the head, or that someone rewrote it here from the head, the maintainer has added or rewritten commits since the push: read the code and place the fixes at the local branch, not at the head.
+
+When it notes that the local branch is behind the head, as after a push from another computer, update the branch before step 2 (`git merge --ff-only refs/pr/<n>` when it is checked out). A fix at the old commit lacks the code that the threads are about, and Git rejects its push. When it notes that the head replaced the local branch, as after a squash on another computer, the update, when the branch is checked out, is `git reset --keep refs/pr/<n>`: ask the maintainer before you run it. After either update, run `git fetch --no-prune origin`, not before it: without it, Git rejects the next `git push --force-with-lease`, and the scripts cannot tell that a later squash elsewhere replaced the branch. Then, for a pull request that is not from a fork, compare `origin/<branch>` with `refs/pr/<n>`. When they differ, someone pushed after the script read the head: run it again and act on its new note, as Git now accepts a `git push --force-with-lease` that drops their commit.
+
+When it notes that someone moved the local branch back here, behind the head, the maintainer can have dropped the commits after it on purpose: ask before you update the branch, as the update brings them back.
+
+When it notes that someone pushed the local branch before, and that the head is an older commit of it, someone took the newer commits out of the pull request elsewhere, as with a drop and a forced push on another computer: ask the maintainer whether they have to stay out. Git accepts a plain push of the local branch, which brings them back. When they have to stay out, the update is the `git reset --keep` above, with the fetch after it.
+
+When it notes that each of the two has commits that the other lacks, Git has no record of which one is current: ask the maintainer which one has the newest fixes.
 
 ## 2. Check every claim, then sort
 
@@ -81,7 +91,7 @@ Report the triage, the commits, the verification and the path of `replies.md`. D
    ```
    python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/post_replies.py" . <n> <work dir>/pr<n>/replies.md
    ```
-   It refuses while the local branch is not the pushed head, a reply cites a commit the head does not hold, has a bare `@name` or a signature, or answers a thread that is resolved or not on the pull request. When the pull request's branch has no local one, it says what to pass as `--branch`.
+   It refuses while the local branch is not the pushed head, a reply cites a commit the head does not hold, has a bare `@name` or a signature, or answers a thread that is resolved or not on the pull request. When it refuses because of the local branch after a push from just now, run it again before you act on that, as GitHub can lag. When the pull request's branch has no local one, it says what to pass as `--branch`. When the local branch is only behind the head, as after a push from another computer, or the head replaced it, as after a squash there, it says to update the branch: do not push it. When it says that someone moved the local branch back here, ask the maintainer whether the pull request has to lose the commits after it. When it says that the head is an older commit of the local branch, ask the maintainer whether the pull request has to have the newer commits, as a push brings them back. When it says that each of the two has commits that the other lacks, ask the maintainer which one has the newest fixes: a forced push of the local branch drops the commits that only the head has.
 4. Show the maintainer the dry run. Posting is public and notifies the reviewers: run it with `--post` only after they approve. It resolves only the threads marked `resolve: yes`, and reads the threads back. Codex never resolves its own threads; CodeRabbit may resolve or re-open one by itself after a push.
 
 The fetch leaves `refs/pr/<n>` in the repository; `git update-ref -d refs/pr/<n>` removes it.

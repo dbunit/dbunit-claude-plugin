@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo, local_head, origin_owner  # noqa: E402
+from dbunit_repository import github_repo, local_head, local_state, origin_owner  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -164,9 +164,21 @@ def main(argv):
     print(f"{pr['number']}: {pr['title']}  ({pr['state']}, author {pr['author']['login']})")
     print(f"head {head[:9]} as {ref}, merge base {merge_base[:9]}")
     local = local_head(repo, pr)
-    if local and local != head:
-        print(f"NOTE local {pr['headRefName']} is {local[:9]}, not the head: the threads below are about the "
-              f"head; read the code at the local branch before fixing")
+    notes = {"behind": "behind the head: it lacks commits that the threads below can be about; update it before you read the code",
+             "dropped": "which someone moved back here, behind the head: ask whether the pull request has to lose the commits "
+                        "after it, before you update it or read the code",
+             "replaced": "which someone pushed before the head replaced it: it can lack code that the threads below are about; "
+                         "update it before you read the code",
+             "ahead": "ahead of the head: the threads below are about the head; read the code at the local branch before fixing",
+             "withdrawn": "which someone pushed before, and the head is an older commit of it: unless GitHub lags, someone took "
+                          "the newer commits out elsewhere; ask whether they have to stay out, before you read the code",
+             "rewritten": "which someone rewrote here from the head: the threads below are about the head; "
+                          "read the code at the local branch before fixing",
+             "diverged": "not the head, and each has commits that the other lacks: ask which one has the newest fixes, "
+                         "and read the code there before fixing"}
+    note = notes.get(local_state(repo, pr, pr["headRefName"], local)) if local else None
+    if note:
+        print(f"NOTE local {pr['headRefName']} is {local[:9]}, {note}")
 
     shown = [t for t in threads if show_all or not t["isResolved"]]
     print(f"\n== review threads: {len(threads)}, {sum(not t['isResolved'] for t in threads)} unresolved")
