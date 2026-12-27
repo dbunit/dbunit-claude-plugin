@@ -156,6 +156,43 @@ def check_main(work, repo):
     fetched = [f"fetched {head[:9]} as refs/pr/7; base for reviews and checks: {fork[:9]} (origin/main)",
                "local work is the pull request head"]
     expect("it names the commit that it fetched", [line for line in seen if line.startswith(("fetched ", "local "))], fetched)
+    with open(os.path.join(repo, "new.txt"), "w", encoding="utf-8") as stream:
+        stream.write("new")
+    git(repo, "add", "new.txt")
+    changed = git(repo, "write-tree")
+    git(repo, "rm", "-q", "-f", "new.txt")
+    squashed = git(repo, "commit-tree", "-p", fork, "-m", "fix: Squashed", f"{head}^{{tree}}")
+    other = git(repo, "commit-tree", "-p", fork, "-m", "fix: Other", changed)
+    new = git(repo, "commit-tree", "-p", head, "-m", "fix: New", changed)
+    unknown = "rewritten or new here and not pushed, or from before a rewrite that someone pushed from elsewhere"
+    lacking = "differs from the head: 1 of its commits are not in the head ({}); a review of the head does not cover them"
+    for case, local, before, pushed, line in (
+            ("is behind the head", git(repo, "rev-parse", f"{head}~1"), [], [], "is behind the head, which has all of its commits"),
+            ("is behind the head, and was at it before", git(repo, "rev-parse", f"{head}~1"), [head], [],
+             "is behind the head, as someone moved it back here"),
+            ("has a commit that nobody pushed", new, [], [],
+             lacking.format("new, not pushed")),
+            ("has a commit that someone took out elsewhere", new, [], [new],
+             lacking.format("pushed before: someone took them out elsewhere, or GitHub lags")),
+            ("has another tree, and someone rewrote it here", other, [head], [], lacking.format("rewritten here, not pushed")),
+            ("has another tree, and someone pushed a rewrite of it", other, [], [other],
+             lacking.format("old: someone pushed a rewrite of them")),
+            ("has another tree, and nothing says which one is newer", other, [], [], lacking.format(unknown)),
+            ("has the tree of the head in a commit that nobody pushed", squashed, [head], [],
+             "has the same tree as the head, in other commits (rewritten here, not pushed)"),
+            ("has the tree of the head in a commit from before a rewrite", squashed, [], [squashed],
+             "has the same tree as the head, in other commits (old: someone pushed a rewrite of them)"),
+            ("has the tree of the head in another commit", squashed, [], [],
+             f"has the same tree as the head, in other commits ({unknown})")):
+        for ref, commits in (("refs/heads/work", [*before, local]), ("refs/remotes/origin/work", pushed)):
+            git(repo, "update-ref", "-d", ref)  # removes the reflog too
+            for sha in commits:
+                git(repo, "update-ref", ref, sha)
+        attempt()
+        expect(f"it says that the local branch {case}", [text for text in seen if text.startswith("local ")],
+               [f"local work ({local[:9]}) {line}"])
+    git(repo, "update-ref", "-d", "refs/remotes/origin/work")
+    git(repo, "update-ref", "refs/heads/work", head)
     pull.update(headRefName="main", isCrossRepository=True)
     attempt()
     expect("the branch main of a fork is not the local main", [line for line in seen if line.startswith("local ")], [])
