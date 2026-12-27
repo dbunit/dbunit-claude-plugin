@@ -4,6 +4,7 @@ usage: test_dbunit_repository.py <empty work dir>
 
 Prints "every case behaves" and exits 0, or names the failing case and exits 1. It needs no GitHub access.
 """
+import itertools
 import os
 import subprocess
 import sys
@@ -40,6 +41,59 @@ def stops(function, *args):
     except SystemExit:
         return True
     return False
+
+
+def check_local_state(repo, start):
+    """Compares local branches with the head of a pull request of the dbUnit repository, or of the fork "them"."""
+    numbers = itertools.count()
+
+    def child(parent):
+        return git(repo, "commit-tree", "-p", parent, "-m", f"fix: Change {next(numbers)}", f"{parent}^{{tree}}")
+
+    def state(local, head, pushed=(), here=(), owner="dbunit", origin="https://github.com/dbunit/r.git"):
+        """Uses a new branch: origin had the commits of pushed, one after the other, and this clone those of here."""
+        name = f"branch-{next(numbers)}"
+        git(repo, "remote", "set-url", "origin", origin)
+        for ref, commits in ((f"refs/remotes/origin/{name}", pushed), (f"refs/heads/{name}", (*here, local))):
+            for index, sha in enumerate(commits):
+                # As after a clone, the reflog of origin/<branch> does not start before the first fetch.
+                logged = ["-c", "core.logAllRefUpdates=false"] if ref.startswith("refs/remotes/") and not index else []
+                git(repo, *logged, "update-ref", ref, sha)
+        pull = {"headRefName": name, "headRefOid": head, "isCrossRepository": owner != "dbunit", "headRepositoryOwner": {"login": owner}}
+        return repository.local_state(repo, pull, name, local)
+
+    old, new, fork = child(start), child(start), "https://github.com/Them/r.git"
+    for case, actual, wanted in (
+            ("it is the head", state(new, new, pushed=[old, new]), "head"),
+            ("the head has all of its commits", state(start, new, pushed=[start]), "behind"),
+            ("someone dropped its newest commit here", state(start, new, pushed=[start, new], here=[new]), "dropped"),
+            ("the same, and then someone pushed on top of the dropped commit",
+             state(start, child(new), pushed=[start, new], here=[new]), "dropped"),
+            ("someone dropped two commits here, and the head has only the first of them",
+             state(start, child(new), pushed=[start], here=[child(new)]), "dropped"),
+            ("someone updated it to a rewrite, and then someone pushed on top of that",
+             state(new, child(new), pushed=[old, new], here=[old]), "behind"),
+            ("it has all commits of the head", state(child(new), new, pushed=[new], here=[new]), "ahead"),
+            ("someone took its newest commit out elsewhere, and this clone did not fetch that", state(new, start, pushed=[start, new]), "withdrawn"),
+            ("someone took its newest commit out elsewhere, and this clone fetched that", state(new, start, pushed=[new, start]), "withdrawn"),
+            ("a branch of a fork, when the dbUnit repository had its newest commit", state(new, start, pushed=[new], owner="them"), "ahead"),
+            ("someone pushed a rewrite, and this clone did not fetch it", state(old, new, pushed=[old]), "replaced"),
+            ("someone pushed a rewrite, and this clone fetched it", state(old, new, pushed=[old, new]), "replaced"),
+            ("the same, with an origin that is not on GitHub", state(old, new, pushed=[old], origin="../r.git"), "replaced"),
+            ("the same, for the branch of a fork in a clone of that fork",
+             state(old, new, pushed=[old], owner="them", origin=fork), "replaced"),
+            ("someone rewrote it here", state(new, old, pushed=[old], here=[old]), "rewritten"),
+            ("someone pushed a rewrite, and it has a commit of its own", state(child(old), new, pushed=[old, new], here=[old]), "diverged"),
+            ("someone rewrote it here, and pushed another commit from elsewhere",
+             state(new, child(old), pushed=[old], here=[old]), "diverged"),
+            ("it was at the head, and is back at a commit that someone pushed before",
+             state(old, new, pushed=[old, new], here=[old, new]), "diverged"),
+            ("this clone never fetched the branch", state(old, new), "diverged"),
+            ("a branch of a fork, when only the dbUnit repository had the commit", state(old, new, pushed=[old], owner="them"), "diverged"),
+            ("the same, when nobody can tell whose origin it is",
+             state(old, new, pushed=[old], owner="them", origin="../r.git"), "diverged"),
+            ("a branch of the dbUnit repository, when only the fork had the commit", state(old, new, pushed=[old], origin=fork), "diverged")):
+        expect(f"the state of a local branch: {case}", actual, wanted)
 
 
 def main(work):
@@ -83,6 +137,7 @@ def main(work):
     expect("the branch main of a fork is not the local main", repository.local_head(repo, of_fork), "")
     git(repo, "remote", "set-url", "origin", "https://github.com/them/dbunit-eclipse-plugin.git")
     expect("in a clone of that fork, it is", repository.local_head(repo, of_fork), unreleased)
+    check_local_state(repo, first)
 
     expect("a version", repository.parse_version("3.5.12"), (3, 5, 12))
     expect("other text is no version", [repository.parse_version(text) for text in ("3.5", "v2.6.*", "3.5.0-SNAPSHOT", None)],

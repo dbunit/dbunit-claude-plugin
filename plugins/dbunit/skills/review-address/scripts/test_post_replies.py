@@ -189,7 +189,78 @@ Thanks for the review.
                                       ("another branch that --branch names", "main", True, ["--branch", "other"])):
         pull.update(headRefName=name, isCrossRepository=fork)
         code, printed, _ = attempt(good, *options)
-        expect(f"the script says to push first: {case}", (code, "push the fixes first" in printed), (1, True))
+        expect(f"the script says to push first, and nothing else: {case}",
+               (code, [line for line in printed.splitlines() if line.startswith("PROBLEM ")]),
+               (1, [f"PROBLEM local {options[-1] if options else name} is {unpushed[:9]}, the pull request head is {head[:9]}: "
+                    "push the fixes first, or pass --branch"]))
+
+    git(repo, "branch", "-D", "topic")  # removes its reflog too: it was at the head
+    git(repo, "branch", "topic", fix)
+    for case, name, fork, options in (("a branch of the dbUnit repository", "topic", False, []),
+                                      ("a fork's branch that someone checked out", "topic", True, []),
+                                      ("another branch that --branch names", "main", True, ["--branch", "topic"]),
+                                      ("the same, with its full name", "main", True, ["--branch", "refs/heads/topic"]),
+                                      ("a commit that --branch names", "main", True, ["--branch", fix])):
+        pull.update(headRefName=name, isCrossRepository=fork)
+        code, printed, written = attempt(good, "--post", *options)
+        expect(f"for a local branch that is only behind the head, --post refuses, and the script does not say to push: {case}",
+               (code, written, [line for line in printed.splitlines() if line.startswith("PROBLEM ")]),
+               (1, [], [f"PROBLEM local {options[-1] if options else name} is {fix[:9]}, behind the pull request head {head[:9]}: "
+                        "update it or pass --branch refs/pr/7 when there is no fix left to push, "
+                        "or pass --branch <the branch that has the fixes>"]))
+
+    squashed = git(repo, "commit-tree", "-p", fix, "-m", "fix: Squashed", f"{fix}^{{tree}}")
+    git(repo, "branch", "unknown", squashed)
+    git(repo, "branch", "replaced", squashed)
+    git(repo, "update-ref", "refs/remotes/origin/replaced", squashed)
+    git(repo, "branch", "dropped", head)
+    git(repo, "branch", "-f", "dropped", fix)
+    pull.update(headRefName="dropped", isCrossRepository=False)
+    code, printed, written = attempt(good, "--post")
+    expect("for a local branch that someone moved back here, --post refuses, and the script names both ways",
+           (code, written, [line for line in printed.splitlines() if line.startswith("PROBLEM ")]),
+           (1, [], [f"PROBLEM local dropped is {fix[:9]}, which someone moved back here, behind the pull request head {head[:9]}: "
+                    "push it, which takes --force-with-lease, when the pull request has to lose the commits after it, or "
+                    "update it or pass --branch refs/pr/7 when there is no fix left to push, "
+                    "or pass --branch <the branch that has the fixes>"]))
+    git(repo, "branch", "withdrawn", unpushed)
+    git(repo, "update-ref", "refs/remotes/origin/withdrawn", unpushed)
+    pull.update(headRefName="withdrawn")
+    code, printed, written = attempt(good, "--post")
+    expect("for a local branch whose newest commits someone took out elsewhere, --post refuses, and the script does not say to push first",
+           (code, written, [line for line in printed.splitlines() if line.startswith("PROBLEM ")]),
+           (1, [], [f"PROBLEM local withdrawn is {unpushed[:9]}, which someone pushed before, and the pull request head {head[:9]} is an "
+                    "older commit of it: run this again when that push is new, as GitHub can lag; otherwise, someone took the newer "
+                    "commits out elsewhere, and a push brings them back: push it only when the pull request has to have them, or "
+                    "update it or pass --branch refs/pr/7 when there is no fix left to push, "
+                    "or pass --branch <the branch that has the fixes>"]))
+    git(repo, "branch", "rewritten", head)
+    git(repo, "branch", "-f", "rewritten", squashed)
+    for name, problem in (
+            ("replaced", f", which someone pushed before the pull request head {head[:9]} replaced it: do not push it again; "
+                         "update it or pass --branch refs/pr/7 when there is no fix left to push, "
+                         "or pass --branch <the branch that has the fixes>"),
+            ("rewritten", f", which someone rewrote here from the pull request head {head[:9]}: "
+                          "push the fixes first, which takes --force-with-lease, or pass --branch"),
+            ("unknown", f", the pull request head is {head[:9]}, and each has commits that the other lacks: push the fixes first when "
+                        "only the local branch has them (a forced push drops the commits that only the head has), "
+                        "or pass --branch refs/pr/7 when there is no fix left to push, "
+                        "or pass --branch <the branch that has the fixes>")):
+        pull.update(headRefName=name, isCrossRepository=False)
+        code, printed, written = attempt(good, "--post")
+        expect(f"for a local branch and a head that each have a commit of their own, --post refuses, and the script says why: {name}",
+               (code, written, [line for line in printed.splitlines() if line.startswith("PROBLEM ")]),
+               (1, [], [f"PROBLEM local {name} is {squashed[:9]}{problem}"]))
+    pull.update(headRefName="gone")
+    code, printed, _ = attempt(good, "--branch", "rewritten")
+    expect("the script looks at what happened to the branch that --branch names", (code, "which someone rewrote here" in printed), (1, True))
+    pull.update(headRefName="replaced")
+    code, printed, _ = attempt(good, "--branch", "unknown")
+    expect("the script looks at what someone pushed to the branch of the pull request, not to the one that --branch names",
+           (code, "which someone pushed before" in printed), (1, True))
+    pull.update(headRefName="gone")
+    code, printed, _ = attempt(good, "--branch", "gone")
+    expect("the script says that a --branch does not exist", (code, "local gone is missing" in printed), (1, True))
 
     print("every case behaves")
 
