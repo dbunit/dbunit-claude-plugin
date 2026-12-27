@@ -5,8 +5,8 @@ usage: pr_state.py <repo dir> <pr number> [--gh-repo <owner>/<name>] [--json <ou
 Read-only. It fetches the pull request head as refs/pr/<n> (never checking it out), and prints
 the pull request's facts, the merge rules of its base branch, the latest deciding review of
 each reviewer, every unresolved review thread, the issues it closes, its commits with their
-authors, how many commits of the base it lacks, and whether the local branch of the same name
-holds the same tree.
+authors, how many commits of the base it lacks, and how the local branch of the same name differs
+from it.
 """
 import json
 import os
@@ -16,7 +16,7 @@ import sys
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo, local_head, origin_owner  # noqa: E402
+from dbunit_repository import github_repo, local_head, local_state, origin_owner  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -172,14 +172,23 @@ def main(argv):
         if local:
             same_tree = run(["git", "-C", repo, "rev-parse", f"{local}^{{tree}}"]).strip() == \
                 run(["git", "-C", repo, "rev-parse", f"{ref}^{{tree}}"]).strip()
-            if local == head:
+            state = local_state(repo, pr, pr["headRefName"], local)
+            why = {"ahead": "new, not pushed", "rewritten": "rewritten here, not pushed",
+                   "withdrawn": "pushed before: someone took them out elsewhere, or GitHub lags",
+                   "replaced": "old: someone pushed a rewrite of them",
+                   "diverged": "rewritten or new here and not pushed, or from before a rewrite that someone pushed from elsewhere"}
+            if state == "head":
                 print(f"local {pr['headRefName']} is the pull request head")
+            elif state == "behind":
+                print(f"local {pr['headRefName']} ({local[:9]}) is behind the head, which has all of its commits")
+            elif state == "dropped":
+                print(f"local {pr['headRefName']} ({local[:9]}) is behind the head, as someone moved it back here")
             elif same_tree:
-                print(f"local {pr['headRefName']} ({local[:9]}) has the same tree as the head: rewritten, not pushed")
+                print(f"local {pr['headRefName']} ({local[:9]}) has the same tree as the head, in other commits ({why[state]})")
             else:
                 ahead = run(["git", "-C", repo, "rev-list", "--count", f"{ref}..{local}"]).strip()
                 print(f"local {pr['headRefName']} ({local[:9]}) differs from the head: {ahead} of its commits are "
-                      f"not in the head (rewritten or new, not pushed); a review of the head does not cover them")
+                      f"not in the head ({why[state]}); a review of the head does not cover them")
     else:
         print(f"could not fetch {head[:9]}, the head of the pull request")
 
