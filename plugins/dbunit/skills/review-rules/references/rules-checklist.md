@@ -40,7 +40,7 @@ For each action the range adds or rewords:
 
 ## Release prep (CLAUDE.md "Commit Types")
 
-* When the range takes the pom to a release version, `project.build.outputTimestamp` changes too [release-timestamp]. It dates every entry of the jar: 3.5.2 and 3.5.3 shipped with the time of 3.5.1, as their prep commits were made by hand and the release steps did not name it.
+* When the range takes the pom to a release version, `project.build.outputTimestamp` changes too [release-timestamp]. It dates every entry of the jar: 3.5.2 and 3.5.3 shipped with the time of 3.5.1, as their prep commits were made by hand and the release steps did not name it. A pom with a parent and without the property takes the time of its parent, so the rule does not apply there.
 * Judgement: the prep commit holds everything CLAUDE.md lists for it, or an earlier commit of the branch already does, such as the API compatibility report and its menu item.
 
 ## Java (CLAUDE.md "Code Style" and "Java")

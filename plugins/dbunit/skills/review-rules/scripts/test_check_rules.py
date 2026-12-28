@@ -402,6 +402,24 @@ for name, namespace in (("2.0.0", NAMESPACE), ("1.0.0", NAMESPACE.replace("2.0.0
     subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, form_base, "HEAD", "--json", os.path.join(root, f"form-{name}.json")], capture_output=True)
     with open(os.path.join(root, f"form-{name}.json"), encoding="utf-8") as f:
         by_namespace[name] = {rule: len(found) for rule, found in json.load(f)["hits"].items()}
+# ---- a release of a pom that has a parent, which can have the build timestamp
+def release_pom(version, timestamp, parent):
+    text = (POM % (version, timestamp, "1")).replace("  <version>", f"  {parent}\n  <version>", 1)
+    return text if timestamp is not None else re.sub(r" *<project\.build\.outputTimestamp>.*\n", "", text)
+PARENT = "<parent><groupId>g</groupId><artifactId>parent</artifactId><version>1</version></parent>"
+by_timestamp = {}
+for name, before, after, parent in (("only-in-the-parent", None, None, PARENT), ("still-the-old-one", OLD_TIME, OLD_TIME, PARENT),
+                                    ("taken-out", OLD_TIME, None, PARENT), ("no-parent", None, None, ""),
+                                    ("still-empty", "", "", PARENT), ("empty-now", None, "", PARENT), ("empty-before", "", None, PARENT)):
+    g("checkout", "-q", "-B", f"timestamp-{name}", base)
+    w("pom.xml", release_pom("1.0-SNAPSHOT", before, parent))
+    commit("build: Use another pom\n\n* Use it.")
+    pom_base = g("rev-parse", "HEAD").strip()
+    w("pom.xml", release_pom("1.0", after, parent))
+    commit("release: Prep 1.0\n\n* Set the version.")
+    subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, pom_base, "HEAD", "--json", os.path.join(root, f"timestamp-{name}.json")], capture_output=True)
+    with open(os.path.join(root, f"timestamp-{name}.json"), encoding="utf-8") as f:
+        by_timestamp[name] = [(rule, hit["detail"].split(": set it")[0]) for rule, found in json.load(f)["hits"].items() for hit in found]
 expected_bad = {"subject-format", "subject-type", "subject-scope", "subject-length", "subject-period",
     "subject-issue-number", "subject-imperative", "body-wrap", "bullet-dash", "bullet-period", "bullet-indent",
     "bullet-blank-line", "body-markdown", "body-filler", "footer-split", "footer-refs-format", "footer-order", "footer-session",
@@ -454,6 +472,10 @@ if without_changelog != (set(), True) or other_changelog != (set(), True):
     problems.append(f"without a changes.xml, fired and said {without_changelog}, and with another kind of changelog {other_changelog}")
 if any(found != {"changes-xml-order": 1, "changes-xml-type": 1} for found in by_namespace.values()):
     problems.append(f"fired by the namespace of the changes.xml: {by_namespace}")
+states = {"only-in-the-parent": None, "still-the-old-one": f"still {OLD_TIME}", "still-empty": "empty", "empty-now": "empty"}
+if by_timestamp != {name: [("release-timestamp", f"project.build.outputTimestamp is {state}")] if state else []
+                    for name in by_timestamp for state in [states.get(name, "missing")]}:
+    problems.append(f"fired by the build timestamp of a release: {by_timestamp}")
 if module != expected_module:
     problems.append(f"fired in a module: {module}, expected {expected_module}")
 if bad.get("final-class") != 1:

@@ -524,12 +524,13 @@ def check_action(rep, release, attrib, text):
 
 
 def version_and_timestamp(repo, ref):
-    """Returns the project version and the build timestamp of the pom at ref, None for a missing one."""
+    """Returns the project version and the build timestamp of the pom at ref, None for a missing one, and whether it has a parent."""
     try:
         root = ET.fromstring(git(repo, "show", f"{ref}:{POM_XML}", binary=True))
     except (subprocess.CalledProcessError, ET.ParseError):
-        return None, None
-    return root.findtext("{*}version"), root.findtext("{*}properties/{*}project.build.outputTimestamp")
+        return None, None, False
+    return (root.findtext("{*}version"), root.findtext("{*}properties/{*}project.build.outputTimestamp"),
+            root.find("{*}parent") is not None)
 
 
 def check_release_timestamp(rep, repo, base, head):
@@ -537,13 +538,16 @@ def check_release_timestamp(rep, repo, base, head):
 
     Compares base and head, not single commits, so that an amend! of the release prep counts.
     """
-    base_version, base_timestamp = version_and_timestamp(repo, base)
-    version, timestamp = version_and_timestamp(repo, head)
+    base_version, base_timestamp, _ = version_and_timestamp(repo, base)
+    version, timestamp, has_parent = version_and_timestamp(repo, head)
     if not version or version.endswith("-SNAPSHOT") or version == base_version:
         return
+    if has_parent and timestamp is None and base_timestamp is None:
+        return  # The time comes from the parent, which has releases of its own.
     if not timestamp or timestamp == base_timestamp:
+        state = "missing" if timestamp is None else f"still {timestamp}" if timestamp else "empty"
         rep.add("ERROR", "release-timestamp", f"{POM_XML} {version}",
-                f"project.build.outputTimestamp is still {timestamp}: set it to the current UTC time")
+                f"project.build.outputTimestamp is {state}: set it to the current UTC time")
 
 
 def text_stats(data):
