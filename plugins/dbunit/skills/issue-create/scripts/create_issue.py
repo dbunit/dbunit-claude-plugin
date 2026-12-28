@@ -25,7 +25,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import changes_xml, first_release, github_repo, missing_changes_xml, next_minor  # noqa: E402
+from dbunit_repository import changes_xml, first_release, github_repo, milestone_version, missing_changes_xml, next_minor  # noqa: E402
 
 BUG_SECTIONS = ["## Problem", "## Steps to reproduce", "## Actual result", "## Expected result"]
 STOP_WORDS = {"the", "and", "for", "with", "from", "that", "this", "when", "into", "does", "not", "its",
@@ -155,6 +155,12 @@ def placeholders(repo):
     return re.findall(r'issue="(\d+)"[^>]*>\s*[^<]*REUSE ME', text, re.I)
 
 
+def titled(titles, wanted):
+    """Returns the title that is the wanted one, or else that of the same version, such as v3.6.0 for 3.6.0, or None."""
+    version = milestone_version(wanted)
+    return wanted if wanted in titles else next((title for title in titles if version and milestone_version(title) == version), None)
+
+
 def main(argv):
     opts = parse(argv)
     if not opts or "title" not in opts or "body_file" not in opts:
@@ -201,11 +207,14 @@ def main(argv):
 
     milestone_title = opts.get("milestone") or next_minor(repo)
     milestones = gh_json("api", f"repos/{gh_repo}/milestones?state=open&per_page=100")
-    milestone = next((m for m in milestones if m["title"] == milestone_title), None)
+    open_title = titled([m["title"] for m in milestones], milestone_title)
+    milestone = next((m for m in milestones if m["title"] == open_title), None)
+    milestone_title = open_title or milestone_title
     if not milestone:
         open_ones = f"open ones: {', '.join(m['title'] for m in milestones) or 'none'}"
         closed = run(["gh", "api", "--paginate", f"repos/{gh_repo}/milestones?state=closed&per_page=100",
                       "--jq", ".[].title"]).splitlines()
+        milestone_title = titled(closed, milestone_title) or milestone_title
         if milestone_title in closed:
             problems.append(f"the milestone '{milestone_title}' is closed; {open_ones}. When its release is out, the checkout "
                             f"can lack the tag: run git fetch --tags, and try again. Or pass an open one with --milestone")

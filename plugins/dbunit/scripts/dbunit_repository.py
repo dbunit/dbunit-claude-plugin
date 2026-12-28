@@ -155,6 +155,11 @@ def version_text(version):
     return ".".join(str(part) for part in version)
 
 
+def milestone_version(title):
+    """Returns the version of a milestone such as 3.1.0 or v3.1.0, or None for another title."""
+    return parse_version((title or "").removeprefix("v"))
+
+
 def release_tags(repo):
     """Maps the version of each release to its tag, such as (3, 5, 0) to dbunit-3.5.0, oldest first.
 

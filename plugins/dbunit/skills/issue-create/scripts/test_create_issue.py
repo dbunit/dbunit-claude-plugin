@@ -151,7 +151,17 @@ def main(work):
     _, printed, _ = attempt(*bug, *released, "--milestone", "3.5.0")
     expect("the script names a closed milestone as closed, without a command that creates it again",
            ("the milestone '3.5.0' is closed; open ones: 3.6.0, 3.5.1. " in printed, "-f title=3.5.0" in printed), (True, False))
+    with_v, without = {"title": "v3.6.0", "number": 61}, {"title": "3.6.0", "number": 36}
+    for case, milestones, line in (("the open milestone of the version may have a v", [with_v], "milestone: v3.6.0 (number 61)"),
+                                   ("of two titles for one version, the one without a v counts", [with_v, without], "milestone: 3.6.0 (number 36)")):
+        _, printed, _ = attempt(*bug, *released, github=GitHub(milestones=milestones))
+        expect(case, (line in printed.splitlines(), "PROBLEM" in printed), (True, False))
+    _, printed, _ = attempt(*bug, *released, "--milestone", "3.5.0", github=GitHub(closed=["v3.5.0"]))
+    expect("the script names a closed milestone with a v as closed, without a command that creates it again",
+           ("the milestone 'v3.5.0' is closed; " in printed, "-f title=" in printed), (True, False))
     unreleased, task = create_repository(work, "unreleased", released=False), ("--type", "Task", *label)
+    _, printed, _ = attempt(*task, github=GitHub(milestones=[{"title": "v2.6.*", "number": 26}]), repo=unreleased)
+    expect("without a release, no open milestone counts, whatever its title", "no milestone, as no release tag gives the next one; open ones: v2.6.*. " in printed, True)
     code, printed, written = attempt(*task, "--create", github=GitHub(milestones=()), repo=unreleased)
     expect("--create refuses without a release and a milestone", (code, written), (1, []))
     expect("the script asks for a title, and names the command that creates a milestone",

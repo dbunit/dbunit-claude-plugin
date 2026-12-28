@@ -221,6 +221,32 @@ def check_other_paths(work):
            ["NOTE: the settings name labels that dbunit/core does not have, so no issue misses them: area: other"])
 
 
+def check_milestones_with_v(work):
+    """Checks a product whose milestones have a v before the version, as its tags do."""
+    expect("a milestone with a v is a release like one without it, and v2.6.* is an old one",
+           [issue_status.released_before(title, (3, 0, 0)) for title in ("v3.1.0", "3.1.0", "v2.6.*", "v2.5.1", "v3.0.0")], [False, False, True, True, True])
+    repo = create(work, "milestones")
+    commit(repo, "chore: Base")
+    git(repo, "tag", "v3.0.0")
+    commit(repo, "fix: Released\n\nRefs: 5")
+    git(repo, "tag", "v3.1.0")
+
+    def found(milestone, reason, *titles):
+        now = {"number": 5, "kind": "issue", "id": "I", "url": "u", "title": "t", "state": "CLOSED", "stateReason": reason, "milestone": milestone,
+               "assignees": ["jeffjensen"], "type": "Bug", "labels": [], "branches": [], "pullRequests": [], "projectItems": []}
+        _, result = online(work, repo, "--since", "v3.0.0", "--branch", "main", fetch_issues={5: now},
+                           fetch_milestones={title: {"number": 1, "state": "closed"} for title in titles})
+        return result["issues"][0]["problems"], result["issues"][0]["fixes"], result["milestones"]
+
+    both = ("v3.1.0", "v3.2.0")
+    expect("an issue in the milestone of its release has no problem, and the milestone is there", found("v3.1.0", "COMPLETED", *both), ([], [], []))
+    expect("one that someone closed for the wrong reason has a problem", found("v3.1.0", "NOT_PLANNED", *both)[0], ["closed as NOT_PLANNED, expected COMPLETED"])
+    problems, fixes, _ = found("v3.2.0", "COMPLETED", *both)
+    expect("one in the wrong milestone moves to the title that the repository has", (problems, ['--milestone "v3.1.0"' in fix for fix in fixes]),
+           (["milestone v3.2.0, expected v3.1.0"], [True]))
+    expect("of two titles for one version, the one without a v counts", found("3.1.0", "COMPLETED", "3.1.0", "v3.1.0", "3.2.0"), ([], [], []))
+
+
 def check_default_branch(work):
     """Checks a clone whose default branch is not main, without --main."""
     origin = create(work, "master-origin")
@@ -303,6 +329,7 @@ def main(work):
 
     check_repository_without_project(work)
     check_other_paths(work)
+    check_milestones_with_v(work)
     check_default_branch(work)
     print("every case behaves")
 
