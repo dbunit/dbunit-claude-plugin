@@ -11,6 +11,9 @@ if [ -z "$repo" ] || [ -z "$work" ] || [ -z "$name" ]; then
   echo "usage: verify_copy.sh <repo> <work dir> <name> [<step>=<command> ...]" >&2
   exit 2
 fi
+# tar reads the \4 or the \t of a Windows path as a character, so it needs the path of Bash.
+mkdir -p "$work" && work=$(cd "$work" && pwd) || exit 1
+rm -f "$work/verify-$name.status"
 if [ $# -eq 0 ]; then
   checks=$(python -I -X utf8 "$(dirname "$0")/../../../scripts/dbunit_repository.py" tip-checks "$repo") || exit 1
   steps=()  # without mapfile, which the Bash 3.2 of macOS does not have
@@ -22,7 +25,10 @@ status="$work/verify-$name.status"
 rm -rf "$dest"
 mkdir -p "$dest"
 cd "$repo" || exit 1
-git archive HEAD | tar -x -C "$dest"
+if ! (set -o pipefail; git archive HEAD | tar -x -C "$dest"); then
+  echo "could not copy the files of $repo to $dest, so no check ran" >&2
+  exit 1
+fi
 # overlay modified files; a file deleted in the working tree is deleted in the copy too
 git diff --name-only HEAD | while read -r f; do
   if [ -f "$f" ]; then
