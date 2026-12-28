@@ -59,11 +59,20 @@ replaces the one there.
 [source,json]
 ----
 {
+  "repository": "my-organization/my-product",
+  "workflow": "ci.yml",
   "releaseTag": "release-(\\d+)-(\\d+)-(\\d+)",
   "project": 5,
   "scopeLabels": { "parser": "area: parser" }
 }
 ----
+
+`repository`:: The repository on GitHub, as `<owner>/<name>`. Without this setting, it is the one
+of the `origin` remote, so only a product with forks needs it: a clone of a fork then uses the
+issues of the original.
+
+`workflow`:: The file name of the workflow that builds every branch. Without this setting, it is
+the one file that matches `build-any-branch*.yml`.
 
 `releaseTag`:: A regular expression for the whole name of a release tag. Its three groups are
 the major, the minor, and the patch number, and a group that matches nothing counts as 0. In

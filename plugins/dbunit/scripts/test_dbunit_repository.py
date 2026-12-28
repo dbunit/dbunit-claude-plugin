@@ -59,6 +59,12 @@ def check_settings(repo, start):
             stream.write(text if isinstance(text, str) else json.dumps(text))
 
     git(repo, "switch", "-q", "-c", "settings", start)
+    settings({"repository": "Audits/core", "workflow": "ci.yml"})
+    expect("the setting names the repository", repository.github_repo(repo), "Audits/core")
+    expect("the setting names the workflow", repository.build_workflow(repo), "ci.yml")
+    for wrong in ("core", "https://github.com/Audits/core", ["Audits", "core"]):
+        settings({"repository": wrong})
+        expect(f"{wrong} names no repository", stops(repository.github_repo, repo), True)
     settings({"project": 99})
     facts = repository.script_facts(repo)
     expect("a setting of the repository replaces that of the plugin, and leaves the others",
@@ -223,6 +229,21 @@ def main(work):
         git(repo, "remote", "set-url", "origin", url)
         expect(f"the repository of {url}", repository.github_repo(repo), "dbunit/dbunit-eclipse-plugin")
         expect(f"the owner of {url}", repository.origin_owner(repo), "someone" if "someone" in url else "dbunit")
+
+    for url in ("https://github.com/Audits/core.git", "git@github.com:Audits/core.git", "https://github.com/Audits/core/",
+                "https://www.github.com/Audits/core", "git@github.com:/Audits/core.git",
+                "https://github.com:443/Audits/core.git", "ssh://git@github.com:22/Audits/core.git", "ssh://git@github.com/Audits/core",
+                "ssh://git@ssh.github.com:443/Audits/core.git", "https://me:secret@GitHub.com/Audits/core.git"):
+        git(repo, "remote", "set-url", "origin", url)
+        expect(f"without a setting, the repository is the origin {url}", repository.github_repo(repo), "Audits/core")
+        expect(f"the owner of the origin {url}", repository.origin_owner(repo), "audits")
+    git(repo, "remote", "set-url", "origin", "git@github.com:42/7.git")
+    expect("an owner that is a number is no port", repository.github_repo(repo), "42/7")
+    for url in ("../core.git", "https://notgithub.com/Audits/core.git", "https://example.org/github.com/Audits/core.git"):
+        git(repo, "remote", "set-url", "origin", url)
+        expect(f"the origin {url}, which is not on GitHub, stops the script", stops(repository.github_repo, repo), True)
+        expect(f"the origin {url} has no owner on GitHub", repository.origin_owner(repo), "")
+    git(repo, "remote", "set-url", "origin", "https://github.com/dbunit/dbunit-eclipse-plugin.git")
 
     expect("no tags, no releases", repository.release_tags(repo), {})
     git(repo, "config", "tag.sort", "invalid-field")

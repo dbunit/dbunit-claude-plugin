@@ -6,8 +6,8 @@ usage: create_issue.py <repo dir> --title <title> --body-file <file> [--type Bug
                        [--no-release-check] [--create] [--gh-repo <owner>/<name>]
 
 Without --create it changes nothing: it prints the checks, possible duplicates and the
-command it would run. The issue belongs to the dbunit repository with the name of the origin
-remote, unless --gh-repo names another. --like copies the labels (except from-sourceforge, which marks migrated
+command it would run. The issue belongs to the repository that the settings of the checkout
+name, or else to that of the origin remote, unless --gh-repo names another. --like copies the labels (except from-sourceforge, which marks migrated
 issues), the type and the assignees of a sibling issue;
 --label adds to its labels, and --type and --assignee replace its type and assignees. The milestone defaults to the next minor release (the newest
 x.y.0 release tag plus one minor), never the changes.xml SNAPSHOT version; when it is not

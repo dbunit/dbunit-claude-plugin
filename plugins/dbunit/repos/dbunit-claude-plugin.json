@@ -1,0 +1,4 @@
+{
+  "repository": "dbunit/dbunit-claude-plugin",
+  "workflow": "test-scripts.yml"
+}

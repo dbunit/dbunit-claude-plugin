@@ -14,7 +14,7 @@ Paths such as `scripts/` and `references/` are relative to this skill's folder, 
 
 The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the build workflow and its jobs, whether you can start a run by hand, how to reproduce a failure, and which causes of the reference apply. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
 
-In the commands, `<repo>` is the GitHub repository, `dbunit/<name>`. The scripts find it by themselves.
+In the commands, `<repo>` is the GitHub repository, as `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" repository .` prints it. The scripts find it by themselves.
 
 ## 1. Find the run and summarise it
 

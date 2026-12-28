@@ -1,4 +1,5 @@
 {
+  "repository": "dbunit/dbunit-extension",
   "project": 5,
   "scopeLabels": {
     "db2": "db: db2",

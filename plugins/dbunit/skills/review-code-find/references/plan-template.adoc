@@ -5,7 +5,7 @@
 
 [cols="1h,4"]
 |===
-|Repository |https://github.com/dbunit/<repository>
+|Repository |https://github.com/<owner>/<repository>
 |Branch |`<branch>` at `<head sha>` (equal to `origin/<branch>`, or "local, not pushed"), not merged to `main`
 |Range under review |`<base>..<head>`, <n> commits, <n> files. Focus, as asked: <areas>. Since plan <N-1>'s head (`<sha>`): <what changed, or "autosquashed only">.
 |Source |(Row re-check mode, instead of Range.) The rows chosen, named by their number in the feature-rows list, their line in the TODO document and their anchor, and why the maintainer chose them.
