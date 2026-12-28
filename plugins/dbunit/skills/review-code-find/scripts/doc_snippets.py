@@ -1,25 +1,32 @@
-import os, re, subprocess, sys, shutil, collections
+import os, re, subprocess, sys, shutil, collections, zipfile
 # usage: doc_snippets.py <site_asciidoc_dir> <classes_dir> <cp_file> <workdir> <report>
 site, classes, cpfile, work, report = sys.argv[1:6]
 javac = os.path.join(os.environ["JAVA_HOME"], "bin", "javac" + (".exe" if os.name == "nt" else ""))
 cp = open(cpfile, encoding="utf-8").read().strip()
 
-# imports: every dbunit package that has classes, plus the usual test libraries
+# imports: every package that has classes, plus those of the usual libraries that the class path has
 pkgs = set()
-for root, _, files in os.walk(os.path.join(classes, "org", "dbunit")):
-    if any(f.endswith(".class") for f in files):
+for root, folders, files in os.walk(classes):
+    if root == classes:
+        folders[:] = [f for f in folders if f != "META-INF"]  # a jar for more than one Java version has classes there
+    elif any(f.endswith(".class") and f != "package-info.class" for f in files):
         rel = os.path.relpath(root, classes).replace(os.sep, ".")
         pkgs.add(rel)
+on_class_path = set()
+for entry in cp.split(os.pathsep):
+    if entry.endswith(".jar") and os.path.isfile(entry):
+        with zipfile.ZipFile(entry) as jar:
+            on_class_path.update(os.path.dirname(name).replace("/", ".") for name in jar.namelist() if name.endswith(".class"))
 imports = ["import " + p + ".*;" for p in sorted(pkgs)]
 imports += ["import java.sql.*;", "import java.util.*;", "import java.io.*;", "import java.math.*;", "import java.net.*;",
-            "import java.nio.file.*;", "import javax.sql.*;", "import java.util.function.*;",
-            "import org.junit.jupiter.api.*;", "import org.junit.jupiter.api.extension.*;",
-            "import org.junit.jupiter.params.*;", "import org.junit.jupiter.params.provider.*;",
-            "import static org.assertj.core.api.Assertions.*;",
-            "import org.springframework.test.context.*;", "import org.springframework.test.context.junit.jupiter.*;",
-            "import org.springframework.transaction.annotation.*;", "import org.springframework.context.annotation.*;",
-            "import org.springframework.jdbc.datasource.*;", "import org.springframework.test.annotation.*;",
-            "import org.springframework.beans.factory.annotation.*;"]
+            "import java.nio.file.*;", "import javax.sql.*;", "import java.util.function.*;"]
+imports += ["import " + p + ".*;" for p in (
+    "org.junit.jupiter.api", "org.junit.jupiter.api.extension", "org.junit.jupiter.params", "org.junit.jupiter.params.provider",
+    "org.springframework.test.context", "org.springframework.test.context.junit.jupiter", "org.springframework.transaction.annotation",
+    "org.springframework.context.annotation", "org.springframework.jdbc.datasource", "org.springframework.test.annotation",
+    "org.springframework.beans.factory.annotation") if p in on_class_path]
+if "org.assertj.core.api" in on_class_path:
+    imports.append("import static org.assertj.core.api.Assertions.*;")
 header = "\n".join(imports) + "\n"
 
 blocks = []

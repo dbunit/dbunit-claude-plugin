@@ -1,4 +1,5 @@
-# Mutants for mutsweep.py. M is predefined as "src/main/java/org/dbunit/".
+# Mutants for mutsweep.py, of dbunit-extension. mutsweep.py sets M to the folder below src/main/java that has every
+# Java file, here "src/main/java/org/dbunit/".
 # Each tuple: (id, source path relative to the copy, exact snippet that occurs once, replacement, -Dtest value).
 # Pick one-line rules a test should pin: guards, early returns, boundary checks, ordering, labels in messages.
 # A survivor is a candidate finding only after a second pass against every test class that names the class

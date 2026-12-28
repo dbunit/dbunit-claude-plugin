@@ -12,6 +12,7 @@ the original class files back. KILLED = a test failed or erred; SURVIVED = every
 """
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,15 +20,30 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-M = "src/main/java/org/dbunit/"
+def package_folder(root):
+    """Returns the folder that has every Java file of src/main/java, such as src/main/java/org/dbunit/."""
+    sources = os.path.join(root, "src", "main", "java")
+    folders = [folder for folder, _, files in os.walk(sources) if any(f.endswith(".java") and f != "module-info.java" for f in files)]
+    return os.path.relpath(os.path.commonpath(folders or [sources]), root).replace(os.sep, "/") + "/"
 
 
-def load_mutants(path):
-    """Reads MUTANTS from a Python file: a list of (id, path, old, new, test classes) tuples; M is predefined."""
-    scope = {"M": M}
+def load_mutants(path, root):
+    """Reads MUTANTS from a Python file: a list of (id, path, old, new, test classes) tuples; M is the package folder."""
+    scope = {"M": package_folder(root)}
     with open(path, encoding="utf-8") as f:
         exec(compile(f.read(), path, "exec"), scope)
     return scope["MUTANTS"]
+
+
+def annotation_processing(deps):
+    """Returns the options for javac that run Lombok, when the class path has it, and else no annotation processor."""
+    lombok = next((jar for jar in deps.split(os.pathsep) if re.fullmatch(r"lombok-[\d.]+\.jar", os.path.basename(jar))), None)
+    return ["-processorpath", lombok] if lombok else ["-proc:none"]
+
+
+def compile_error(said):
+    """Returns the start of what javac said, without the warnings of a new JDK about Lombok, which come first and hide the error."""
+    return "\n".join(line for line in said.splitlines() if not line.startswith("WARNING:")).strip()[:300]
 
 
 MUTANTS = []
@@ -58,7 +74,7 @@ def main():
         sys.exit("--mutants <mutants.py> is required")
     at = args.index("--mutants")
     global MUTANTS
-    MUTANTS = load_mutants(args[at + 1])
+    MUTANTS = load_mutants(args[at + 1], root)
     args = args[:at] + args[at + 2:]
     tests_override = None
     if "--tests" in args:
@@ -99,10 +115,10 @@ def main():
                 f.write(text.replace(o, n).encode("utf-8"))
             out = os.path.join(work, "out")
             os.makedirs(out)
-            compiled = run([javac, "-nowarn", "-proc:none", "-encoding", "UTF-8", "-d", out,
+            compiled = run([javac, "-nowarn", *annotation_processing(deps), "-encoding", "UTF-8", "-d", out,
                             "-cp", classes + os.pathsep + deps, mutated], root)
             if compiled.returncode != 0:
-                lines.append(f"{mid} COMPILE-ERROR {rel}: {compiled.stderr.strip()[:300]}")
+                lines.append(f"{mid} COMPILE-ERROR {rel}: {compile_error(compiled.stderr)}")
                 print(lines[-1], flush=True)
                 continue
             for dirpath, _, files in os.walk(out):

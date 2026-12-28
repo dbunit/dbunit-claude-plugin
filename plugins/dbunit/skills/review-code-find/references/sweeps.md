@@ -41,7 +41,7 @@ Create an H2 in-memory table with every common column type, export it through ea
 
 ## Time-zone matrix
 
-`scripts/run_tz.sh <snapshot> <work dir>`: Chicago, Kolkata, Kiritimati, Lord Howe, UTC; about 5 minutes each. The pom's Berlin hides west-of-UTC date bugs. UTC fails the canary `NonUtcDefaultTimeZoneTest` by design.
+`scripts/run_tz.sh <snapshot> <work dir>`: Chicago, Kolkata, Kiritimati, Lord Howe, UTC; about 5 minutes each. It needs a pom that reads the property `test.timezone`. The Berlin of the one of `dbunit-extension` hides west-of-UTC date bugs. UTC fails the canary `NonUtcDefaultTimeZoneTest` by design.
 
 ## Differential SpotBugs
 
@@ -49,7 +49,7 @@ Create an H2 in-memory table with every common column type, export it through ea
 
 ## Site Java blocks compiled
 
-`python -I scripts/doc_snippets.py <snapshot>/src/site/asciidoc <snapshot>/target/classes <snapshot>/cp.txt <work dir> <report>`, then `python -I scripts/doc_filter.py <report>` to drop missing-variable noise. Each block is wrapped as statements, a class body, and a compilation unit. Wildcard imports of every dbUnit package collide on a few simple names, so recompile any block that looks like a real API mismatch by hand, with explicit imports and the wrapper the page implies, before calling it a finding.
+`python -I scripts/doc_snippets.py <snapshot>/src/site/asciidoc <snapshot>/target/classes <snapshot>/cp.txt <work dir> <report>`, then `python -I scripts/doc_filter.py <report>` to drop missing-variable noise. Each block is wrapped as statements, a class body, and a compilation unit. Wildcard imports of every package of the product collide on a few simple names, so recompile any block that looks like a real API mismatch by hand, with explicit imports and the wrapper the page implies, before calling it a finding.
 
 ## Mutation sweep
 
