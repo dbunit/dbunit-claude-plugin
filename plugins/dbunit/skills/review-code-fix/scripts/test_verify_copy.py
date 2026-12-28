@@ -49,10 +49,11 @@ def expect(name, actual, wanted):
         sys.exit(1)
 
 
-def verify(work, name, *steps, env=None):
+def verify(work, name, *steps, env=None, repo="repo", folder=None):
     """Returns the exit code, what the script says, and the step, the exit code, and the warnings of each status line."""
-    done = run([git_bash(), os.path.join(HERE, "verify_copy.sh"), os.path.join(work, "repo"), work, name, *steps], work, env)
-    status = os.path.join(work, f"verify-{name}.status")
+    folder = folder or work
+    done = run([git_bash(), os.path.join(HERE, "verify_copy.sh"), os.path.join(work, repo), folder, name, *steps], work, env)
+    status = os.path.join(folder, f"verify-{name}.status")
     lines = open(status, encoding="utf-8").read() if os.path.exists(status) else ""
     return done.returncode, done.stderr, re.findall(r"(?m)^(\S+) exit=(\d+) warnings=(\d+) ", lines)
 
@@ -61,6 +62,7 @@ def main(work):
     repo = os.path.join(work, "repo")
     write(os.path.join(repo, "a.txt"), "committed\n")
     write(os.path.join(repo, "gone.txt"), "x\n")
+    write(os.path.join(repo, "kept.txt"), "x\n")
     git(repo, "init", "-q")
     git(repo, "add", "-A")
     git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "chore: Base")
@@ -71,6 +73,18 @@ def main(work):
     expect("without steps and without the setting, it stops and names the setting", (code, "tipChecks" in said, steps), (1, True, []))
     expect("the steps it gets run, on the changed files", verify(work, "given", "changed=grep -q changed a.txt", "gone=test -e gone.txt")[2],
            [("changed", "0", "0"), ("gone", "1", "0")])
+    folder = os.path.join(work, "4x")  # tar reads the \4 of the Windows path as a character
+    for path in (folder.replace(os.sep, "/"), folder):
+        expect(f"a file that nobody changed is in the copy, with the work folder {path}", verify(work, "kept", "kept=test -e kept.txt", folder=path)[2],
+               [("kept", "0", "0")])
+    os.makedirs(os.path.join(work, "empty"))
+    git(os.path.join(work, "empty"), "init", "-q")
+    write(os.path.join(work, "lenient-tar.sh"), "tar() { cat > /dev/null; }\n")
+    lenient = dict(os.environ, BASH_ENV=os.path.join(work, "lenient-tar.sh").replace(os.sep, "/"))
+    for case, env in (("without a copy", None), ("without a copy, and with a tar that accepts an empty archive", lenient)):
+        write(os.path.join(work, "verify-empty.status"), "old exit=0 warnings=0 12:00:00\ndone\n")
+        code, said, steps = verify(work, "empty", "check=true", repo="empty", env=env)
+        expect(f"{case}, no check runs, and no status of an earlier run stays", (code, "so no check ran" in said, steps), (1, True, []))
     checks = {"write": "echo \"a  b\" > made.txt && echo 'x.java:1: warning: no comment'", "read": "grep -q 'a  b' made.txt", "input": "cat", "fail": "exit 3"}
     write(os.path.join(repo, ".claude", "repository.json"), json.dumps({"tipChecks": checks}))
     expect("without steps, those of the setting run, in their order", verify(work, "setting")[2],
