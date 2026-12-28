@@ -48,6 +48,43 @@ unset, the skills that write one ask where to put it.
 `DBUNIT_JDK8_HOME`:: Only for `dbunit-extension`: a JDK 8 for the Java 8 check of a code
 review. When it is unset, the review skips that check and says so.
 
+[#repository-settings]
+=== Settings of a Repository
+
+What the scripts need to know about a repository is in its `.claude/repository.json`, which
+Git tracks, unlike the file above. Every setting is optional. The plugin has the settings of
+the dbUnit repositories in `plugins/dbunit/repos/`, and a setting in the repository's own file
+replaces the one there.
+
+[source,json]
+----
+{
+  "releaseTag": "release-(\\d+)-(\\d+)-(\\d+)",
+  "project": 5,
+  "scopeLabels": { "parser": "area: parser" }
+}
+----
+
+`releaseTag`:: A regular expression for the whole name of a release tag. Its three groups are
+the major, the minor, and the patch number, and a group that matches nothing counts as 0. In
+JSON, write each backslash twice. Without this setting, a release tag has the form of
+`dbunit-3.5.4`, `v3.1.0`, or `1.2.0`, so only a repository with other names needs it, or one
+that has such tags for something else.
++
+The scripts do not guess what another tag is. When a repository has tags, and none of them is a
+release, they stop and name this setting. A repository without any tag has no release. A squash
+stops at a release tag. It can leave another tag on an old commit, and then names it.
+
+`released`:: `false` for a repository that has tags, such as a nightly, but no release yet. The scripts
+then go on without a release, and a note says so. From the first release tag on, this setting no longer
+counts, and the note says to take it out.
+
+`project`:: The number of the project board on GitHub.
+
+`scopeLabels`, `nameLabels`:: The issue labels that go with the scope of a commit, and with a
+regular expression for a file name.
+link:../plugins/dbunit/repos/dbunit-extension.json[The file of `dbunit-extension`] has examples.
+
 [#what-the-skills-do-not-do]
 == What the Skills Leave to You
 

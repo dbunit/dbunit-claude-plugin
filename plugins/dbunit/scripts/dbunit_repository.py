@@ -20,9 +20,10 @@ import sys
 
 OWNER = "dbunit"
 REPOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "repos")
+SETTINGS = os.path.join(".claude", "repository.json")
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 RELEASE_TAG = re.compile(r"((?:[A-Za-z][A-Za-z-]*-)?v?)" + VERSION.pattern)  # dbunit-3.5.4, v3.1.0, or 1.2.0
-NAMES_VERSION = re.compile(r"\d\.\d")
+NOTED = set()  # the repositories that check_released() printed its note about
 
 
 def git(repo, *args):
@@ -120,24 +121,79 @@ def version_text(version):
 def release_tags(repo):
     """Maps the version of each release to its tag, such as (3, 5, 0) to dbunit-3.5.0, oldest first.
 
-    A repository can hold tags of an older naming, so only tags with the prefix of the newest version count.
+    When two products have the same version, only one of the two tags is in it.
     """
-    found = {}
-    for tag in git(repo, "tag").splitlines():
-        match = RELEASE_TAG.fullmatch(tag)
+    return dict(sorted((version, tag) for tag, version in counted_tags(repo).items()))
+
+
+def counted_tags(repo):
+    """Maps the tag of each release that counts to its version, such as dbunit-3.5.0 to (3, 5, 0).
+
+    Without the releaseTag setting, a repository can hold tags of an older naming, so only tags with the prefix of
+    the newest version count.
+    """
+    versions = version_tags(repo)
+    if versions and script_facts(repo).get("releaseTag") is None:
+        prefix = {tag: RELEASE_TAG.fullmatch(tag).group(1) for tag in versions}
+        newest = prefix[max(versions, key=versions.get)]
+        versions = {tag: version for tag, version in versions.items() if prefix[tag] == newest}
+    return versions
+
+
+def release_pattern(facts):
+    """Returns the expression that matches a release tag, by the releaseTag setting, else RELEASE_TAG. Its last three
+    groups are the numbers of the version. A setting that cannot work stops the script.
+    """
+    text = facts.get("releaseTag")
+    if text is None:
+        return RELEASE_TAG
+    try:
+        pattern = re.compile(text)
+    except (re.error, TypeError) as error:
+        sys.exit(f"the releaseTag setting {text!r} is no regular expression: {error}")
+    if pattern.groups != 3:
+        sys.exit(f"the releaseTag setting {text!r} needs three groups, the major, minor, and patch number, but has {pattern.groups}")
+    return pattern
+
+
+def check_released(repo, facts, tags, versions):
+    """Stops the script when the repository has tags, and none is a release: then the releaseTag setting is missing or
+    wrong. A repository without a release yet says so with the released setting, which counts until the first one.
+    """
+    released, setting = facts.get("released"), facts.get("releaseTag")
+    if released is not None and not isinstance(released, bool):
+        sys.exit(f"the released setting {released!r} has to be true or false")
+    if versions and released is not False or not tags:
+        return
+    if versions:
+        note = f"the released setting of {repo} is false, though {max(versions, key=versions.get)} is a release: take the setting out, or let releaseTag leave out that tag"
+    else:
+        none = f"the releaseTag setting {setting!r} matches none of the tags of {repo}, such as {tags[-1]}" if setting else \
+            f"none of the tags of {repo}, such as {tags[-1]}, has the form of dbunit-3.5.4, v3.1.0, or 1.2.0"
+        if released is not False:
+            sys.exit(f"{none}: {'correct it' if setting else 'set releaseTag'} in {SETTINGS}, or, before the first release, set released there to false")
+        note = f"{none}. The scripts go on without a release, as the released setting is false"
+    if repo not in NOTED:
+        NOTED.add(repo)
+        print(f"NOTE: {note}", file=sys.stderr)
+
+
+def version_tags(repo):
+    """Maps each release tag to its version, such as dbunit-3.5.0 to (3, 5, 0). Only the expression says what a release is."""
+    listed = subprocess.run(["git", "-C", repo, "tag"], capture_output=True, text=True, encoding="utf-8")
+    if listed.returncode:
+        sys.exit(f"could not read the tags of {repo}: {listed.stderr.strip()}")
+    facts, tags, versions = script_facts(repo), listed.stdout.splitlines(), {}
+    pattern = release_pattern(facts)
+    for tag in tags:
+        match = pattern.fullmatch(tag)
         if match:
-            found.setdefault(match.group(1), {})[tuple(int(part) for part in match.groups()[1:])] = tag
-    if not found:
-        return {}
-    newest = max(found, key=lambda prefix: max(found[prefix]))
-    return dict(sorted(found[newest].items()))
-
-
-def version_tags(repo, *filters):
-    """Returns every tag that names a version, also one such as v1.0.0-beta: what guards the releases must not miss one."""
-    if not git(repo, "rev-parse", "--git-dir"):
-        sys.exit(f"could not read the tags of {repo}")
-    return [tag for tag in git(repo, "tag", *filters).splitlines() if NAMES_VERSION.search(tag)]
+            numbers = [part or "0" for part in match.groups()[-3:]]
+            if not all(part.isdecimal() for part in numbers):
+                sys.exit(f"the releaseTag setting {pattern.pattern!r} gives no version for the tag {tag}, but {numbers}")
+            versions[tag] = tuple(int(part) for part in numbers)
+    check_released(repo, facts, tags, versions)
+    return versions
 
 
 def branch_base(repo, head, main):
@@ -147,14 +203,16 @@ def branch_base(repo, head, main):
     fork = git(repo, "merge-base", head, main)
     if not fork:
         sys.exit(f"{repo} has no commit that both {head} and {main} grow from")
-    tags = version_tags(repo, "--merged", head, "--contains", fork)
+    releases = version_tags(repo)
+    tags = [tag for tag in git(repo, "tag", "--merged", head, "--contains", fork).splitlines() if tag in releases]
     return git(repo, "describe", "--tags", "--abbrev=0", *(f"--match={tag}" for tag in tags), head) if tags else fork
 
 
 def first_release(repo, commit):
     """Returns the tag of the earliest release that has the commit, or None when no release has it."""
-    containing = set(git(repo, "tag", "--contains", commit).splitlines())
-    return next((tag for tag in release_tags(repo).values() if tag in containing), None)
+    versions = counted_tags(repo)
+    containing = [tag for tag in git(repo, "tag", "--contains", commit).splitlines() if tag in versions]
+    return min(containing, key=versions.get, default=None)
 
 
 def next_minor(repo):
@@ -164,12 +222,23 @@ def next_minor(repo):
 
 
 def script_facts(repo):
-    """Returns what repos/<name>.json says about the repository, or nothing without such a file."""
-    path = os.path.join(REPOS, f"{repository_name(repo)}.json")
-    if not os.path.exists(path):
-        return {}
-    with open(path, encoding="utf-8") as stream:
-        return json.load(stream)
+    """Returns the settings of the repository, or nothing without any.
+
+    They are in its own .claude/repository.json. For a dbUnit repository, the plugin's repos/<name>.json has
+    them, and one that is in both files counts as its own file says.
+    """
+    facts = {}
+    for path in (os.path.join(REPOS, f"{repository_name(repo)}.json"), os.path.join(repo, SETTINGS)):
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as stream:
+                try:
+                    found = json.load(stream)
+                except ValueError as error:
+                    sys.exit(f"{path} is no JSON: {error}")
+            if not isinstance(found, dict):
+                sys.exit(f"{path} has to hold a JSON object")
+            facts.update(found)
+    return facts
 
 
 def build_workflow(repo):

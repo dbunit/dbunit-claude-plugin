@@ -5,6 +5,8 @@ usage: test_release_tags.py <empty work dir>
 Prints "every case behaves" and exits 0, or names the failing cases and exits 1. It runs the
 scripts with Git's bash, which on Windows is not the bash on the PATH.
 """
+import itertools
+import json
 import os
 import subprocess
 import sys
@@ -45,6 +47,15 @@ def expect(name, actual, wanted):
         FAILURES.append(f"FAILED: {name}\n  expected {wanted}\n  but was  {actual}")
 
 
+def with_other_tags(name, repo, *args):
+    """Returns the same as script(), and the names of the other tags that the script printed."""
+    done = subprocess.run([git_bash(), os.path.join(HERE, name), repo, *args], capture_output=True, text=True, encoding="utf-8")
+    code, said = script(name, repo, *args)
+    lines = done.stdout.splitlines()
+    start = next((number for number, line in enumerate(lines) if line.startswith("other tags")), len(lines))
+    return code, said + [line.strip() for line in itertools.takewhile(lambda line: line.startswith("  "), lines[start + 1:])]
+
+
 def main(work):
     repo = os.path.join(work, "repo")
     os.makedirs(repo)
@@ -57,17 +68,34 @@ def main(work):
     keeps = git(repo, "commit-tree", "-p", released, "-m", "feat: Add c", tree)
     drops = git(repo, "commit-tree", "-p", base, "-m", "feat: Add a and b", tree)
 
+    settings = os.path.join(repo, ".claude", "repository.json")
+    os.makedirs(os.path.dirname(settings))
+    git(repo, "tag", "REL_1_1_0", released)
     git(repo, "tag", "archive/old-main-2026-12", released)
-    expect("a tag without a version is no release", script("range_facts.sh", repo, base, old), (0, []))
-    tags = ("1.1.0", "lib-1.1.0", "v1.1.0", "v1.1.0-beta")
+    named = ["archive/old-main-2026-12"]
+    for setting, wanted in (({"releaseTag": r"REL_(\d+)_(\d+)_(\d+)"}, (1, ["STOP: REL_1_1_0 is inside the range", *named])),
+                            ({"releaseTag": r"REL-(\d+)_(\d+)_(\d+)"}, (2, [])), ({}, (2, [])), ({"released": False}, (0, ["REL_1_1_0", *named]))):
+        with open(settings, "w", encoding="utf-8") as stream:
+            json.dump(setting, stream)
+        expect(f"a release inside the range stops the review, and another tag has its name there: {setting}", with_other_tags("range_facts.sh", repo, base, old), wanted)
+    os.remove(settings)
+    git(repo, "tag", "-d", "REL_1_1_0")
+    git(repo, "tag", "v1.1.0-beta", released)
+    named.append("v1.1.0-beta")
+    tags = ("1.1.0", "lib-1.1.0", "v1.1.0")
     for tag in tags:
         git(repo, "tag", tag, released)
-    expect("a release inside the range stops the review", script("range_facts.sh", repo, base, old),
-           (1, [f"STOP: {tag} is inside the range" for tag in tags]))
-    expect("a release at the base is not inside the range", script("range_facts.sh", repo, released, old), (0, []))
-    expect("a rewrite that drops a release fails", script("verify_rewrite.sh", repo, base, old, drops),
-           (1, [f"release tag {tag} is no longer an ancestor" for tag in tags]))
-    expect("a rewrite after the release passes", script("verify_rewrite.sh", repo, base, old, keeps), (0, []))
+    expect("a release inside the range stops the review", with_other_tags("range_facts.sh", repo, base, old),
+           (1, [f"STOP: {tag} is inside the range" for tag in tags] + named))
+    expect("a release at the base is not inside the range", with_other_tags("range_facts.sh", repo, released, old), (0, []))
+    with open(settings, "w", encoding="utf-8") as stream:
+        stream.write('{"releaseTag": "v("}')
+    expect("the review stops when it cannot tell which tags are releases", script("range_facts.sh", repo, base, old), (2, []))
+    expect("the check of a rewrite stops then too", script("verify_rewrite.sh", repo, base, old, drops), (2, []))
+    os.remove(settings)
+    expect("a rewrite that drops a release fails", with_other_tags("verify_rewrite.sh", repo, base, old, drops),
+           (1, [f"release tag {tag} is no longer an ancestor" for tag in tags] + named))
+    expect("a rewrite after the release passes", with_other_tags("verify_rewrite.sh", repo, base, old, keeps), (0, []))
 
 
 if __name__ == "__main__":

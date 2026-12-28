@@ -5,14 +5,19 @@ usage: test_dbunit_repository.py <empty work dir>
 Prints "every case behaves" and exits 0, or names the failing case and exits 1. It needs no GitHub access.
 """
 import itertools
+import json
 import os
 import subprocess
 import sys
+from contextlib import redirect_stderr
+from io import StringIO
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dbunit_repository as repository  # noqa: E402
 
 os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
+
+NUMBERS = itertools.count(1)
 
 
 def git(repo, *args):
@@ -23,7 +28,8 @@ def git(repo, *args):
 
 
 def commit(repo, *tags):
-    git(repo, "commit", "-q", "--allow-empty", "-m", "chore: Commit")
+    # The number keeps apart two commits of the same second on the same parent: they would be one commit, with the tags of both.
+    git(repo, "commit", "-q", "--allow-empty", "-m", f"chore: Commit {next(NUMBERS)}")
     for tag in tags:
         git(repo, "tag", tag)
     return git(repo, "rev-parse", "HEAD")
@@ -41,6 +47,49 @@ def stops(function, *args):
     except SystemExit:
         return True
     return False
+
+
+def check_settings(repo, start):
+    """Reads the settings that a repository has in its own .claude folder, and the release tags that they name."""
+    path = os.path.join(repo, ".claude", "repository.json")
+    os.makedirs(os.path.dirname(path))
+
+    def settings(text):
+        with open(path, "w", encoding="utf-8") as stream:
+            stream.write(text if isinstance(text, str) else json.dumps(text))
+
+    git(repo, "switch", "-q", "-c", "settings", start)
+    settings({"project": 99})
+    facts = repository.script_facts(repo)
+    expect("a setting of the repository replaces that of the plugin, and leaves the others",
+           (facts["project"], facts["scopeLabels"]["grid"]), (99, "area: grid"))
+
+    fork = commit(repo)
+    released = commit(repo, "REL_4_0", "REL_4_0_1", "v9.9.9", "REL_4_x")
+    tip = commit(repo, "9.9.10")
+    expect("without the setting, the newest version is the base", repository.branch_base(repo, tip, fork), "9.9.10")
+    settings({"releaseTag": r"REL_(\d+)_(\d+)(?:_(\d+))?"})
+    expect("the setting says what a release is, and a number that is not there is 0", repository.release_tags(repo),
+           {(4, 0, 0): "REL_4_0", (4, 0, 1): "REL_4_0_1"})
+    expect("a commit's first release, by the setting", repository.first_release(repo, tip), None)
+    expect("the same for a released commit", repository.first_release(repo, released), "REL_4_0")
+    expect("the next minor, by the setting", repository.next_minor(repo), "4.1.0")
+    expect("the base is a release of the setting", repository.branch_base(repo, tip, fork) in ("REL_4_0", "REL_4_0_1"), True)
+    expect("the tags that a rewrite must not lose are the releases of the setting", sorted(repository.version_tags(repo)), ["REL_4_0", "REL_4_0_1"])
+    settings({"releaseTag": r"v(\d+)\.(\d+)"})
+    try:
+        said = str(repository.release_tags(repo))
+    except SystemExit as stop:
+        said = str(stop)
+    expect("a setting with two groups stops the script, which says how many it needs", "needs three groups" in said and said.endswith("but has 2"), True)
+    for case, text in (("no JSON", "{"), ("no object", "[]"), ("no regular expression", {"releaseTag": "v("}), ("no text", {"releaseTag": 3}),
+                       ("one group in place of three", {"releaseTag": r"v(\d+\.\d+\.\d+)"}),
+                       ("a group that is no number", {"releaseTag": r"REL_(\d+)_(\w+)()"})):
+        settings(text)
+        expect(f"a setting with {case} stops the script", stops(repository.release_tags, repo), True)
+    expect("it stops the check of the tags too", stops(repository.version_tags, repo), True)
+    os.remove(path)
+    git(repo, "switch", "-q", "main")
 
 
 def check_local_state(repo, start):
@@ -96,6 +145,67 @@ def check_local_state(repo, start):
         expect(f"the state of a local branch: {case}", actual, wanted)
 
 
+def check_released(work):
+    """Stops when a repository has tags and none is a release, until its settings say what a release is, or that there is none yet."""
+    version, product = r"v(\d+)\.(\d+)\.(\d+)", r"product-(\d+)\.(\d+)\.(\d+)"
+    missing, wrong = "has the form of dbunit-3.5.4, v3.1.0, or 1.2.0: set releaseTag in ", "matches none of the tags of "
+    bypass, until, out = "or, before the first release, set released there to false", "as the released setting is false", "is a release: take the setting out"
+    for name, tags, settings, releases, said in (
+            ("no tag", (), {}, [], None), ("no tag, and a setting", (), {"releaseTag": version}, [], None), ("no tag, and no release yet", (), {"released": False}, [], None),
+            ("a release", ("nightly", "v1.0.0"), {}, ["v1.0.0"], None), ("a pre-release next to a release", ("v1.0.0", "v1.1.0-rc1"), {}, ["v1.0.0"], None),
+            ("releases of two products", ("a-1.0.0", "b-2.0.0"), {}, ["a-1.0.0", "b-2.0.0"], None), ("a calendar release", ("2026.12.28",), {}, ["2026.12.28"], None),
+            ("a release by the setting", ("REL_1_1_0", "nightly"), {"releaseTag": r"REL_(\d+)_(\d+)_(\d+)"}, ["REL_1_1_0"], None),
+            ("the setting is missing", ("REL_1_1_0",), {}, None, (", such as REL_1_1_0, " + missing, bypass)), ("two numbers", ("v1.2",), {}, None, (missing, bypass)),
+            ("only a nightly", ("nightly",), {}, None, (missing, bypass)), ("only a pre-release", ("v1.0.0-rc1",), {"released": True}, None, (missing, bypass)),
+            ("the setting is wrong", ("REL_1_1_0",), {"releaseTag": r"REL-(\d+)_(\d+)_(\d+)"}, None, (wrong, ", such as REL_1_1_0: correct it in", bypass)),
+            ("no release yet", ("nightly",), {"released": False}, [], (", such as nightly, ", until)),
+            ("no release yet, and a tag of something else", ("schema-1.2.0",), {"releaseTag": product, "released": False}, [], (wrong, "schema-1.2.0", until)),
+            ("the first release", ("nightly", "v1.0.0"), {"released": False}, ["v1.0.0"], ("v1.0.0 " + out,)),
+            ("two releases, and released is still false", ("v1.0.0", "v1.1.0"), {"released": False}, ["v1.0.0", "v1.1.0"], ("v1.1.0 " + out,)),
+            ("a tag of something else that counts as one", ("schema-1.2.0",), {"released": False}, ["schema-1.2.0"], ("schema-1.2.0 " + out, "let releaseTag leave out that tag")),
+            ("a text in place of false", ("v1.0.0",), {"released": "false"}, None, ("the released setting 'false' has to be true or false",))):
+        repo = os.path.join(work, "released, " + name)
+        os.makedirs(os.path.join(repo, ".claude"))
+        git(repo, "init", "-q", "-b", "main")
+        for key, value in (("user.name", "Jeff Jensen"), ("user.email", "jeff@example.org"), ("commit.gpgsign", "false"), ("tag.gpgsign", "false")):
+            git(repo, "config", key, value)
+        head = commit(repo, *tags)
+        with open(os.path.join(repo, ".claude", "repository.json"), "w", encoding="utf-8") as stream:
+            json.dump(settings, stream)
+        for function, *args in ((repository.version_tags, repo), (repository.release_tags, repo), (repository.branch_base, repo, "main", "main")):
+            repository.NOTED.clear()
+            found = None
+            with redirect_stderr(StringIO()) as printed:
+                try:
+                    found = function(*args)
+                    function(*args)
+                except SystemExit as stop:
+                    print(stop, file=sys.stderr)
+            lines = printed.getvalue().splitlines()
+            expect(f"{name}: {function.__name__}() says it once, or nothing", (len(lines), [text for text in said or () if text not in lines[0]] if lines else []), (int(said is not None), []))
+            expect(f"{name}: only a stop has no NOTE", [line.startswith("NOTE: ") for line in lines], [releases is not None] * len(lines))
+            wanted = {"version_tags": lambda: sorted(found) == releases, "release_tags": lambda: set(found.values()) <= set(releases) and bool(found) == bool(releases),
+                      "branch_base": lambda: found in releases if releases else found == head}[function.__name__]
+            expect(f"{name}: {function.__name__}() stops, or finds the releases", found is None if releases is None else wanted(), True)
+
+    repo = os.path.join(work, "released, releases of two products")
+    head = commit(repo, "a-2.1.0")
+    expect("the base of a branch can be a release of the product without the newest version", repository.branch_base(repo, commit(repo), f"{head}~1"), "a-2.1.0")
+    git(repo, "tag", "b-3.0.0", f"{head}~1")
+    expect("without the setting, the releases are those with the prefix of the newest version", repository.release_tags(repo), {(2, 0, 0): "b-2.0.0", (3, 0, 0): "b-3.0.0"})
+    expect("the base is still the release of the other product", repository.branch_base(repo, "main", f"{head}~1"), "a-2.1.0")
+    with open(os.path.join(repo, ".claude", "repository.json"), "w", encoding="utf-8") as stream:
+        json.dump({"releaseTag": r"[ab]-(\d+)\.(\d+)\.(\d+)"}, stream)
+    expect("with the setting, each tag that it matches is a release", list(repository.release_tags(repo).values()), ["a-1.0.0", "b-2.0.0", "a-2.1.0", "b-3.0.0"])
+    git(repo, "switch", "-q", "-c", "product-b")
+    ours = commit(repo, "b-4.0.0")
+    git(repo, "switch", "-q", "main")
+    theirs = commit(repo, "a-4.0.0")
+    expect("two products with the same version each have a first release", [repository.first_release(repo, sha) for sha in (theirs, ours)], ["a-4.0.0", "b-4.0.0"])
+    commit(repo, "a-4.1.0")
+    expect("a later release of one of them is not the first one", repository.first_release(repo, theirs), "a-4.0.0")
+
+
 def main(work):
     repo = os.path.join(work, "repo")
     os.makedirs(repo)
@@ -115,6 +225,9 @@ def main(work):
         expect(f"the owner of {url}", repository.origin_owner(repo), "someone" if "someone" in url else "dbunit")
 
     expect("no tags, no releases", repository.release_tags(repo), {})
+    git(repo, "config", "tag.sort", "invalid-field")
+    expect("tags that Git cannot list stop the script", stops(repository.version_tags, repo), True)
+    git(repo, "config", "--unset", "tag.sort")
     expect("a folder that Git cannot read stops the check of the tags, as no tag would pass it",
            stops(repository.version_tags, os.path.join(work, "none")), True)
     expect("no releases, no next minor", repository.next_minor(repo), None)
@@ -151,7 +264,9 @@ def main(work):
     expect("the branch main of a fork is not the local main", repository.local_head(repo, of_fork), "")
     git(repo, "remote", "set-url", "origin", "https://github.com/them/dbunit-eclipse-plugin.git")
     expect("in a clone of that fork, it is", repository.local_head(repo, of_fork), unreleased)
+    check_settings(repo, unreleased)
     check_local_state(repo, first)
+    check_released(work)
 
     expect("a version", repository.parse_version("3.5.12"), (3, 5, 12))
     expect("other text is no version", [repository.parse_version(text) for text in ("3.5", "v2.6.*", "3.5.0-SNAPSHOT", None)],

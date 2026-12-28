@@ -1,11 +1,12 @@
 #!/bin/bash
 # Dry-runs the autosquash of the branch in a throwaway worktree and checks that it is safe:
 # no conflict, the squashed tip's tree equals the real tip's, and every commit that is not
-# squashed keeps its author, author date and message.
+# squashed keeps its author, author date and message. It also names the tags that the squash
+# leaves on the old commits, such as a pre-release.
 # usage: dryrun_autosquash.sh <repo> <work dir> [upstream]
 # The upstream defaults to the commit that the branch's own commits start from, and is printed
-# first, for the real squash to use: the newest release tag (a name with a version, as in
-# dbunit-3.5.4, v3.1.0, or 1.2.0) the branch grows from, when that tag is newer than the
+# first, for the real squash to use: the newest release tag (by the releaseTag setting, or
+# as in dbunit-3.5.4, v3.1.0, or 1.2.0) the branch grows from, when that tag is newer than the
 # branch's fork point from main, as for a minor's branch from a patch tag, and else that fork point. A squash onto main itself would replay the release commits of a branch that
 # grows from a tag, and would also move a branch that is behind main.
 # Leaves the squashed branch as dryrun-squash in <work dir>/dryrun so each rewritten fixup target can
@@ -46,6 +47,8 @@ fi
 echo "commits: $before -> $after"
 left=$(git rev-list --count --grep='^fixup! ' --grep='^amend! ' --grep='^squash! ' "$upstream..HEAD")
 echo "unsquashed fixup!/amend!/squash! commits left: $left"
+echo "tags that stay on the old commits (ask before the real squash):"
+git tag --merged "$tip" --no-merged HEAD | sed 's/^/  /'
 # Authors, dates and messages of the commits that were not squashed, compared by subject.
 git -C "$repo" log --format='%s%x09%an%x09%aI' "$upstream..$tip" | grep -v -E '^(fixup|amend|squash)! ' | sort > "$work/dryrun-before.txt"
 git log --format='%s%x09%an%x09%aI' "$upstream..HEAD" | sort > "$work/dryrun-after.txt"

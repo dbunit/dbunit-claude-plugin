@@ -1,8 +1,9 @@
 #!/bin/bash
 # Checks a rebuilt history against the old one before the branch moves, and again after:
 # the tree is equal, the base and every release tag are still ancestors, the commit count, the
-# commits per author, and which subjects are new or gone. It also lists commits whose author or
-# author date differ from the original commit with the same message.
+# commits per author, and which subjects are new or gone. It also lists the other tags that stay
+# on the old commits, and commits whose author or author date differ from the original commit with
+# the same message.
 # usage: verify_rewrite.sh <repo> <base> <old tip> <new tip>
 repo="$1"; base="$2"; old="$3"; new="$4"
 if [ -z "$new" ]; then
@@ -22,6 +23,7 @@ for t in $tags; do
     echo "release tag $t is no longer an ancestor"; fail=1
   fi
 done
+echo "other tags that stay on the old commits:"; git -C "$repo" tag --merged "$old" --no-merged "$new" | grep -vxF "$tags" | sed 's/^/  /'
 echo "commits: $(git -C "$repo" rev-list --count "$base..$old") -> $(git -C "$repo" rev-list --count "$base..$new")"
 echo "commits per author, old:"; git -C "$repo" shortlog -sn "$base..$old" | sed 's/^/  /'
 echo "commits per author, new:"; git -C "$repo" shortlog -sn "$base..$new" | sed 's/^/  /'

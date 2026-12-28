@@ -5,6 +5,7 @@ usage: test_dryrun_autosquash.py <empty work dir>
 Prints "every case behaves" and exits 0, or names the failing cases and exits 1. It runs
 dryrun_autosquash.sh with Git's bash, which on Windows is not the bash on the PATH.
 """
+import itertools
 import os
 import subprocess
 import sys
@@ -51,7 +52,7 @@ def main(work):
     fork = commit(repo, "feat: Start")
     git(repo, "switch", "-q", "-c", "work")
     released = commit(repo, "feat: Add a")
-    commit(repo, "feat: Add b")
+    later = commit(repo, "feat: Add b")
     commit(repo, "fixup! feat: Add b")
 
     def dry_run():
@@ -61,6 +62,13 @@ def main(work):
         facts = dict(line.split(": ", 1) for line in done.stdout.splitlines() if line.startswith(("upstream: ", "commits: ")))
         return facts.get("upstream"), facts.get("commits")
 
+    def left_behind():
+        """Returns the tags that the script names as those that stay on the old commits."""
+        done = subprocess.run([git_bash(), os.path.join(HERE, "dryrun_autosquash.sh"), repo, work], capture_output=True, text=True, encoding="utf-8")
+        lines = done.stdout.splitlines()
+        start = next((number for number, line in enumerate(lines) if line.startswith("tags that stay on the old commits")), None)
+        return None if start is None else [line.strip() for line in itertools.takewhile(lambda line: line.startswith("  "), lines[start + 1:])]
+
     expect("without a release tag, the fork point", dry_run(), (fork, "3 -> 2"))
     for tag in ("lib-1.1.0", "v1.1.0", "1.1.0"):
         git(repo, "tag", tag, released)
@@ -68,9 +76,17 @@ def main(work):
         git(repo, "tag", "-d", tag)
     git(repo, "tag", "v1.0.0", fork + "^{}")
     expect("a release at the fork point", dry_run(), ("v1.0.0", "3 -> 2"))
-    git(repo, "tag", "-d", "v1.0.0")
     git(repo, "tag", "archive/old-main-2026-12", released)
-    expect("a tag without a version is no release", dry_run(), (fork, "3 -> 2"))
+    expect("a tag without a version is no release", dry_run(), ("v1.0.0", "3 -> 2"))
+    expect("the squashed branch has the tags of the commits before the first change", left_behind(), [])
+    with open(os.path.join(repo, "a.txt"), "w", encoding="utf-8") as stream:  # without a file, the squash can give a commit its old hash
+        stream.write("a\n")
+    git(repo, "add", "a.txt")
+    commit(repo, "fixup! feat: Add a")
+    git(repo, "tag", "v1.1.0-rc1", later)
+    expect("the squash names the tags that stay on the old commits", left_behind(), ["archive/old-main-2026-12", "v1.1.0-rc1"])
+    git(repo, "tag", "-d", "v1.0.0")
+    expect("no dry run without a base, when no tag is a release", dry_run(), (None, None))
 
 
 if __name__ == "__main__":

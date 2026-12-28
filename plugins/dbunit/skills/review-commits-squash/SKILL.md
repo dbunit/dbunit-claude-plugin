@@ -32,6 +32,7 @@ The dbUnit repositories share this skill, but not their layout, tools, and rules
 * **Facts.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/range_facts.sh" . <base> <head>`. It stops on merge commits, a release tag inside the range, or a head already on main. It also lists:
   * the commits per author;
   * commits whose patch is already on a release branch, which stay as they are;
+  * other tags inside the range, such as a pre-release, which a rewrite leaves on the old commits: name them, and ask before you apply a group;
   * repeated subjects, whose commits you must address by SHA;
   * commits with an empty body, whose diff you must read to learn their topic.
 * **Numbering.** Number the commits by position in `git log --reverse <base>..<head>`, with 1 the oldest. Every round renumbers, so say which history a number belongs to, and write an older round's numbers as `o<n>`.
@@ -139,7 +140,7 @@ Report the Do set, its commit count before and after, the cross-author rows that
    * `git fetch <clone> <ref>`;
    * `bash "${CLAUDE_SKILL_DIR}/scripts/verify_rewrite.sh" . <base> <head> FETCH_HEAD`.
 
-   It must report an equal tree, the base and every release tag still ancestors, and the author counts you expect. It must also report no unchanged commit with a new author or date, and no leftover commit.
+   It must report an equal tree, the base and every release tag still ancestors, and the author counts you expect. It must also report no unchanged commit with a new author or date, and no leftover commit. It names the other tags that stay on the old commits: put them in the report, so that the maintainer can move or delete them.
 6. Move the branch with a compare-and-swap, so that a concurrent change by the maintainer is not overwritten: `git update-ref -m "squash <round>" refs/heads/<branch> <new> <head>`. The trees are equal, so the index and the working tree stay clean.
 7. **Update the doc.** Mark the applied rows `Done <sha>` and record the backup and the new tip. Every rebuild gives the commits after the first group new SHAs, so refresh every Done SHA in the doc for the new history.
 8. **Clean up.** Remove the clone's worktree and the clone. Keep the backup branches; the maintainer deletes them.
