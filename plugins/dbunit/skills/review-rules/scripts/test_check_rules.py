@@ -388,6 +388,20 @@ unknown_rule = subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo
 w(".claude/repository.json", '{"changelog": "CHANGELOG.md"}')
 other_changelog = run_moved()
 shutil.rmtree(os.path.join(repo, ".claude"))
+# ---- the other forms of a changes.xml that the Maven Changes Plugin reads
+NAMESPACE = ' xmlns="http://maven.apache.org/changes/2.0.0"'
+by_namespace = {}
+for name, namespace in (("2.0.0", NAMESPACE), ("1.0.0", NAMESPACE.replace("2.0.0", "1.0.0")), ("none", "")):
+    form = CX.replace(NAMESPACE, namespace)
+    g("checkout", "-q", "-B", f"namespace-{name}", base)
+    w("src/changes/changes.xml", form % (ACT % ("1", "Old one.") + ACT % ("2", "Old two.")))
+    commit("docs: Use another form\n\n* Use it.")
+    form_base = g("rev-parse", "HEAD").strip()
+    w("src/changes/changes.xml", form % ((ACT % ("3", "Above.")).replace('"fix"', '"change"') + ACT % ("1", "Old one.") + ACT % ("2", "Old two.")))
+    commit("docs: Record it\n\n* Record it.\n\nRefs: 3")
+    subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, form_base, "HEAD", "--json", os.path.join(root, f"form-{name}.json")], capture_output=True)
+    with open(os.path.join(root, f"form-{name}.json"), encoding="utf-8") as f:
+        by_namespace[name] = {rule: len(found) for rule, found in json.load(f)["hits"].items()}
 expected_bad = {"subject-format", "subject-type", "subject-scope", "subject-length", "subject-period",
     "subject-issue-number", "subject-imperative", "body-wrap", "bullet-dash", "bullet-period", "bullet-indent",
     "bullet-blank-line", "body-markdown", "body-filler", "footer-split", "footer-refs-format", "footer-order", "footer-session",
@@ -438,6 +452,8 @@ if "rules not checked, as moved has no doc/changes.xml, which the changelog sett
     problems.append(f"did not say that the file of the changelog setting is missing: {wrong_path}")
 if without_changelog != (set(), True) or other_changelog != (set(), True):
     problems.append(f"without a changes.xml, fired and said {without_changelog}, and with another kind of changelog {other_changelog}")
+if any(found != {"changes-xml-order": 1, "changes-xml-type": 1} for found in by_namespace.values()):
+    problems.append(f"fired by the namespace of the changes.xml: {by_namespace}")
 if module != expected_module:
     problems.append(f"fired in a module: {module}, expected {expected_module}")
 if bad.get("final-class") != 1:
