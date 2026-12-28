@@ -115,6 +115,8 @@ def main(work):
         expect(f"the owner of {url}", repository.origin_owner(repo), "someone" if "someone" in url else "dbunit")
 
     expect("no tags, no releases", repository.release_tags(repo), {})
+    expect("a folder that Git cannot read stops the check of the tags, as no tag would pass it",
+           stops(repository.version_tags, os.path.join(work, "none")), True)
     expect("no releases, no next minor", repository.next_minor(repo), None)
     first = commit(repo, "eclipse-plugin-1.0.0", "old-0.9.0", "v7.0.0-beta", "dbunit-7.0.0@12")
     patch = commit(repo, "eclipse-plugin-1.0.1")
@@ -126,6 +128,18 @@ def main(work):
     unreleased = commit(repo)
     expect("a commit's first release", [repository.first_release(repo, sha) for sha in (first, patch, tenth, unreleased)],
            ["eclipse-plugin-1.0.0", "eclipse-plugin-1.0.1", "eclipse-plugin-1.9.0", None])
+    git(repo, "switch", "-q", "-c", "later")
+    expect("a release from before the fork point is not the base of a branch", repository.branch_base(repo, commit(repo), "main"), unreleased)
+    git(repo, "switch", "-q", "main")
+
+    commit(repo, "v2.0.0")
+    commit(repo, "v2.1.0", "v2.1.1-rc1")
+    expect("releases with a v before the version", repository.release_tags(repo), {(2, 0, 0): "v2.0.0", (2, 1, 0): "v2.1.0"})
+    expect("their next minor has no v", repository.next_minor(repo), "2.2.0")
+    bare = commit(repo, "3.0.0", "20261227")
+    expect("releases that are only the version", repository.release_tags(repo), {(3, 0, 0): "3.0.0"})
+    expect("a commit's first release, only the version", repository.first_release(repo, bare), "3.0.0")
+    git(repo, "reset", "-q", "--hard", unreleased)
 
     git(repo, "update-ref", "refs/remotes/origin/main", first)
     git(repo, "branch", "topic", patch)

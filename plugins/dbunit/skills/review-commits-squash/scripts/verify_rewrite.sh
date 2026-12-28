@@ -16,7 +16,8 @@ else
   echo "tree equal: NO"; git -C "$repo" diff --stat "$old" "$new"; fail=1
 fi
 git -C "$repo" merge-base --is-ancestor "$base" "$new" && echo "base is an ancestor: yes" || { echo "base is an ancestor: NO"; fail=1; }
-for t in $(git -C "$repo" tag --list '*-[0-9]*.[0-9]*'); do
+tags=$(python -I -X utf8 "$(dirname "$0")/../../../scripts/dbunit_repository.py" tags "$repo") || { echo "could not read the release tags" >&2; exit 2; }
+for t in $tags; do
   if git -C "$repo" merge-base --is-ancestor "$t" "$old" && ! git -C "$repo" merge-base --is-ancestor "$t" "$new"; then
     echo "release tag $t is no longer an ancestor"; fail=1
   fi
