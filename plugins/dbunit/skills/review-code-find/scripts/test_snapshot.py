@@ -99,6 +99,14 @@ def maven_fails(work, repo, sha):
               maven_arguments(dest))
 
 
+def no_maven_wrapper(work, repo):
+    git(repo, "rm", "-q", "-f", "mvnw")
+    env = dict(os.environ, GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.org", GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.org")
+    git(repo, "commit", "-q", "-m", "no mvnw", env=env)
+    done = run([git_bash(), SCRIPT, repo, "HEAD", f"{work}/no-maven"], work)
+    check("a commit without a Maven wrapper stops the script, which says so", done.returncode == 1 and "has no Maven wrapper" in done.stderr, done.stderr)
+
+
 def argument_missing(work, repo, sha):
     done = run([git_bash(), SCRIPT, repo, sha], work)
     check("a call without a folder exits with 2", done.returncode == 2, done.returncode)
@@ -116,6 +124,7 @@ def main(work):
     maven_works(work, repo, works)
     maven_fails(work, repo, fails)
     argument_missing(work, repo, works)
+    no_maven_wrapper(work, repo)
     if FAILURES:
         print("\n".join(FAILURES))
         sys.exit(1)

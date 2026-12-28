@@ -5,7 +5,9 @@ javap = os.path.join(os.environ["JAVA_HOME"], "bin", "javap" + (".exe" if os.nam
 
 with zipfile.ZipFile(old_jar) as z:
     old_classes = sorted(n[:-6].replace("/", ".") for n in z.namelist()
-                         if n.endswith(".class") and n.startswith("org/dbunit/") and "module-info" not in n)
+                         if n.endswith(".class") and not n.startswith("META-INF/") and "module-info" not in n)
+if not old_classes:
+    sys.exit(f"{old_jar} has no classes to compare")
 
 def run_javap(cp, classes):
     result = {}
