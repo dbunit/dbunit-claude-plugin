@@ -33,17 +33,18 @@ It then reads each issue from GitHub (unless --offline) and checks:
     unless all its commits are docs, which need only the documentation label),
     or a type label all its commits' type gives; unexpected when an area,
     db, format, type or documentation label is one that no commit scope,
-    type, changed package or file name supports;
+    type, changed path, or file name supports; it never misses a label that
+    the repository does not have on GitHub;
   project: the issue is in the project of the repository with Status
     Done when delivered, In progress or In review when only on the branch;
   development: the issue links the pull request that merged its commits, or
     the branch or its open pull request when only on the branch; the fix for
     the open pull request is scripts/link_pr.py.
 
-The plugin's repos/<repository>.json holds the project's number and the labels
-of the commit scopes, changed packages, and file names. Without a project
-there and no --project, the script leaves out the project checks. Without the
-packages, it reports no area, db, or format label as unexpected.
+The settings of the repository hold the project's number and the labels of the
+commit scopes, changed paths, and file names. Without a project there and no
+--project, the script leaves out the project checks. Without the paths, it
+reports no area, db, or format label as unexpected.
 
 For each pull request an issue must be linked to that already has as many
 issues linked by hand as GitHub allows, it prints an ALERT line.
@@ -75,8 +76,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from link_pr import limit_alert  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import (changes_xml, github_repo, missing_changes_xml, parse_version, release_tags, script_facts,  # noqa: E402
-                               version_text)
+from dbunit_repository import (changes_xml, github_repo, missing_changes_xml, parse_version, release_tags, root_folder,  # noqa: E402
+                               script_facts, version_text)
 
 REFS = re.compile(r"^Refs:\s*(.+)$", re.MULTILINE)
 NUM = re.compile(r"#?(\d+)")
@@ -84,8 +85,8 @@ RELEASE = re.compile(r'<release\s+version="([^"]+)"(.*?)</release>', re.DOTALL)
 ACTION_ISSUE = re.compile(r'<action\b[^>]*\bissue="(\d+)"[^>]*>')
 SUBJECT = re.compile(r"^(?:(?:fixup|amend|squash)! )*(\w+)(?:\(([^)]*)\))?(!?):")
 
-# The path of a Java file below org/dbunit/, in any module.
-JAVA_FILE = re.compile(r"(?:.*/)?src/(?:main|test)/java/org/dbunit/(.*)")
+# The path of a Java file below the source folder, in any module.
+JAVA_FILE = re.compile(r"(?:.*/)?src/(?:main|test)/java/(.*)")
 AREA_PREFIXES = ("area: ", "db: ", "format: ", "goal: ")
 TYPE_LABELS = {"perf": "type: performance", "refactor": "type: refactor", "test": "type: test",
                "build": "type: build", "ci": "type: ci", "docs": "documentation"}
@@ -152,17 +153,19 @@ def commits(repo, rev_range):
 
 
 def file_labels(repo, sha, facts):
-    """Returns the labels a commit's changed files support: by package, and by file name.
+    """Returns the labels a commit's changed files support: by path, and by file name.
 
-    For the first pathLabels prefix that a Java file's path has, its label counts.
+    The first pathLabels prefix that a path has gives its label. With a rootPackage setting, that is the path of a
+    Java file below the folder of the package, in any module, and else the path of any file in the repository.
     """
+    package = root_folder(repo)
     names = [n for n in git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines() if n]
     labels = set()
     for name in names:
         java = JAVA_FILE.fullmatch(name)
-        if java:
-            labels.update([label for prefix, label in facts.get("pathLabels", [])
-                           if java.group(1).startswith(prefix)][:1])
+        path = name if not package else java.group(1)[len(package):] if java and java.group(1).startswith(package) else None
+        if path:
+            labels.update([label for prefix, label in facts.get("pathLabels", []) if path.startswith(prefix)][:1])
         labels.update(label for pattern, label in facts.get("nameLabels", []) if re.search(pattern, name))
         if name.startswith("src/site/"):
             labels.add("documentation")
@@ -276,9 +279,12 @@ def expected_labels(repo, entry_commits, facts):
     return any_of, sorted(required), sorted(allowed)
 
 
-def check_labels(entry, now):
-    """Returns the labels the issue misses and the labels that seem wrong for it."""
-    any_of, allowed = entry["labelsAnyOf"], set(entry["labelsAllowed"])
+def check_labels(entry, now, known=None):
+    """Returns the labels the issue misses and the labels that seem wrong for it.
+
+    known has the labels of the repository on GitHub: an issue cannot miss another one. None takes every label for known.
+    """
+    any_of, allowed = [label for label in entry["labelsAnyOf"] if known is None or label in known], set(entry["labelsAllowed"])
     labels = set(now["labels"])
     in_family = lambda label: label.startswith(DATASET_FAMILY) or label.startswith("area: dataset/")
     has_dataset_family = any(in_family(label) for label in labels)
@@ -289,9 +295,10 @@ def check_labels(entry, now):
         if not satisfied:
             missing.append(any_of[0] if len(any_of) == 1 else "one of " + ", ".join(any_of))
     elif TYPE_LABELS["docs"] not in entry["labelsRequired"] \
+            and (known is None or any(label.startswith(AREA_PREFIXES) for label in known)) \
             and not any(label.startswith(AREA_PREFIXES) for label in labels):
         missing.append("an area, db or format label")
-    missing.extend(label for label in entry["labelsRequired"] if label not in labels)
+    missing.extend(label for label in entry["labelsRequired"] if label not in labels and (known is None or label in known))
     unexpected = []
     for label in sorted(labels - allowed):
         if label in NEUTRAL_LABELS:
@@ -396,6 +403,15 @@ def fetch_project(owner, number):
             "options": {o["name"]: o["id"] for o in project["field"]["options"]}}
 
 
+def fetch_labels(gh_repo):
+    return set(gh("api", "--paginate", f"repos/{gh_repo}/labels?per_page=100", "--jq", ".[].name").splitlines())
+
+
+def named_labels(facts):
+    """Returns every label that the settings name."""
+    return {*facts.get("scopeLabels", {}).values(), *(label for name in ("pathLabels", "nameLabels") for _, label in facts.get(name, []))}
+
+
 def fetch_milestones(gh_repo):
     out = gh("api", "--paginate", f"repos/{gh_repo}/milestones?state=all&per_page=100",
              "--jq", ".[] | [.number, .title, .state] | @tsv")
@@ -452,7 +468,7 @@ def check_issue(entry, now, ctx):
     elif expected["type"] and now["type"] != expected["type"]:
         entry["typeNote"] = f"type {now['type']}, commits suggest {expected['type']}"
 
-    missing, unexpected = check_labels(entry, now)
+    missing, unexpected = check_labels(entry, now, ctx["labels"])
     if missing:
         problems.append("label missing: " + ", ".join(missing))
         edit.extend(f'--add-label "{label}"' for label in missing if not label.startswith(("one of", "an ")))
@@ -595,10 +611,14 @@ def main():
             branch_name = None
         ctx = {"gh_repo": args.gh_repo, "owner": owner, "branchName": branch_name,
                "branchPull": open_pull_for(args.gh_repo, branch_name) if branch_name else None,
+               "labels": fetch_labels(args.gh_repo),
                "project": fetch_project(owner, project_number) if project_number else None, "linkTargets": {},
                "commitPulls": fetch_commit_pulls(args.gh_repo, [c["sha"] for e in issues.values()
                                                                 for c in e["commits"] if c["bucket"] != "branch"])}
-        result["context"] = {k: v for k, v in ctx.items() if k not in ("commitPulls", "linkTargets")}
+        result["context"] = {k: v for k, v in ctx.items() if k not in ("commitPulls", "linkTargets", "labels")}
+        gone = sorted(named_labels(facts) - ctx["labels"])
+        if gone:
+            print(f"NOTE: the settings name labels that {args.gh_repo} does not have, so no issue misses them: {', '.join(gone)}")
         github = fetch_issues(args.gh_repo, list(issues), bool(project_number))
         milestones = fetch_milestones(args.gh_repo)
         for number, entry in issues.items():

@@ -340,6 +340,14 @@ def skipped_rules(repo):
     return setting
 
 
+def root_folder(repo):
+    """Returns the folder of the rootPackage setting below a source folder, such as org/dbunit/, or None without it."""
+    package = text_setting(repo, "rootPackage")
+    if package and not re.fullmatch(r"\w+(\.\w+)*", package):
+        sys.exit(f"the rootPackage setting {package!r} names no package")
+    return package.replace(".", "/") + "/" if package else None
+
+
 def build_workflow(repo):
     """Returns the file name of the workflow that builds every branch, or None when it is not clear.
 
