@@ -353,6 +353,15 @@ w("bundles/m/src/test/java/a/ModTest.java", "package a;\nclass ModTest\n{\n    @
 commit("test: Test the module\n\n* Test it.")
 module = run("module")
 expected_module = {"final-class": 1, "javadoc-missing": 1, "logger-first": 2, "test-method-name": 1, "no-test-change": 1}
+# ---- a CLAUDE.md that lists no types, and names its scopes without backticks
+g("checkout", "-q", "-B", "unlisted", base)
+w("CLAUDE.md", "- Commit Messages:\n  - **Scopes:** arch, pom, and more\n")
+commit("chore(arch): Name the scopes\n\n* Name them.")
+unlisted = run("unlisted")
+printed = subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, base, "unlisted"],
+                         capture_output=True, text=True, encoding="utf-8").stdout
+printed_skip = subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, base, "unlisted", "--skip", "subject-type"],
+                              capture_output=True, text=True, encoding="utf-8").stdout
 expected_bad = {"subject-format", "subject-type", "subject-scope", "subject-length", "subject-period",
     "subject-issue-number", "subject-imperative", "body-wrap", "bullet-dash", "bullet-period", "bullet-indent",
     "bullet-blank-line", "body-markdown", "body-filler", "footer-split", "footer-refs-format", "footer-order", "footer-session",
@@ -381,6 +390,12 @@ if unexpected:
     problems.append(f"unexpected on the bad branch: {unexpected}")
 if not any(h["where"].startswith(human_bump) for h in capital_hits):
     problems.append("subject-capital did not fire on a person's commit with Dependabot's message")
+if unlisted:
+    problems.append(f"fired where CLAUDE.md lists no types and scopes: {unlisted}")
+not_checked = "rules not checked, as CLAUDE.md at unlisted has no list for them: "
+for text, rules in ((printed, "subject-scope, subject-type"), (printed_skip, "subject-scope")):
+    if f"{not_checked}{rules}\n" not in text:
+        problems.append(f"did not say that it left out {rules}: {text}")
 if module != expected_module:
     problems.append(f"fired in a module: {module}, expected {expected_module}")
 if bad.get("final-class") != 1:

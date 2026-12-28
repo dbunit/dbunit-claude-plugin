@@ -7,7 +7,8 @@ working tree, so it works on any ref, a pull request head included, and is not f
 the CRLF working tree. Content rules look at added lines only, so legacy code does not
 drown the signal. Each hit is ERROR (breaks a written rule), WARN (a heuristic: judge it)
 or NOTE (leftover fixup!/amend!/squash! commits; ERROR with --strict, for a merge check).
-The commit types and scopes are read from CLAUDE.md at <head>. --skip leaves out rules that the
+The commit types and scopes are read from CLAUDE.md at <head>, where they are in backticks. Without
+such a list, the output says that it did not check them. --skip leaves out rules that the
 repository does not have, and the output names them. Main and test sources are found in every
 module of a multi-module repository. The line-ending rule reads the
 attributes at <head> with git check-attr --source, which needs git 2.40 or later.
@@ -20,11 +21,6 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
-DEFAULT_TYPES = ["feat", "fix", "docs", "refactor", "test", "build", "ci", "perf", "release"]
-DEFAULT_SCOPES = ["db2", "h2", "hsqldb", "mariadb", "mckoi", "mssql", "mysql", "netezza", "oracle",
-                  "postgresql", "ai", "annotations", "assertion", "pom", "log", "docker", "ci",
-                  "database", "dataset", "junit", "metadata", "resultset", "scripts", "site",
-                  "statement", "search", "util", "ant", "operation", "spring"]
 TRAILER_KEYS = ["BREAKING-CHANGE", "BREAKING CHANGE", "Refs", "Co-Authored-By", "Co-authored-by",
                 "Claude-Session", "Signed-off-by", "Reviewed-by", "Closes", "Fixes"]
 TRAILER_RE = re.compile(r"^(" + "|".join(re.escape(k) for k in TRAILER_KEYS) + r"): ")
@@ -79,8 +75,9 @@ def blob_lines(repo, ref, path):
 
 
 def types_and_scopes(repo, head):
+    """Returns the types and the scopes that CLAUDE.md lists, each empty without such a list."""
     lines = blob_lines(repo, head, "CLAUDE.md") or []
-    types, scopes = DEFAULT_TYPES, DEFAULT_SCOPES
+    types, scopes = [], []
     for line in lines:
         if "**Commit Types:**" in line:
             found = re.findall(r"`(\w+):`", line)
@@ -130,9 +127,9 @@ def check_subject(rep, where, subject, types, scopes):
     if not m:
         rep.add("ERROR", "subject-format", where, "not type(scope): Description")
         return None
-    if m.group("type") not in types:
+    if types and m.group("type") not in types:
         rep.add("ERROR", "subject-type", where, f"type '{m.group('type')}' is not in CLAUDE.md's list")
-    if m.group("scope") is not None and m.group("scope") not in scopes:
+    if scopes and m.group("scope") is not None and m.group("scope") not in scopes:
         rep.add("ERROR", "subject-scope", where, f"scope '{m.group('scope')}' is not in CLAUDE.md's list")
     if m.group("type") == "release" and m.group("scope") is not None:
         rep.add("ERROR", "release-scope", where, "a release commit takes no scope")
@@ -684,6 +681,9 @@ def main(argv):
     print(f"{len(commit_list)} commits, {len(status)} files, {base}..{head}")
     if rep.skipped:
         print(f"rules left out: {', '.join(sorted(rep.skipped))}")
+    unlisted = {rule for rule, listed in (("subject-scope", scopes), ("subject-type", types)) if not listed} - rep.skipped
+    if unlisted:
+        print(f"rules not checked, as CLAUDE.md at {head} has no list for them: {', '.join(sorted(unlisted))}")
     for rule in sorted(rep.hits, key=lambda r: ({"ERROR": 0, "WARN": 1, "NOTE": 2}[rep.levels[r]], r)):
         level = rep.levels[rule]
         counts[level] += len(rep.hits[rule])
