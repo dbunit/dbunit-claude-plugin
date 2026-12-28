@@ -34,7 +34,7 @@ claude --plugin-dir <this folder>/plugins/dbunit
 - Make assumptions and proceed without asking for confirmation on routine changes. If an action is destructive (e.g., deleting files), pause and ask.
 - The `CLAUDE.md` files of `dbunit-extension`, `dbunit-maven-plugin`, `dbunit-eclipse-plugin`, and `dbunit-claude-plugin` share their common rules: branches, writing, commits, commit messages, and GitHub.  When one of these changes here, offer the same change for the other three.
 - Before changing a skill, read "Change a skill" in `README.md`: it says where each kind of fact belongs, and what to update and test with the change.
-- Keep every skill working in all dbUnit repositories.  Put a fact about one repository in `plugins/dbunit/repos/`, not in a skill or a script.
+- Keep every skill working in all dbUnit repositories.  Put a fact about one repository in `plugins/dbunit/repos/`, not in a skill or a script.  A repository outside dbUnit has its settings in its own `.claude/repository.json`.
 - A skill applies the rules of the `CLAUDE.md` of the repository it runs in.  When a rule changes there, check whether a skill, a script, or a checklist here states it too.
 
 ## Style Rules

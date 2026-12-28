@@ -5,7 +5,8 @@
 # with an empty body.
 # usage: range_facts.sh <repo> <base> <head>
 # Exit code 1 means a STOP line was printed.
-# A release tag names a version, as in dbunit-3.5.4, v3.1.0, or 1.2.0.
+# dbunit_repository.py says which tags are releases. The script names any other tag in the range and
+# goes on: a rewrite leaves it on the old commit.
 repo="$1"; base="$2"; head="$3"
 if [ -z "$head" ]; then
   echo "usage: range_facts.sh <repo> <base> <head>" >&2
@@ -40,6 +41,8 @@ for rb in $(git -C "$repo" for-each-ref --format='%(refname:short)' 'refs/heads/
     echo "  $rb: $(git -C "$repo" log -1 --format='%h %s' "$s")"
   done
 done
+echo "other tags inside the range (ask before a rewrite, which leaves them on the old commits):"
+git -C "$repo" tag --merged "$h" --no-merged "$b" | grep -vxF "$tags" | sed 's/^/  /'
 echo "repeated subjects (address these commits by SHA, never by subject):"
 git -C "$repo" log --format='%s' "$b..$h" | sort | uniq -d | sed 's/^/  /'
 echo "commits with an empty body (read their diff to learn the topic):"
