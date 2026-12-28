@@ -29,16 +29,21 @@ if ! (set -o pipefail; git archive HEAD | tar -x -C "$dest"); then
   echo "could not copy the files of $repo to $dest, so no check ran" >&2
   exit 1
 fi
-# overlay modified files; a file deleted in the working tree is deleted in the copy too
-git diff --name-only HEAD | while read -r f; do
-  if [ -f "$f" ]; then
-    mkdir -p "$dest/$(dirname "$f")"
-    cp "$f" "$dest/$f"
-  else
-    rm -f "$dest/$f"
-  fi
-done
-echo "copy of $(git rev-parse --short HEAD) plus $(git diff --name-only HEAD | wc -l) changed files" > "$status"
+# overlay modified files; a file that the working tree deleted, or that Git no longer tracks, is deleted in the copy too
+# without -z, Git quotes a name that is not ASCII, and no file has the quoted name; with renames, it leaves out the old name
+# the deleted files first: where a name can have either case, as on Windows, the new name of a file can be the old one in another case
+# with ./ in front, a name that starts with a dash is no option
+# tar copies a link as a link, where cp would write into the file that the link of the copy points to, and it keeps the mode of a file
+if ! (set -o pipefail
+  git diff --name-only --no-renames --diff-filter=D -z HEAD | while IFS= read -r -d '' f; do
+    cd "$dest" && rm -rf "./$f" || exit 1
+    rmdir -p "$(dirname "./$f")" 2> /dev/null || true  # an empty folder goes too, as a file can have its name now
+  done &&
+  git diff --name-only --no-renames --diff-filter=d -z HEAD | tar --null --no-recursion -T - -cf - | tar -x -C "$dest"); then
+  echo "could not copy the changed files of $repo to $dest, so no check ran" >&2
+  exit 1
+fi
+echo "copy of $(git rev-parse --short HEAD) plus $(git diff --name-only --no-renames HEAD | wc -l) changed files" > "$status"
 cd "$dest" || exit 1
 for step in "$@"; do
   label="${step%%=*}"
