@@ -76,7 +76,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from link_pr import limit_alert  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import (changes_xml, default_branch, github_repo, missing_changes_xml, parse_version, release_tags, root_folder,  # noqa: E402
+from dbunit_repository import (changes_xml, default_branch, github_repo, milestone_version, missing_changes_xml, parse_version, release_tags, root_folder,  # noqa: E402
                                script_facts, version_text)
 
 REFS = re.compile(r"^Refs:\s*(.+)$", re.MULTILINE)
@@ -245,7 +245,7 @@ def released_before(milestone, since_version):
     """Tells whether a milestone is a release at or before the base, or a legacy title such as v2.6.*."""
     if not milestone:
         return False
-    version = parse_version(milestone)
+    version = milestone_version(milestone)
     if version is None:
         return True
     return version <= since_version
@@ -622,9 +622,13 @@ def main():
             print(f"NOTE: the settings name labels that {args.gh_repo} does not have, so no issue misses them: {', '.join(gone)}")
         github = fetch_issues(args.gh_repo, list(issues), bool(project_number))
         milestones = fetch_milestones(args.gh_repo)
+        # Sorted so that 3.1.0 wins over v3.1.0 when the repository has both.
+        titles = {version_text(milestone_version(t)): t for t in sorted(milestones, reverse=True) if milestone_version(t)}
         for number, entry in issues.items():
             now = github.get(number, {"kind": "missing"})
             entry["github"] = now
+            wanted = entry["expected"]["milestone"]
+            entry["expected"]["milestone"] = titles.get(wanted, wanted)
             if entry["where"] == "changes.xml only":
                 entry["problems"], entry["fixes"] = ["in changes.xml, but no commit in scope references it"], []
                 continue
@@ -639,7 +643,7 @@ def main():
         released = {s["version"] for s in ranges if s["bucket"].startswith("tag:")}
         in_scope = set() if args.issue else released | {next_minor, ships_in}
         for title in sorted(in_scope, key=parse_version):
-            milestone = milestones.get(title)
+            milestone = milestones.get(titles.get(title, title))
             if not milestone:
                 result["milestones"].append({"title": title, "problem": "no such milestone"})
                 continue
