@@ -76,6 +76,31 @@ def find_branch(repo, runs, head, error=None):
     return [run["id"] for run in picked], note or ""
 
 
+def find_sha(repo, runs, sha, answers, error="gh: Server Error (HTTP 502)"):
+    """Returns the reasons of the note for a commit of the branch that the caller names. GitHub has the answers, and else the error."""
+
+    def gh(*args):
+        if args[1] not in answers:
+            raise RuntimeError(error)
+        return answers[args[1]] + "\n"
+
+    find(repo, runs, "")
+    ci_summary.gh = gh
+    return ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml", "sha": sha, "branch": "work"}, repo)[1].split(" Showing")[0]
+
+
+def find_head(repo, runs):
+    """Returns the note for the commit and the branch of the checkout, which the script takes without a commit, a branch, or a pull request.
+    GitHub does not have the commit."""
+
+    def gh(*_):
+        raise RuntimeError("gh: No commit found for SHA: x (HTTP 422)")
+
+    find(repo, runs, "")
+    ci_summary.gh = gh
+    return ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml"}, repo)[1]
+
+
 def summarise(repo, work, run, job="compile-and-unit-test", conclusion="success"):
     """Returns what the script prints for one run, named by its id, with one job."""
     ci_summary.gh = lambda *args: json.dumps(run)
@@ -96,6 +121,15 @@ def main(work):
         git(repo, "config", key, value)
     with open(os.path.join(repo, "database-profiles.txt"), "w", encoding="utf-8", newline="\n") as stream:
         stream.write("h2-1-4\n")
+    workflows = os.path.join(repo, ".github", "workflows")
+    os.makedirs(workflows)
+
+    def workflow(name, text):
+        with open(os.path.join(workflows, name), "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+
+    workflow("build-any-branch.yml", "on:\n  pull_request:\n    paths-ignore:\n      - 'x'\n  push:\n    # Branches only.\n    branches: ['**']\n"
+                                     "    paths-ignore:\n      - 'src/site/**'\n      # Docs\n      - \"**/*.adoc\"\n\n      - '**/*.md'\n\npermissions: {}\n")
     code = commit(repo, "src/main/java/A.java")
     docs = commit(repo, "src/site/site.xml", "README.md", "docs/designs/a.adoc")
     more = commit(repo, "src/main/java/B.java", "README.md")
@@ -110,17 +144,77 @@ def main(work):
 
     ids, note = find(repo, [run_of(1, code), run_of(3, docs, "pull_request", "skipped")], docs)
     expect("a head that changes only docs takes the run of the commit before", ids, [1])
-    expect("its note says that the run tested the same code", "Only docs differ" in note, True)
+    expect("its note says that the run tested the same code", "Only files that the workflow ignores differ" in note, True)
+    expect("its note names what the workflow ignores", "that change only some files (src/site/**, **/*.adoc, **/*.md), another filter" in note, True)
 
     ids, note = find(repo, [run_of(1, code), run_of(3, more, "pull_request", "skipped")], more)
     expect("a head that changes code takes the newest run there is", ids, [1])
     expect("its note names the code that the run did not test",
-           "1 other file differs" in note and "src/main/java/B.java" in note, True)
+           "1 file that the workflow does not ignore at both commits differs" in note and "src/main/java/B.java" in note, True)
+    workflow("build-any-branch.yml", "on:\n  push:\n    paths-ignore: ['src/**', '.github/**']\n")
+    expect("a workflow that only the checkout has does not change the note", find(repo, [run_of(1, code)], more)[1], note)
+    wider = commit(repo, "src/main/java/B.java")
+    git(repo, "reset", "-q", "--hard", more)
+    for case, ran, sha, ignored in (("more", more, wider, "src/**, .github/**"), ("fewer", wider, more, "src/site/**, **/*.adoc, **/*.md")):
+        note = find(repo, [run_of(1, ran)], sha)[1]
+        expect(f"a commit whose workflow ignores {case} files than that of the run is not tested when only one of the two ignores what differs",
+               f"so the run did not test {sha[:9]}." in note, True)
+        expect(f"the note names what the workflow of the commit ignores, {case} files than that of the run", f"only some files ({ignored})" in note, True)
 
     expect("a branch whose head has a run needs no note", find_branch(repo, [run_of(1, code)], code), ([1], ""))
     ids, note = find_branch(repo, [run_of(1, code)], docs)
     expect("a branch whose head changes only docs takes the run of the commit before", ids, [1])
-    expect("and says so, as for a pull request", "Only docs differ" in note, True)
+    expect("and says so, as for a pull request", "Only files that the workflow ignores differ" in note, True)
+    expect("it does not call a commit that GitHub named not pushed", "not pushed" in note, False)
+    note = find_head(repo, [dict(run_of(1, code), head_branch="main")])
+    expect("the newest commit of the checkout can lack a push", ": GitHub does not have the commit, so it is not pushed. " in note, True)
+
+    note = find(repo, [run_of(1, more)], docs)[1]
+    expect("a commit before the one with the run can have come with the same push",
+           "another filter of it left the push out, or a newer commit came with the same push, which starts a run only for its newest commit. " in note, True)
+
+    filters = "the workflow ignores pushes that change only some files (src/site/**, **/*.adoc, **/*.md), another filter of it left the push out, "
+    skips = "its message has {}, so GitHub starts no run for a push of it. "
+    together = "a newer commit came with the same push, which starts a run only for its newest commit."
+    late, unsure = filters + "the run did not start yet, or " + together, " GitHub did not say whether it has the commit, so any of these reasons is possible."
+    unknown = "gh: No commit found for SHA: x (HTTP 422)"
+    absent, message = "e" * 40, {f"repos/o/r/commits/{'e' * 40}": "Jeff Jensen\ndocs: Record an update"}
+
+    def compared(sha, answer):
+        return {f"repos/o/r/compare/{sha}...{code}": answer}
+
+    for case, answers, error, reason in (
+            ("when GitHub has the commit in the history of that of the run", message | compared(absent, "ahead"), "", filters + "or " + together),
+            ("when GitHub has it the other way round", message | compared(absent, "behind"), "", late),
+            ("from before a rewrite of the branch", message | compared(absent, "diverged"), "", late),
+            ("without a common ancestor", message, "gh: No common ancestor between x and y. (HTTP 404)", late),
+            ("when it is the newest of the branch", message | {"repos/o/r/commits/heads/work": absent}, "", filters + "or the run did not start yet."),
+            ("that GitHub does not have", {}, unknown, "GitHub does not have the commit, so it is not pushed."),
+            ("when GitHub gives only its message", message, "gh: Server Error (HTTP 502)", late),
+            ("when GitHub does not answer", {}, "gh: Server Error (HTTP 502)",
+             filters + "the run did not start yet, the commit is not pushed, or " + together + unsure)):
+        expect(f"the note gives the reasons that fit a commit that is not in the checkout, {case}",
+               find_sha(repo, [run_of(1, code)], absent, answers, error), f"No run for {absent[:9]}: {reason}")
+    expect("GitHub also compares a commit of the checkout with one that only GitHub has",
+           find_sha(repo, [run_of(1, absent)], docs, {f"repos/o/r/compare/{docs}...{absent}": "ahead"}), f"No run for {docs[:9]}: {filters}or {together}")
+    before = git(repo, "commit-tree", f"{docs}^{{tree}}", "-p", code, "-m", "docs: Say it in another way")
+    for case, sha, ran in (("from before a rewrite", before, more), ("after that of the run", docs, code)):
+        for has, answers, error, reason in (("has", {f"repos/o/r/commits/{sha}": "Jeff Jensen\ndocs: Change"}, "gh: Not Found (HTTP 404)", late),
+                                            ("does not have", {}, unknown, "GitHub does not have the commit, so it is not pushed.")):
+            expect(f"the note gives the reasons that fit a commit of the checkout, {case}, that GitHub {has}",
+                   find_sha(repo, [run_of(1, ran)], sha, answers, error), f"No run for {sha[:9]}: {reason}")
+    for case, author, message, reason in (
+            ("with [skip ci] in its message", "github-actions[bot]", "docs: Record an update [skip ci]", skips.format("[skip ci]")),
+            *((f"with {word}, which skips the run too", "Jeff Jensen", f"{word} docs: Record an update", skips.format(word))
+              for word in ("[ci skip]", "[no ci]", "[skip actions]", "[actions skip]")),
+            ("with the trailer that skips the run", "Jeff Jensen", "docs: Record an update\n\n\nskip-checks: true", skips.format("skip-checks: true")),
+            ("with the trailer without a space", "Jeff Jensen", "docs: Record an update\n\n\nskip-checks:true", skips.format("skip-checks:true")),
+            ("that only speaks of the trailer", "Jeff Jensen", "docs: Say what this does:\n\nskip-checks: true\n\nIt skips the run.", filters + "or the run did not start yet. "),
+            ("whose last line ends like the trailer", "Jeff Jensen", "docs: Explain skip-checks: true", filters + "or the run did not start yet. "),
+            ("that a workflow pushed", "github-actions[bot]", "docs: Record an update", filters + "another workflow pushed it with a token that starts no run, or the run did not start yet. "),
+            ("of Dependabot, whose pushes start a run", "dependabot[bot]", "docs: Record an update", filters + "or the run did not start yet. ")):
+        sha = git(repo, "-c", f"user.name={author}", "commit-tree", f"{more}^{{tree}}", "-p", more, "-m", message)
+        expect(f"the note gives the reasons that fit a commit {case}", find(repo, [run_of(1, code)], sha)[1].split("Showing")[0], f"No run for {sha[:9]}: {reason}")
     gone = find_branch(repo, [run_of(1, code)], None, "gh: No commit found for SHA: heads/work (HTTP 422)")
     expect("a branch that the repository does not have shows its newest run, and says so", gone,
            ([1], f"o/r has no branch work: someone deleted it, or a fork has it. Showing the newest run of work, for {code[:9]}."))
@@ -138,6 +232,21 @@ def main(work):
 
     _, note = find(repo, [run_of(1, "0" * 40)], docs)
     expect("the note says when a commit is not in the checkout", "lacks one of the two commits" in note, True)
+    newest = "f" * 40
+    answers = {"repos/o/r/commits/heads/work": newest, f"repos/o/r/commits/{newest}": "github-actions[bot]\ndocs: Record an update [skip ci]\n"}
+
+    def gh(*args):
+        if args[1] not in answers:
+            raise RuntimeError("gh: Server Error (HTTP 502)")
+        return answers[args[1]]
+
+    for case, reason in (("takes the message of a commit that is not in the checkout from GitHub", skips.format("[skip ci]")),
+                         ("gives the general reasons when GitHub does not give the message", filters + "or the run did not start yet. ")):
+        find(repo, [run_of(1, code)], "")
+        ci_summary.gh = gh
+        _, note = ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml", "branch": "work"}, repo)
+        expect(f"the note {case}", note.split("Showing")[0], f"No run for {newest[:9]}: {reason}")
+        answers.pop(f"repos/o/r/commits/{newest}", None)
 
     ids, note = find(repo, [run_of(1, code, "workflow_dispatch", workflow="check-site.yml")], docs)
     expect("another workflow falls back to the newest run of the branch too", ids, [1])
@@ -159,10 +268,130 @@ def main(work):
     printed = summarise(repo, work, run_of(1, code, workflow="lint-workflows.yml"), "actionlint")
     expect("a run of another workflow misses no profile", "MISSING" in printed, False)
     expect("a run of the build with the ref in its path is still one of the build",
-           ci_summary.is_build({"path": ".github/workflows/build-any-branch.yml@refs/heads/main"}), True)
+           ci_summary.is_build({"path": ".github/workflows/build-any-branch.yml@refs/heads/main"}, repo), True)
+    every = "build-any-branch-with-all-dbs.yml"
+    os.remove(os.path.join(workflows, "build-any-branch.yml"))
+    for case, present in (("no build workflow", ()), ("two build workflows", ("build-any-branch.yml", every))):
+        for name in present:
+            workflow(name, f"on:\n  push:\n    paths-ignore: ['{name}/**']\n")
+        expect(f"with {case} in the checkout, the start of the name says which run is one of the build",
+               [ci_summary.is_build(run_of(1, code, workflow=name), repo) for name in (every, "lint-workflows.yml")], [True, False])
+        expect(f"with {case} in the checkout, a run that lacks a profile's job is told", "MISSING" in summarise(repo, work, run_of(1, code, workflow=every)), True)
+    _, note = find(repo, [run_of(1, code, workflow=f"{every}@refs/heads/main")], commit(repo, "README.md"))
+    expect("the note names what the workflow of the run ignores", (f"{every}/**" in note, "build-any-branch.yml/**" in note), (True, False))
+    os.remove(os.path.join(workflows, every))
     printed = summarise(repo, work, run_of(1, code, conclusion="failure"), "ITs", "skipped")
     expect("ITs skipped with the job they need miss no profile", "MISSING" in printed, False)
     expect("but the summary says that they did not run", "NOT RUN" in printed, True)
+
+    workflow("ci.yml", "on:\n  push:\n    branches: [main]\n  pull_request:\n    paths-ignore: [a]\n")
+    os.makedirs(os.path.join(repo, ".claude"))
+    with open(os.path.join(repo, ".claude", "repository.json"), "w", encoding="utf-8") as stream:
+        stream.write('{"workflow": "ci.yml"}')
+    expect("the build is the workflow that the setting names",
+           [ci_summary.is_build(run_of(1, code, workflow=name), repo) for name in ("ci.yml", "build-any-branch.yml")], [True, False])
+    built = commit(repo, "README.md")
+    newer = commit(repo, "README.md", "src/site/site.xml", "docs/designs/a.adoc")
+    ids, note = find(repo, [run_of(1, built, workflow="ci.yml")], newer)
+    expect("a workflow that ignores nothing gives no such reason",
+           f"No run for {newer[:9]}: a filter of the workflow left the push out or the run did not start yet. " in note, True)
+    expect("and every file that differs counts", "3 files that the workflow does not ignore at both commits differ" in note, True)
+    workflow("ci.yml", "on:\n  push:\n    paths-ignore: ['docs/*', \"**/README.md\", a.txt]\n")
+    ignored = ci_summary.ignored_paths(repo, "ci.yml", commit(repo, "README.md"))
+    expect("the script reads a list on one line too", ignored, ["docs/*", "**/README.md", "a.txt"])
+    for case, text in (("a comment at the start of a line", "on:\n  push:\n# Docs\n    paths-ignore:\n# Site\n      - 'docs/*'\n      - 'a#b.txt' # Text\n"),
+                       ("a comment after the key", "on:\n  push: # All\n    paths-ignore: # Docs\n      - 'docs/*'\n      - 'a#b.txt'\n"),
+                       ("an anchor", "on:\n  push:\n    paths-ignore: &docs\n      - 'docs/*'\n      - 'a#b.txt'\n  pull_request:\n    paths-ignore: *docs\n"),
+                       ("a list in brackets on more lines", "on:\n  push:\n    paths-ignore: [\n      'docs/*',\n      'a#b.txt'\n    ]\n"),
+                       ("line ends of Windows", "on:\r\n  push:\r\n    paths-ignore:\r\n      - 'docs/*'\r\n      - 'a#b.txt'\r\n"),
+                       ("a last line that does not end", "jobs: {}\non:\n  push:\n    paths-ignore:\n      - 'docs/*'\n      - 'a#b.txt'")):
+        workflow("forms.yml", text)
+        expect(f"the script reads a list with {case} too", ci_summary.ignored_paths(repo, "forms.yml", commit(repo, "README.md")), ["docs/*", "a#b.txt"])
+    job = "jobs:\n  push:\n    steps:\n      - run: |\n          cat > other.yml <<EOF\n          paths-ignore:\n            - lib\n          EOF\n"
+    for case, text, wanted in (("a job named push is not the push event", "on: [push]\n" + job, []),
+                               ("nor is one above the events", job + "on:\n  push:\n    paths-ignore: ['docs/*']\n", ["docs/*"]),
+                               ("the key of the events can have quotes", "'on':\n  push:\n    paths-ignore: ['docs/*']\n" + job, ["docs/*"]),
+                               ("the quotes can be double ones", '"on":\n  push:\n    paths-ignore: [\'docs/*\']\n' + job, ["docs/*"]),
+                               ("a bracket in quotes does not end a list", "on:\n  push:\n    paths-ignore: ['docs/*', 'src/[ab]/*', \"[c]/*\", d]\n",
+                                ["docs/*", "src/[ab]/*", "[c]/*", "d"]),
+                               ("nor does the other quote end a pattern", "on:\n  push:\n    paths-ignore: [\"**/*'*/**\", '*\"*/**']\n", ["**/*'*/**", '*"*/**']),
+                               ("nor in a list of lines", "on:\n  push:\n    paths-ignore:\n      - \"**/*'*/**\"\n", ["**/*'*/**"]),
+                               ("two apostrophes in single quotes are one", "on:\n  push:\n    paths-ignore: ['*''s/**']\n", ["*'s/**"]),
+                               ("a pattern on a line of its own needs no quotes for a comma, a bracket, or a quote",
+                                "on:\n  push:\n    paths-ignore:\n      - docs/a,b/**\n      - src/[ab]/*\n      - lib/*'s/**\n",
+                                ["docs/a,b/**", "src/[ab]/*", "lib/*'s/**"]),
+                               ("a list with a pattern that the script cannot read whole gives None", "on:\n  push:\n    paths-ignore:\n      - docs/** a/b\n      - lib\n", None),
+                               ("so does one with a second dash", "on:\n  push:\n    paths-ignore:\n      - docs/** - b\n", None),
+                               ("so does one with an escape", "on:\n  push:\n    paths-ignore:\n      - lib\n      - \"docs\\/*\"\n", None),
+                               ("so does one with a pattern that goes on in the next line", "on:\n  push:\n    paths-ignore:\n      - docs/**\n        a\n", None),
+                               ("so does one whose next line has a dash", "on:\n  push:\n    paths-ignore:\n      - docs/**\n        - a\n", None),
+                               ("so does one with a sign of YAML before a pattern", "on:\n  push:\n    paths-ignore:\n      - lib\n      - !docs/a\n", None),
+                               ("so does one in brackets", "on:\n  push:\n    paths-ignore: [docs/a b/**, lib]\n", None),
+                               ("so does one with a # right after a comma", "on:\n  push:\n    paths-ignore: [\n      docs/**,#lib/**, src/**\n    ]\n", None),
+                               ("so does one with a dash on a line of its own", "on:\n  push:\n    paths-ignore:\n    - 'docs/**'\n    -\n      '!docs/a.py'\n", None),
+                               ("a comma can end a list", "on:\n  push:\n    paths-ignore: ['docs/*',]\n", ["docs/*"]),
+                               ("a list can have the indent of its key", "on:\n  push:\n    paths-ignore:\n    - 'docs/*'\n    branches: [main]\n", ["docs/*"]),
+                               ("an input named push is not the push event", "on:\n  workflow_dispatch:\n    inputs:\n      push:\n        paths-ignore: [lib]\n  push:\n    paths-ignore: ['docs/*']\n", ["docs/*"]),
+                               ("nor is a text the filter", "on:\n  push:\n    a: |\n      paths-ignore:\n        - lib\n    paths-ignore: ['docs/*']\n", ["docs/*"]),
+                               ("a key can have a space before its colon", "on :\n  push :\n    paths-ignore : ['docs/*']\n", ["docs/*"]),
+                               ("a filter of events in braces gives None", "on: {push: {paths-ignore: ['docs/*']}}\n", None),
+                               ("one of a push in braces gives None", "on:\n  push: {paths-ignore: ['docs/*']}\n", None),
+                               ("a push that is an alias gives None", "on:\n  pull_request: &all\n    paths-ignore: ['docs/*']\n  push: *all\n", None),
+                               ("so does a filter after an anchor", "on:\n  push:\n    &docs paths-ignore: ['docs/*']\n", None),
+                               ("braces without a filter ignore nothing", "on: {push: {branches: [main]}}\n", []),
+                               ("a filter of only pull requests is none for pushes", "on:\n  push:\n  pull_request:\n    paths-ignore: [lib]\n", []),
+                               ("nor is it one without a push event", "on:\n  pull_request:\n    paths-ignore: [lib]\n", [])):
+        workflow("events.yml", text)
+        expect(case, ci_summary.ignored_paths(repo, "events.yml", commit(repo, "README.md")), wanted)
+    expect("a workflow that the commit does not have ignores nothing known", ci_summary.ignored_paths(repo, "gone.yml", "HEAD"), [])
+    expect("a pattern matches as on GitHub",
+           [path for path in ("docs/a.md", "docs/b/a.md", "README.md", "x/README.md", "xREADME.md", "a.txt", "b/a.txt", "axtxt")
+            if any(ci_summary.matches(pattern, path) for pattern in ignored)], ["docs/a.md", "README.md", "x/README.md", "a.txt"])
+    expect("a wildcard that the script does not know is no plain text",
+           [pattern for pattern, path in (("*.jsx?", "page.jsx?"), ("v1+/*", "v1+/a.py"), ("src/[ab]/*", "src/[ab]/a.py"))
+            if ci_summary.matches(pattern, path)], [])
+    expect("a pattern with ! takes a file back out, wherever it is in the list",
+           [ci_summary.is_ignored(patterns, "docs/a.py") for patterns in (
+               ["docs/**"], ["docs/**", "!docs/*.py"], ["!docs/*.py", "docs/**"], ["docs/**", "!docs/*.py", "docs/a.*"], ["docs/**", "!*.py"], ["!docs/b.py"])],
+           [True, False, False, False, True, False])
+    expect("a pattern that the script cannot judge leaves open what it can change",
+           [ci_summary.is_ignored(patterns, "docs/a.py") for patterns in (
+               ["docs/**", "!lib/[ab]/*"], ["docs/**", r"!lib/\*b/*"], ["docs/[ab]*"], ["docs/[ab]*", "docs/**"], ["docs/[ab]*", "!docs/*.py"], None)],
+           [None, None, None, True, False, None])
+    workflow("build-any-branch.yml", "on:\n  push:\n    paths-ignore: ['**', '!src/**']\n")
+    built = commit(repo, "src/main/java/B.java")
+    for name, tested in (("README.md", True), ("src/main/java/B.java", False)):
+        head = commit(repo, name)
+        expect(f"a run did not test a file that the workflow takes back out, with a change of {name}",
+               "so the run tested the same code" in ci_summary.coverage(repo, built, head, "build-any-branch.yml"), tested)
+        built = head
+
+    def noted(ran, newest, *names):
+        """Returns what the note says of two commits, by the paths-ignore that the workflow has at each, when these files differ between them."""
+        workflow("build-any-branch.yml", f"on:\n  push:\n    paths-ignore: {ran}\n")
+        built = commit(repo, "README.md")
+        workflow("build-any-branch.yml", f"on:\n  push:\n    paths-ignore: {newest}\n")
+        return ci_summary.coverage(repo, built, commit(repo, *names), "build-any-branch.yml")
+
+    plain, unread, unsure = "['docs/**']", "docs/**", "['docs/[a-z]*']"
+    for case, listed in (("the filter", unread), ("a pattern", unsure)):
+        said = noted(listed, listed, "docs/a.md")
+        expect(f"the note says when the script could not read {case}",
+               "could not read every pattern in the paths-ignore of build-any-branch.yml" in said and "docs/a.md" in said, True)
+    same = git(repo, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "docs: Say it in another way")
+    expect("a commit without a change needs no filter", "so the run tested the same code" in ci_summary.coverage(repo, "HEAD", same, "build-any-branch.yml"), True)
+    for ran, newest in ((plain, unread), (unread, plain)):
+        expect(f"a file that one of the two filters does not ignore is enough: {ran} and {newest}",
+               "so the run did not test" in noted(ran, newest, "src/main/java/B.java"), True)
+    for ran, newest in (("['**']", unread), (unread, "['**']")):
+        expect(f"a file that only one of the two filters surely ignores is not tested for sure: {ran} and {newest}",
+               "could not read every pattern" in noted(ran, newest, "docs/a.md"), True)
+    expect("the note counts the workflow and the code, and not the file that the script cannot judge",
+           noted(plain, unread, "docs/a.md", "src/main/java/B.java").startswith("2 files that the workflow does not ignore"), True)
+    workflow("build-any-branch.yml", "on:\n  push:\n    paths-ignore: [\"**/*'*/**\"]\n")
+    built = commit(repo, "README.md")
+    expect("a run did not test a file that only a part of a pattern covers",
+           "so the run tested the same code" in ci_summary.coverage(repo, built, commit(repo, "src/main/java/B.java"), "build-any-branch.yml"), False)
 
     extension = "Unresolveable build extension: Plugin org.example:plugin:1.0 or one of its dependencies could not be resolved:"
     causes, _, evidence = ci_summary.classify(

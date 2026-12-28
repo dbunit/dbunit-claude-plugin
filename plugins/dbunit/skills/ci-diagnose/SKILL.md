@@ -24,7 +24,7 @@ python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/ci_summary.py" . [--run <id> | --
 
 With no selector it takes the runs of the local `HEAD`. It leaves out skipped runs. Where the repository's file says that the build skips the pull request run of a branch of the repository, the push run of the branch stands for it, and only a fork's pull request has a run of its own. That push run leaves two gaps, so name the ones that apply before a merge:
 * it built the branch, not its merge with the base branch, which matters when the base has newer commits: `gh api repos/<repo>/compare/<head sha>...<base> --jq .ahead_by` counts them;
-* a last push that changes only docs has no run, and the skipped check of the pull request does not show whether the run before it was red. The `NOTE` line below names that run.
+* a last push that changes only files that the workflow ignores, such as docs, or whose message has `[skip ci]`, has no run, and the pull request does not show whether the run before it was red. The `NOTE` line below names that run.
 
 The script prints:
 * one line per job, a `MISSING` line for a profile of `database-profiles.txt` that has no job, and a `NOT RUN` line when the ITs were skipped because the job that they need did not succeed, or when the whole run waits for an approval;
@@ -32,9 +32,12 @@ The script prints:
 * for each Oracle job, the license high water mark, with a verdict, or that the log has none.
 
 Read the `NOTE` line when there is one. The build workflow of each repository ignores pushes that change only `src/site`, `.adoc` or `.md` files, so the newest commit may have no run of its own. The script then shows the newest run of the branch, and the note says what differs between the two commits:
-* only docs: the run tested the same code, so it counts for the newest commit too;
+* only files that the workflow ignores, such as docs: the run tested the same code, so it counts for the newest commit too;
 * code: the run tested other code, such as before a commit or a rewrite that is not pushed, so do not rely on it;
-* a commit that the checkout lacks: fetch it, then compare the trees of the two commits that the note names (`git diff <run sha> <newest sha> --stat`). The checkout can be on another branch, so do not compare with `HEAD`.
+* a `paths-ignore` with a pattern that the script could not read: list the files that differ (`git diff --name-only --no-renames <run sha> <newest sha>`). The run tested the same code only when the workflow ignores each of them at both commits;
+* a commit that the checkout lacks: fetch it when GitHub has it, then compare the trees of the two commits that the note names (`git diff --name-only --no-renames <run sha> <newest sha>`). The checkout can be on another branch, so do not compare with `HEAD`.
+
+When the note says that GitHub did not say whether it has the commit, run the script again, as one of its reasons can then drop out.
 
 With `--branch`, the note can also say that the repository has no such branch. When someone deleted it, the run is its last one. When a fork has it, pass `--pr <n>` instead, which takes the newest commit of the pull request. When the note says that the script could not read the newest commit, run the script again. When it still says so, do not rely on the run for the state of the branch, as a newer commit can lack a run.
 
