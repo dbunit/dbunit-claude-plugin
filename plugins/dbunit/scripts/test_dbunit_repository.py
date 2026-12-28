@@ -178,6 +178,40 @@ def check_commands(repo, settings):
         expect(f"{name} {wrong!r} stops the script", stops(function, repo), True)
 
 
+def check_default_branch(work):
+    """Finds the default branch: the one of origin/HEAD, else origin/main, else main, and never a guess."""
+    repo = os.path.join(work, "default")
+    os.makedirs(repo)
+    git(repo, "init", "-q", "-b", "main")
+    for key, value in (("user.name", "Jeff Jensen"), ("user.email", "jeff@example.org"), ("commit.gpgsign", "false")):
+        git(repo, "config", key, value)
+    fork = commit(repo)
+    git(repo, "switch", "-q", "-c", "work")
+    commit(repo)
+    git(repo, "branch", "trunk", commit(repo))
+    git(repo, "update-ref", "refs/remotes/origin/main", fork)
+    git(repo, "update-ref", "refs/remotes/origin/trunk", "HEAD~1")
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+
+    def base(*main):
+        done = subprocess.run([sys.executable, "-I", "-X", "utf8", repository.__file__, "base", repo, "HEAD", *main],
+                              capture_output=True, text=True, encoding="utf-8")
+        return done.stdout.strip() or done.stderr.strip()
+
+    expect("the default branch is the one of origin/HEAD, also next to a branch main", repository.default_branch(repo), "origin/trunk")
+    expect("the base of a branch comes from it", base(), git(repo, "rev-parse", "HEAD~1"))
+    git(repo, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+    expect("without origin/HEAD, it is origin/main", repository.default_branch(repo), "origin/main")
+    expect("the base without a branch is the one with it", (base(), base("origin/main")), (fork, fork))
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    expect("without origin/main, it is main", repository.default_branch(repo), "main")
+    git(repo, "branch", "-m", "main", "master")
+    commands = f"run git -C \"{repo}\" fetch origin '+refs/heads/*:refs/remotes/origin/*', and then git -C \"{repo}\" remote set-head origin --auto"
+    for said in (message(repository.default_branch, repo) or "", base()):
+        expect("without any of them, the script stops and names the commands that set origin/HEAD", commands in said, True)
+        expect("and says what is missing", f"{repo} has no origin/main and no main, and origin/HEAD names no branch that it has" in said and "Add the origin remote" in said, True)
+
+
 def check_facts_page(repo, settings, path):
     """Finds the facts page: the one of the setting, else the repository's own, else that of the plugin."""
     def page():
@@ -199,13 +233,13 @@ def check_facts_page(repo, settings, path):
 
 
 def check_local_state(repo, start):
-    """Compares local branches with the head of a pull request of the dbUnit repository, or of the fork "them"."""
+    """Compares local branches with the head of a pull request of the repository, or of the fork "them"."""
     numbers = itertools.count()
 
     def child(parent):
         return git(repo, "commit-tree", "-p", parent, "-m", f"fix: Change {next(numbers)}", f"{parent}^{{tree}}")
 
-    def state(local, head, pushed=(), here=(), owner="dbunit", origin="https://github.com/dbunit/r.git"):
+    def state(local, head, pushed=(), here=(), owner="dbunit", origin="https://github.com/dbunit/r.git", name_of_head="r"):
         """Uses a new branch: origin had the commits of pushed, one after the other, and this clone those of here."""
         name = f"branch-{next(numbers)}"
         git(repo, "remote", "set-url", "origin", origin)
@@ -214,10 +248,11 @@ def check_local_state(repo, start):
                 # As after a clone, the reflog of origin/<branch> does not start before the first fetch.
                 logged = ["-c", "core.logAllRefUpdates=false"] if ref.startswith("refs/remotes/") and not index else []
                 git(repo, *logged, "update-ref", ref, sha)
-        pull = {"headRefName": name, "headRefOid": head, "isCrossRepository": owner != "dbunit", "headRepositoryOwner": {"login": owner}}
+        pull = {"url": "https://github.com/dbunit/r/pull/7", "headRefName": name, "headRefOid": head, "isCrossRepository": (owner, name_of_head) != ("dbunit", "r"),
+                "headRepository": {"name": name_of_head}, "headRepositoryOwner": {"login": owner}}
         return repository.local_state(repo, pull, name, local)
 
-    old, new, fork = child(start), child(start), "https://github.com/Them/r.git"
+    old, new, fork, renamed = child(start), child(start), "https://github.com/Them/r.git", "https://github.com/dbunit/before-the-rename.git"
     for case, actual, wanted in (
             ("it is the head", state(new, new, pushed=[old, new]), "head"),
             ("the head has all of its commits", state(start, new, pushed=[start]), "behind"),
@@ -231,12 +266,18 @@ def check_local_state(repo, start):
             ("it has all commits of the head", state(child(new), new, pushed=[new], here=[new]), "ahead"),
             ("someone took its newest commit out elsewhere, and this clone did not fetch that", state(new, start, pushed=[start, new]), "withdrawn"),
             ("someone took its newest commit out elsewhere, and this clone fetched that", state(new, start, pushed=[new, start]), "withdrawn"),
-            ("a branch of a fork, when the dbUnit repository had its newest commit", state(new, start, pushed=[new], owner="them"), "ahead"),
+            ("a branch of a fork, when the original had its newest commit", state(new, start, pushed=[new], owner="them"), "ahead"),
             ("someone pushed a rewrite, and this clone did not fetch it", state(old, new, pushed=[old]), "replaced"),
             ("someone pushed a rewrite, and this clone fetched it", state(old, new, pushed=[old, new]), "replaced"),
             ("the same, with an origin that is not on GitHub", state(old, new, pushed=[old], origin="../r.git"), "replaced"),
             ("the same, for the branch of a fork in a clone of that fork",
              state(old, new, pushed=[old], owner="them", origin=fork), "replaced"),
+            ("the same, with an origin that has an old name of the fork",
+             state(old, new, pushed=[old], owner="them", origin=fork, name_of_head="after-the-rename"), "replaced"),
+            ("the same, for a fork with the owner of the original in a clone of that fork",
+             state(old, new, pushed=[old], origin="https://github.com/DbUnit/fork.git", name_of_head="Fork"), "replaced"),
+            ("the same, with an origin that has an old name of the repository", state(old, new, pushed=[old], origin=renamed), "replaced"),
+            ("someone took its newest commit out elsewhere, with such an origin", state(new, start, pushed=[start, new], origin=renamed), "withdrawn"),
             ("someone rewrote it here", state(new, old, pushed=[old], here=[old]), "rewritten"),
             ("someone pushed a rewrite, and it has a commit of its own", state(child(old), new, pushed=[old, new], here=[old]), "diverged"),
             ("someone rewrote it here, and pushed another commit from elsewhere",
@@ -244,10 +285,11 @@ def check_local_state(repo, start):
             ("it was at the head, and is back at a commit that someone pushed before",
              state(old, new, pushed=[old, new], here=[old, new]), "diverged"),
             ("this clone never fetched the branch", state(old, new), "diverged"),
-            ("a branch of a fork, when only the dbUnit repository had the commit", state(old, new, pushed=[old], owner="them"), "diverged"),
+            ("a branch of a fork, when only the original had the commit", state(old, new, pushed=[old], owner="them"), "diverged"),
+            ("the same, when the fork has the owner of the original", state(old, new, pushed=[old], name_of_head="fork"), "diverged"),
             ("the same, when nobody can tell whose origin it is",
              state(old, new, pushed=[old], owner="them", origin="../r.git"), "diverged"),
-            ("a branch of the dbUnit repository, when only the fork had the commit", state(old, new, pushed=[old], origin=fork), "diverged")):
+            ("a branch of the original, when only the fork had the commit", state(old, new, pushed=[old], origin=fork), "diverged")):
         expect(f"the state of a local branch: {case}", actual, wanted)
 
 
@@ -377,12 +419,18 @@ def main(work):
 
     git(repo, "update-ref", "refs/remotes/origin/main", first)
     git(repo, "branch", "topic", patch)
-    expect("the local branch of a pull request", [repository.local_head(repo, {"headRefName": name, "isCrossRepository": fork,
-                                                                                "headRepositoryOwner": {"login": "Them"}})
+    expect("the local branch of a pull request", [repository.local_head(repo, {"url": "https://github.com/dbunit/dbunit-eclipse-plugin/pull/7", "headRefName": name, "isCrossRepository": fork,
+                                                                                "headRepository": {"name": "dbunit-eclipse-plugin"}, "headRepositoryOwner": {"login": "Them"}})
                                                   for name, fork in (("main", False), ("topic", True), ("gone", False))],
            [unreleased, patch, ""])
-    of_fork = {"headRefName": "main", "isCrossRepository": True, "headRepositoryOwner": {"login": "Them"}}
+    of_fork = {"url": "https://github.com/dbunit/dbunit-eclipse-plugin/pull/7", "headRefName": "main", "isCrossRepository": True,
+               "headRepository": {"name": "dbunit-eclipse-plugin"}, "headRepositoryOwner": {"login": "Them"}}
     expect("the branch main of a fork is not the local main", repository.local_head(repo, of_fork), "")
+    expect("nor is that of a fork that GitHub does not name", repository.local_head(repo, {**of_fork, "headRepository": None, "headRepositoryOwner": None}), "")
+    git(repo, "remote", "set-url", "origin", "https://github.com/them/original.git")
+    expect("nor is that of a fork with the owner of the original",
+           repository.local_head(repo, {**of_fork, "url": "https://github.com/Them/original/pull/7"}), "")
+    expect("in a clone of a fork with its old name, it is", repository.local_head(repo, of_fork), unreleased)
     git(repo, "remote", "set-url", "origin", "https://github.com/them/dbunit-eclipse-plugin.git")
     expect("in a clone of that fork, it is", repository.local_head(repo, of_fork), unreleased)
     check_settings(repo, unreleased)
@@ -402,6 +450,7 @@ def main(work):
     open(os.path.join(workflows, "build-any-branch.yml"), "w", encoding="utf-8").close()
     expect("two build workflows are not clear", repository.build_workflow(repo), None)
 
+    check_default_branch(work)
     print("every case behaves")
 
 

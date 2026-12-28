@@ -1,4 +1,4 @@
-"""Collects the review feedback of a dbUnit pull request, ready to triage and fix.
+"""Collects the review feedback of a pull request, ready to triage and fix.
 
 usage: review_feedback.py <repo dir> <pr number> [--all] [--out <dir>] [--gh-repo <owner>/<name>]
 
@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo, local_head, local_state, origin_owner  # noqa: E402
+from dbunit_repository import github_repo, local_head, local_state, origin_repository  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -140,7 +140,7 @@ def main(argv):
     owner, name = gh_repo.split("/")
 
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
-                         "number,title,author,state,baseRefName,headRefName,headRefOid,headRepositoryOwner,isCrossRepository,url"]))
+                         "number,title,author,state,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,url"]))
     threads = [json.loads(line) for line in run(
         ["gh", "api", "graphql", "--paginate", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}",
          "-F", f"name={name}", "-F", f"number={number}", "--jq",
@@ -155,11 +155,13 @@ def main(argv):
     base_fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin",
                                    f"+refs/heads/{pr['baseRefName']}:refs/remotes/origin/{pr['baseRefName']}"],
                                   capture_output=True).returncode == 0
-    # The base of a fork can lack the newest commits of the one of the dbUnit repository.
-    base_fetched = base_fetched and origin_owner(repo) in ("", owner.lower())
+    # The base branch of a fork can lack the newest commits of the original. The two can have the same owner.
+    origin = origin_repository(repo)
+    why = f"origin is {origin}, and the pull request is in {gh_repo}" if origin.lower() not in ("", gh_repo.lower()) else \
+        "" if base_fetched else f"could not fetch {pr['baseRefName']} from the pull request's repository"
     merge_base = git(repo, "merge-base", f"origin/{pr['baseRefName']}", ref)
-    if not base_fetched:
-        print(f"NOTE could not fetch {pr['baseRefName']} from the dbUnit repository, so the merge base can be too old or "
+    if why:
+        print(f"NOTE {why}, so the merge base can be too old or "
               f"missing: a commit that the lines below count to this pull request can be one of {pr['baseRefName']}")
     print(f"{pr['number']}: {pr['title']}  ({pr['state']}, author {pr['author']['login']})")
     print(f"head {head[:9]} as {ref}, merge base {merge_base[:9]}")

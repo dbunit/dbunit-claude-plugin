@@ -1,4 +1,4 @@
-"""Checks and posts the replies to a dbUnit pull request's review threads, after the fixes are pushed.
+"""Checks and posts the replies to a pull request's review threads, after the fixes are pushed.
 
 usage: post_replies.py <repo dir> <pr number> <replies.md> [--post] [--branch <local branch>]
                        [--gh-repo <owner>/<name>]
@@ -90,7 +90,7 @@ def main(argv):
     post = "--post" in argv
 
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
-                         "headRefName,headRefOid,headRepositoryOwner,isCrossRepository,state"]))
+                         "headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,state,url"]))
     branch = argv[argv.index("--branch") + 1] if "--branch" in argv else pr["headRefName"]
     ref, head = f"refs/pr/{number}", pr["headRefOid"]
     # Fetch the commit that GitHub named. refs/pull/<n>/head can lag behind it, and a push can move it.

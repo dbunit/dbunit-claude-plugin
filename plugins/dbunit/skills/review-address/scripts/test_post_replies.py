@@ -86,7 +86,7 @@ def main(work):
     git(repo, "switch", "-q", "-c", "other")
     unpushed = commit(repo, "fix: Not pushed")
     replies = os.path.join(work, "replies.md")
-    pull = {"headRefName": "work", "headRefOid": head, "state": "OPEN", "isCrossRepository": False, "headRepositoryOwner": {"login": "o"}}
+    pull = {"url": "https://github.com/o/r/pull/7", "headRefName": "work", "headRefOid": head, "state": "OPEN", "isCrossRepository": False, "headRepository": {"name": "r"}, "headRepositoryOwner": {"login": "o"}}
 
     def attempt(text, *options):
         """Runs the script. Returns its exit code, what it printed, and what it wrote to GitHub."""
@@ -196,7 +196,7 @@ Thanks for the review.
 
     git(repo, "branch", "-D", "topic")  # removes its reflog too: it was at the head
     git(repo, "branch", "topic", fix)
-    for case, name, fork, options in (("a branch of the dbUnit repository", "topic", False, []),
+    for case, name, fork, options in (("a branch of the repository", "topic", False, []),
                                       ("a fork's branch that someone checked out", "topic", True, []),
                                       ("another branch that --branch names", "main", True, ["--branch", "topic"]),
                                       ("the same, with its full name", "main", True, ["--branch", "refs/heads/topic"]),

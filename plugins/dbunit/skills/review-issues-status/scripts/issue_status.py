@@ -76,7 +76,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from link_pr import limit_alert  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import (changes_xml, github_repo, missing_changes_xml, parse_version, release_tags, root_folder,  # noqa: E402
+from dbunit_repository import (changes_xml, default_branch, github_repo, missing_changes_xml, parse_version, release_tags, root_folder,  # noqa: E402
                                script_facts, version_text)
 
 REFS = re.compile(r"^Refs:\s*(.+)$", re.MULTILINE)
@@ -521,13 +521,14 @@ def main():
     parser.add_argument("repo")
     parser.add_argument("out")
     parser.add_argument("--since")
-    parser.add_argument("--main", default="origin/main")
+    parser.add_argument("--main", help="by default, the default branch of origin")
     parser.add_argument("--branch", default="HEAD")
     parser.add_argument("--gh-repo")
     parser.add_argument("--project", type=int)
     parser.add_argument("--issue", type=int, nargs="+", default=[])
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
+    args.main = args.main or default_branch(args.repo)
 
     facts = script_facts(args.repo)
     project_number = args.project or facts.get("project")

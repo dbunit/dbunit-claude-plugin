@@ -1,7 +1,7 @@
 ---
 argument-hint: '[feature name or document paths] [focus]'
 name: review-feature-docs
-description: Reviews a dbUnit feature's requirements and design documents (docs/requirements and docs/designs) against the shared rules for feature documents - whether the requirements hold only behaviour and constraints, whether the design holds only how, whether the design meets every requirement, whether the two are consistent with each other and with the code, and whether they are ready to build from. A script does the mechanical checks (IDs, citations, the trace table, mechanism and process wording, serial commas); a checklist covers the judgement, and every behavioural claim is probed. Findings that need a choice become rows in the feature's decisions document. Use it whenever the user asks in a dbUnit repository to review, check, or verify requirements or design documents, whether a design covers the requirements, whether the documents are complete enough to implement, or to find gaps between them. Do not use it to decide the rows it writes (dbunit:feature-decide), to write the implementation plan (dbunit:feature-plan), or to review code for bugs (dbunit:review-code-find).
+description: Reviews a feature's requirements and design documents (docs/requirements and docs/designs) against the shared rules for feature documents - whether the requirements hold only behaviour and constraints, whether the design holds only how, whether the design meets every requirement, whether the two are consistent with each other and with the code, and whether they are ready to build from. A script does the mechanical checks (IDs, citations, the trace table, mechanism and process wording, serial commas); a checklist covers the judgement, and every behavioural claim is probed. Findings that need a choice become rows in the feature's decisions document. Use it whenever the user asks to review, check, or verify requirements or design documents, whether a design covers the requirements, whether the documents are complete enough to implement, or to find gaps between them. Do not use it to decide the rows it writes (dbunit:feature-decide), to write the implementation plan (dbunit:feature-plan), or to review code for bugs (dbunit:review-code-find).
 ---
 
 # Review a feature's requirements and design
@@ -64,7 +64,7 @@ Read the rows against each other, against the decided rows and their Amended lin
 
 ## 6. Probe
 
-A finding that rests on how dbUnit behaves, or what it runs on (JUnit, Spring, a driver, Maven, or Eclipse), needs a probe: a small program that shows it, with the recipe of `dbunit:review-code-find`. Put the probe in the decisions document's probes folder, and name the version it ran on in the row. A claim read only from source says so.
+A finding that rests on how the product behaves, or what it runs on (JUnit, Spring, a driver, Maven, or Eclipse), needs a probe: a small program that shows it, with the recipe of `dbunit:review-code-find`. Put the probe in the decisions document's probes folder, and name the version it ran on in the row. A claim read only from source says so.
 
 ## 7. Write the rows
 

@@ -1,4 +1,4 @@
-"""Prepares a dbUnit GitHub issue, checks it, and creates it only when asked.
+"""Prepares a GitHub issue, checks it, and creates it only when asked.
 
 usage: create_issue.py <repo dir> --title <title> --body-file <file> [--type Bug|Feature|Task]
                        [--label <label>]... [--assignee <login>] [--like <issue number>]

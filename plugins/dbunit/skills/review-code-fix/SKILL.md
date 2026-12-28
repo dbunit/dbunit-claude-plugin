@@ -1,10 +1,10 @@
 ---
 argument-hint: '[plan] [findings and options]'
 name: review-code-fix
-description: Executes a dbUnit "Code Review Findings and Fix Plan N" document. It implements the chosen options test first, places each change as a fixup!, amend! or ordinary commit, prepares or creates the GitHub issues the plan calls for, verifies with an autosquash dry run and the repository's own checks, and records Status and Processed notes in the plan. Use it whenever the user asks in a dbUnit repository to process, do, perform, or execute a findings plan or some of its findings ("do plan 48 per your recommendations", "process F2 and F4 with option B", "perform the plan"). Do not use it to write a new plan (dbunit:review-code-find) or for GitHub PR review threads.
+description: Executes a "Code Review Findings and Fix Plan N" document. It implements the chosen options test first, places each change as a fixup!, amend! or ordinary commit, prepares or creates the GitHub issues the plan calls for, verifies with an autosquash dry run and the repository's own checks, and records Status and Processed notes in the plan. Use it whenever the user asks to process, do, perform, or execute a findings plan or some of its findings ("do plan 48 per your recommendations", "process F2 and F4 with option B", "perform the plan"). Do not use it to write a new plan (dbunit:review-code-find) or for GitHub PR review threads.
 ---
 
-# Process a dbUnit findings plan
+# Process a findings plan
 
 Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. The review skill's scripts are in `${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/`.
 
@@ -22,7 +22,7 @@ The repositories that use this skill differ in their layout, tools, and rules. B
   * The branch is the plan's.
   * `git log --oneline -1` matches the plan's head.
 
-  The branch may have been rewritten since the plan was written, for example autosquashed. Find the targets by subject (`git log --format='%h %s' <base>..HEAD | grep -F '<subject>'`) and say that they moved. Here and below, `<base>` is the release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point.
+  The branch may have been rewritten since the plan was written, for example autosquashed. Find the targets by subject (`git log --format='%h %s' <base>..HEAD | grep -F '<subject>'`) and say that they moved. Here and below, `<base>` is the release tag that the branch grows from, when that tag is newer than the branch's fork point from the default branch, and else that fork point.
 * Make a backup branch, `<prefix>backup/<branch>-<yyyymmdd>-preplan<N>`, with the person's branch prefix that CLAUDE.md describes. Work on the plan's branch, never on `main`.
 * **Decisions.** Implement a finding marked *Needs maintainer decision: No* as written. Implement the others only with the option the maintainer chose.
   * "Per your recommendations" means the options marked recommended.
@@ -71,7 +71,7 @@ Follow the commit rules of `CLAUDE.md`. They cover message format, fixups, atomi
 
 ## 5. Verify, in proportion
 
-* **Autosquash dry run.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/dryrun_autosquash.sh" . <work dir>`. It first prints the upstream it squashes onto: the release tag that the branch grows from, or the branch's fork point from `main`. It must report no conflict, an equal tree, no leftover fixups, and unchanged authors and dates. When it names a tag that stays on the old commits, name the tag in the report, and ask before the real squash. A conflict stops at the first one, so fix it and run again. Afterwards remove the worktree and the `dryrun-squash` branch.
+* **Autosquash dry run.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/dryrun_autosquash.sh" . <work dir>`. It first prints the upstream it squashes onto: the release tag that the branch grows from, or the branch's fork point from the default branch. It must report no conflict, an equal tree, no leftover fixups, and unchanged authors and dates. When it names a tag that stays on the old commits, name the tag in the report, and ask before the real squash. A conflict stops at the first one, so fix it and run again. Afterwards remove the worktree and the `dryrun-squash` branch.
 * **Fixup targets.** At each rewritten fixup target in the dry-run worktree, compile and run the touched test classes. Do this only at the targets, not at every commit. Compile every commit only when a fixup renames or removes something later commits use, and ask before you do.
 * **Tip checks.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/verify_copy.sh" . <work dir> <name>` in the background. It runs the steps of the repository's `tipChecks` setting on a copy of the commit and the working tree's changes, and writes one status line per step.
 * **Probes.** Rerun the plan's probes on a compiled copy of the fixed tree and append the output to the plan's `probe-results.txt`.

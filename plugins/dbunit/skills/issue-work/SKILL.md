@@ -1,10 +1,10 @@
 ---
 argument-hint: '[issue number]'
 name: issue-work
-description: 'Works one dbUnit GitHub issue from investigation to a verified local commit - collects the issue, its comments, related issues, the commits and pull requests that already reference it and its plan document row; checks whether it is still real and why the code is the way it is; reproduces it; presents the root cause and the options and waits; then fixes it test first on the right branch, with the changes.xml entry and Refs footer released code needs, verified by the checks of the repository and checked against the repository rules. Use it whenever the user asks in a dbUnit repository to work on, do, fix, implement, investigate or take an issue ("do #933", "work on issue 1047", "in the open issues plan, do #646"). It stops before any push or pull request. Do not use it to process a findings plan (dbunit:review-code-fix), to create an issue (dbunit:issue-create), or to reconcile issue state with commits (dbunit:review-issues-status).'
+description: 'Works one GitHub issue from investigation to a verified local commit - collects the issue, its comments, related issues, the commits and pull requests that already reference it and its plan document row; checks whether it is still real and why the code is the way it is; reproduces it; presents the root cause and the options and waits; then fixes it test first on the right branch, with the changes.xml entry and Refs footer released code needs, verified by the checks of the repository and checked against the repository rules. Use it whenever the user asks to work on, do, fix, implement, investigate or take an issue ("do #933", "work on issue 1047", "in the open issues plan, do #646"). It stops before any push or pull request. Do not use it to process a findings plan (dbunit:review-code-fix), to create an issue (dbunit:issue-create), or to reconcile issue state with commits (dbunit:review-issues-status).'
 ---
 
-# Work on a dbUnit issue
+# Work on an issue
 
 Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`.
 
@@ -35,7 +35,7 @@ Ask before changing the issue, as it notifies people. Then assign it to the user
 
 ## 3. Investigate before changing anything
 
-dbUnit is old, `dbunit-extension` most of all. Code that looks wrong may be deliberate, and an old report may be stale, half fixed or one layer off from the real defect. A plan row's root cause is a guess to check, not a fact.
+Code that looks wrong may be deliberate, above all in an old product, and an old report may be stale, half fixed or one layer off from the real defect. A plan row's root cause is a guess to check, not a fact.
 
 * Read the code the issue names, and the site page and Javadoc that describe it.
 * Read its history: `git log --oneline -- <files>`, `git log -S '<identifier>'`, `git blame` on the lines involved, and the commit messages and issues they cite. Look for reverts (`git log --grep=Revert`): a fix that was reverted once, such as the issue 617 fix that broke Oracle, will break the same way again.
@@ -48,13 +48,13 @@ Then present it in chat:
 * the root cause, with `file:line`;
 * since which release users see it;
 * risks: other databases or Eclipse releases, behavior users rely on, a prior decision the fix would undo;
-* the options, each with what the user of dbUnit gains and loses and a short example, and the one you recommend.
+* the options, each with what the user of the product gains and loses and a short example, and the one you recommend.
 
 Wait for the user's choice. Choices that change behavior are theirs: they decide by what users expect and what keeps usability highest, and by the rules at the end of the facts page, such as keeping the JUnit and Spring bindings of `dbunit-extension` alike.
 
 ## 4. Fix
 
-* **Branch.** On main, create `<prefix><n>-<short-description>` from main, with the person's branch prefix that CLAUDE.md describes, such as `jj-1047-json-type`. On any other branch, stay on it unless the user names another; do not create a working branch from a non-main branch.
+* **Branch.** On the default branch, create `<prefix><n>-<short-description>` from it, with the person's branch prefix that CLAUDE.md describes, such as `jj-1047-json-type`. On any other branch, stay on it unless the user names another; do not create a working branch from another working branch.
 * **Test first.** Write the test that fails for the reported reason and watch it fail. Name and place it as CLAUDE.md and the facts page say.
 * **The fix.** The smallest change that fixes the cause everywhere, for every database or Eclipse release. Follow CLAUDE.md's code style and JavaDoc rules.
 * **Docs** for anything a user sees: the site page, the Javadoc, the FAQ.

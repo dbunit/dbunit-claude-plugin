@@ -8,7 +8,7 @@ merge or a release. Using them is optional. The rules they apply are the ones of
 [#using-a-skill]
 == Using a Skill
 
-link:../README.md#install[Install the plugin], and start Claude Code in the root of a dbUnit
+link:../README.md#install[Install the plugin], and start Claude Code in the root of a
 repository. Ask for the work in plain words, such as "write a findings plan for this branch",
 and Claude picks the matching skill, or name the skill as a command, such as
 `/dbunit:review-code-find`.
@@ -51,8 +51,11 @@ review. When it is unset, the review skips that check and says so.
 [#repository-settings]
 === Settings of a Repository
 
-The skills work in any repository. What they need to know about one is in the repository itself,
-in two files that Git tracks, unlike the file above:
+The skills work in any repository. Where they say `main`, they mean the default branch, which the
+scripts take from `origin/HEAD`. By default, `git fetch` does not change it, so after a change of the
+default branch on GitHub, run `git fetch` and then `git remote set-head origin --auto` in each clone.
+What the skills need to know about a repository is in the repository itself, in two files that Git
+tracks, unlike the file above:
 
 * `.claude/repository.json` has the settings that the scripts read.
 * `.claude/repository.md` is the facts page, which Claude reads: the layout, how to run one test and

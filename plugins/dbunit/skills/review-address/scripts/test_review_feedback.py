@@ -63,7 +63,7 @@ def main(work):
     git(repo, "update-ref", "refs/remotes/origin/main", start)
 
     pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
-            "state": "OPEN", "baseRefName": "main", "headRefName": "work", "headRefOid": head, "headRepositoryOwner": {"login": "o"},
+            "state": "OPEN", "baseRefName": "main", "headRefName": "work", "headRefOid": head, "headRepository": {"name": "r"}, "headRepositoryOwner": {"login": "o"},
             "isCrossRepository": False}
     threads = "\n".join(json.dumps({"head": head, **thread_on(path)}) for path in ("base.txt", "work.txt"))
 
@@ -81,11 +81,11 @@ def main(work):
 
     real = review_feedback.run
 
-    def attempt():
+    def attempt(gh_repo="o/r"):
         """Runs the script. Returns its exit code and the lines it prints."""
         review_feedback.run, printed = answer, io.StringIO()
         with contextlib.redirect_stdout(printed):
-            code = review_feedback.main([repo, "7", "--gh-repo", "o/r"])
+            code = review_feedback.main([repo, "7", "--gh-repo", gh_repo])
         review_feedback.run = real
         return code, [line.strip() for line in printed.getvalue().splitlines()]
 
@@ -169,15 +169,18 @@ def main(work):
     _, lines = attempt()
     expect("it takes a base whose history someone rewrote", [line for line in lines if line.startswith("head ")],
            [f"head {later[:9]} as refs/pr/7, merge base {base[:9]}"])
-    owner_of_origin, review_feedback.origin_owner = review_feedback.origin_owner, lambda _: "them"
-    _, lines = attempt()
-    expect("it notes that the base can be that of a fork", [line[:20] for line in lines if line.startswith("NOTE could ")],
-           ["NOTE could not fetch"])
-    review_feedback.origin_owner = owner_of_origin
+    read_origin = review_feedback.origin_repository
+    for origin_name, noted in (("them/R", ["NOTE origin is them/R, and the pull request is in O/r, so the merge base"]),
+                               ("O/fork", ["NOTE origin is O/fork, and the pull request is in O/r, so the merge base"]), ("o/R", [])):
+        review_feedback.origin_repository = lambda _, name=origin_name: name
+        _, lines = attempt("O/r")
+        expect(f"it notes when the base can be that of a fork, with the origin {origin_name}",
+               [line.partition(" can be ")[0] for line in lines if line.startswith(("NOTE could ", "NOTE origin "))], noted)
+    review_feedback.origin_repository = read_origin
     git(origin, "update-ref", "-d", "refs/heads/main")
     _, lines = attempt()
     expect("it notes that it could not fetch the base", [line for line in lines if line.startswith("NOTE could ")],
-           ["NOTE could not fetch main from the dbUnit repository, so the merge base can be too old or missing: a commit "
+           ["NOTE could not fetch main from the pull request's repository, so the merge base can be too old or missing: a commit "
             "that the lines below count to this pull request can be one of main"])
     git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     code, lines = attempt()

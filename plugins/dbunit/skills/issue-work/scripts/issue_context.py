@@ -1,4 +1,4 @@
-"""Collects what is known about a dbUnit GitHub issue before any work on it starts.
+"""Collects what is known about a GitHub issue before any work on it starts.
 
 usage: issue_context.py <repo dir> <issue number> [--gh-repo <owner>/<name>]
 
@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import changes_xml, first_release, github_repo, missing_changes_xml  # noqa: E402
+from dbunit_repository import changes_xml, default_branch, first_release, github_repo, missing_changes_xml  # noqa: E402
 
 
 def run(args, check=False):
@@ -45,6 +45,7 @@ def main(argv):
         print(__doc__)
         return 2
     repo, number = argv[0], argv[1].lstrip("#")
+    main_branch = default_branch(repo).removeprefix("origin/")
     gh_repo = argv[argv.index("--gh-repo") + 1] if "--gh-repo" in argv else github_repo(repo)
     issue = json.loads(run(["gh", "issue", "view", number, "-R", gh_repo, "--json",
                             "number,title,state,stateReason,labels,milestone,assignees,issueType,"
@@ -87,11 +88,11 @@ def main(argv):
         sha, rest = line.split(" ", 1)
         tag = first_release(repo, sha)
         branches = git(repo, "branch", "-a", "--contains", sha, "--format=%(refname:short)").split()
-        on_main = "origin/main" in branches or "main" in branches
+        on_main = f"origin/{main_branch}" in branches or main_branch in branches
         release_branches = sorted(b for b in branches if "releases/" in b)
-        local = [b for b in branches if not b.startswith("origin/") and "backup" not in b and b != "main"]
+        local = [b for b in branches if not b.startswith("origin/") and "backup" not in b and b not in (main_branch, "origin")]  # origin is the short name of origin/HEAD
         where = [f"first released in {tag}" if tag else "in no release",
-                 "on main" if on_main else "not on main"]
+                 f"on {main_branch}" if on_main else f"not on {main_branch}"]
         if release_branches:
             where.append("on " + ", ".join(release_branches))
         if branches and not on_main and not release_branches and not local:

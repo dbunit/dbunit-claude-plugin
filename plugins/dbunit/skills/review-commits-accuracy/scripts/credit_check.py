@@ -1,4 +1,4 @@
-"""Checks whom a dbUnit branch credits for each change it records in changes.xml.
+"""Checks whom a branch credits for each change it records in changes.xml.
 
 usage: python -I -X utf8 credit_check.py <repo> <base> <head> [--gh-repo <owner>/<name>]
                                          [--offline] [--committers <login>,<login>]

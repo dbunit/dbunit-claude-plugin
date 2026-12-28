@@ -9,7 +9,8 @@ A script imports it from the plugin's scripts folder:
 A bash script and a skill run it, and it prints one name or command in each line:
 
 usage: dbunit_repository.py tags <repo>                the tags that a rewrite must not lose
-       dbunit_repository.py base <repo> <head> <main>  the release tag or the commit that a branch grows from
+       dbunit_repository.py base <repo> <head> [main]  the release tag or the commit that a branch grows from
+       dbunit_repository.py default-branch <repo>      the ref of the default branch, such as origin/main
        dbunit_repository.py repository <repo>          the GitHub repository, as <owner>/<name>
        dbunit_repository.py facts <repo>               the page with the facts that the skills need
        dbunit_repository.py commit-check <repo>        the command that checks one commit
@@ -61,6 +62,20 @@ def origin_owner(repo):
     return origin_repository(repo).split("/")[0].lower()
 
 
+def of_origin(repo, pull):
+    """Says whether origin is the repository that has the branch of a pull request.
+
+    The owner is enough, as origin can have the name from before a rename. Only for a fork with the owner of the original
+    does the whole name have to fit: an organization can fork a repository into itself, and then has both. For a branch of
+    the original, origin can also be no address on GitHub.
+    """
+    owner, name = ((pull[field] or {}).get(key) or "?" for field, key in (("headRepositoryOwner", "login"), ("headRepository", "name")))
+    original = pull["url"].split("/")[3]  # https://github.com/<owner>/<name>/pull/<n>
+    if pull["isCrossRepository"] and owner.lower() == original.lower():
+        return origin_repository(repo).lower() == f"{owner}/{name}".lower()
+    return origin_owner(repo) == owner.lower() or not origin_owner(repo) and not pull["isCrossRepository"]
+
+
 def github_repo(repo):
     """Returns the GitHub repository of a checkout, such as dbunit/dbunit-extension.
 
@@ -82,11 +97,11 @@ def github_repo(repo):
 def local_head(repo, pull):
     """Returns the commit of the local branch of a pull request, or "" without one.
 
-    A branch of a fork can have the name of one that the dbUnit repository has too, such as main. The local
+    A branch of a fork can have the name of one that the original has too, such as main. The local
     branch of that name is then not the one of the pull request. It is when origin is that fork.
     """
-    name, owner = pull["headRefName"], (pull["headRepositoryOwner"] or {}).get("login") or "?"
-    if pull["isCrossRepository"] and origin_owner(repo) != owner.lower() and git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{name}"):
+    name = pull["headRefName"]
+    if pull["isCrossRepository"] and not of_origin(repo, pull) and git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{name}"):
         return ""
     return git(repo, "rev-parse", "--verify", "-q", name)
 
@@ -114,13 +129,12 @@ def local_state(repo, pull, branch, local):
     The clone needs the commit of the head. This does not fetch the branch of the pull request: once
     origin/<branch> is up to date, Git no longer rejects a push --force-with-lease of a replaced branch.
     """
-    name, head, owner = pull["headRefName"], pull["headRefOid"], (pull["headRepositoryOwner"] or {}).get("login") or "?"
+    name, head = pull["headRefName"], pull["headRefOid"]
     if local == head:
         return "head"
     common = git(repo, "merge-base", local, head)
     # origin/<branch> is another branch of the same name when origin is not the repository that has the head.
-    of_origin = origin_owner(repo) == owner.lower() or not origin_owner(repo) and not pull["isCrossRepository"]
-    pushed = of_origin and was_at(repo, f"refs/remotes/origin/{name}", local)
+    pushed = of_origin(repo, pull) and was_at(repo, f"refs/remotes/origin/{name}", local)
     if common == head:
         return "withdrawn" if pushed else "ahead"
     ref = git(repo, "rev-parse", "--symbolic-full-name", branch)  # The branch can be a full name; a hash has no name and no reflog.
@@ -217,6 +231,18 @@ def version_tags(repo):
             versions[tag] = tuple(int(part) for part in numbers)
     check_released(repo, facts, tags, versions)
     return versions
+
+
+def default_branch(repo):
+    """Returns the ref of the default branch, such as origin/main: the one that origin/HEAD names, as git clone sets it,
+    or else origin/main or main. It stops the script without them: a script that looks for what is already merged
+    must not guess the branch.
+    """
+    for ref in (git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"), "origin/main", "main"):
+        if ref and git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"):
+            return ref
+    sys.exit(f"{repo} has no origin/main and no main, and origin/HEAD names no branch that it has, so the script does not know the default branch. "
+             f"Add the origin remote when it is missing, and run git -C \"{repo}\" fetch origin '+refs/heads/*:refs/remotes/origin/*', and then git -C \"{repo}\" remote set-head origin --auto")
 
 
 def branch_base(repo, head, main):
@@ -384,8 +410,10 @@ def main(argv):
     sys.stdout.reconfigure(newline="\n")  # bash keeps the CR of a Windows line end
     if len(argv) == 2 and argv[0] == "tags":
         print("\n".join(version_tags(argv[1])))
-    elif len(argv) == 4 and argv[0] == "base":
-        print(branch_base(*argv[1:]))
+    elif len(argv) in (3, 4) and argv[0] == "base":
+        print(branch_base(argv[1], argv[2], argv[3] if len(argv) == 4 else default_branch(argv[1])))
+    elif len(argv) == 2 and argv[0] == "default-branch":
+        print(default_branch(argv[1]))
     elif len(argv) == 2 and argv[0] == "repository":
         print(github_repo(argv[1]))
     elif len(argv) == 2 and argv[0] == "facts":
