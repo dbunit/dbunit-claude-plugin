@@ -26,8 +26,8 @@ Run it on the history as it lands (after the autosquash, or on dryrun-squash): a
 the lines it changes until it is squashed. --offline skips the GitHub queries: it does not check
 the assignees, and as it cannot tell a committer from a contributor, it accepts either the author's
 or the committer's login as dev. --committers names the logins that can push, instead of asking
-GitHub. --gh-repo defaults to the dbunit repository with the name of the origin remote, so a fork
-checks the issues of the repository it was forked from. It prints one line per problem with its fix and exits 1 when there is one.
+GitHub. --gh-repo defaults to the repository that the settings of the checkout name, so a fork
+checks the issues of the repository it was forked from, and without a setting to the origin remote. It prints one line per problem with its fix and exits 1 when there is one.
 """
 import json
 import os

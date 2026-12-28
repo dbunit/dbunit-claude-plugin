@@ -2,8 +2,8 @@
 
 usage: issue_context.py <repo dir> <issue number> [--gh-repo <owner>/<name>]
 
-Read-only. The issue is one of the dbunit repository with the name of the origin remote, unless
---gh-repo names another. It prints the issue (the SourceForge migration header dropped, the GitHub facts
+Read-only. The issue is one of the repository that the settings of the checkout name, or else of the origin
+remote, unless --gh-repo names another. It prints the issue (the SourceForge migration header dropped, the GitHub facts
 kept), its comments, the issues it or its comments mention, the commits on any ref whose
 message references it, the release tags and branches those commits are in, the changes.xml
 actions with its number at HEAD, the pull requests and local branches that mention it, and

@@ -1,4 +1,5 @@
 {
+  "repository": "dbunit/dbunit-eclipse-plugin",
   "project": 6,
   "scopeLabels": {
     "clipboard": "area: clipboard",

@@ -10,6 +10,7 @@ A bash script and a skill run it, and it prints one name in each line:
 
 usage: dbunit_repository.py tags <repo>                the tags that a rewrite must not lose
        dbunit_repository.py base <repo> <head> <main>  the release tag or the commit that a branch grows from
+       dbunit_repository.py repository <repo>          the GitHub repository, as <owner>/<name>
 """
 import glob
 import json
@@ -18,11 +19,13 @@ import re
 import subprocess
 import sys
 
-OWNER = "dbunit"
 REPOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "repos")
 SETTINGS = os.path.join(".claude", "repository.json")
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 RELEASE_TAG = re.compile(r"((?:[A-Za-z][A-Za-z-]*-)?v?)" + VERSION.pattern)  # dbunit-3.5.4, v3.1.0, or 1.2.0
+# A remote on GitHub: https://github.com/dbunit/dbunit-extension.git, git@github.com:dbunit/dbunit-extension.git, or with a port,
+# as in ssh://git@ssh.github.com:443/dbunit/dbunit-extension.git, the address of GitHub for a network that blocks port 22.
+GITHUB_URL = re.compile(r"(?:[a-z+]+://)?(?:[^/@]+@)?(?:ssh\.|www\.)?github\.com(?::\d+/|[:/])/*([^/]+/[^/]+?)(?:\.git)?/?", re.IGNORECASE)
 NOTED = set()  # the repositories that check_released() printed its note about
 
 
@@ -37,23 +40,33 @@ def repository_name(repo):
     return name.group(1) if name else None
 
 
+def origin_repository(repo):
+    """Returns the GitHub repository of the origin remote, such as dbunit/dbunit-extension, or "" for another host."""
+    origin = GITHUB_URL.fullmatch(git(repo, "remote", "get-url", "origin"))
+    return origin.group(1) if origin else ""
+
+
 def origin_owner(repo):
     """Returns the owner of the origin remote on GitHub in lower case, such as dbunit, or "" for another host."""
-    owner = re.search(r"github\.com[:/]+([^/]+)/[^/]+/?$", git(repo, "remote", "get-url", "origin"))
-    return owner.group(1).lower() if owner else ""
+    return origin_repository(repo).split("/")[0].lower()
 
 
 def github_repo(repo):
     """Returns the GitHub repository of a checkout, such as dbunit/dbunit-extension.
 
-    The owner is always dbunit, so that a fork uses the issues of the repository it was forked from.
-    It stops the script when the checkout has no origin remote: a script that writes to GitHub must
-    not guess the repository.
+    The repository setting names it, so that a fork uses the issues of the repository it was forked from.
+    Without the setting, it is the one of the origin remote. It stops the script when that is not on GitHub:
+    a script that writes to GitHub must not guess the repository.
     """
-    name = repository_name(repo)
-    if not name:
-        sys.exit(f"{repo} has no origin remote that names its GitHub repository: pass --gh-repo <owner>/<name>")
-    return f"{OWNER}/{name}"
+    setting = script_facts(repo).get("repository")
+    if setting is not None:
+        if not isinstance(setting, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", setting):
+            sys.exit(f"the repository setting {setting!r} is not <owner>/<name>")
+        return setting
+    origin = origin_repository(repo)
+    if not origin:
+        sys.exit(f"{repo} has no origin remote on GitHub: pass --gh-repo <owner>/<name>, or set repository in {SETTINGS}")
+    return origin
 
 
 def local_head(repo, pull):
@@ -242,7 +255,13 @@ def script_facts(repo):
 
 
 def build_workflow(repo):
-    """Returns the file name of the workflow that builds every branch, or None when it is not clear."""
+    """Returns the file name of the workflow that builds every branch, or None when it is not clear.
+
+    The workflow setting names it. Without the setting, it is the one build-any-branch*.yml file.
+    """
+    setting = script_facts(repo).get("workflow")
+    if setting:
+        return setting
     found = glob.glob(os.path.join(glob.escape(repo), ".github", "workflows", "build-any-branch*.yml"))
     return os.path.basename(found[0]) if len(found) == 1 else None
 
@@ -253,6 +272,8 @@ def main(argv):
         print("\n".join(version_tags(argv[1])))
     elif len(argv) == 4 and argv[0] == "base":
         print(branch_base(*argv[1:]))
+    elif len(argv) == 2 and argv[0] == "repository":
+        print(github_repo(argv[1]))
     else:
         sys.exit(__doc__)
 

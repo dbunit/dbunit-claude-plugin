@@ -386,9 +386,9 @@ def fetch_link_alerts(gh_repo, targets):
 
 
 def fetch_project(owner, number):
-    data = graphql(f'query {{ organization(login: "{owner}") {{ projectV2(number: {number}) {{ id title '
-                   f'field(name: "Status") {{ ... on ProjectV2SingleSelectField {{ id options {{ id name }} }} }} }} }} }}')
-    project = data["organization"]["projectV2"]
+    data = graphql(f'query {{ repositoryOwner(login: "{owner}") {{ ... on ProjectV2Owner {{ projectV2(number: {number}) {{ id title '
+                   f'field(name: "Status") {{ ... on ProjectV2SingleSelectField {{ id options {{ id name }} }} }} }} }} }} }}')
+    project = data["repositoryOwner"]["projectV2"]
     return {"number": number, "id": project["id"], "title": project["title"],
             "statusField": project["field"]["id"],
             "options": {o["name"]: o["id"] for o in project["field"]["options"]}}
@@ -513,6 +513,8 @@ def main():
 
     facts = script_facts(args.repo)
     project_number = args.project or facts.get("project")
+    if project_number is not None and type(project_number) is not int:
+        sys.exit(f"the project setting {project_number!r} is no number")
     tags = release_tags(args.repo)
     if args.since:
         since_version = next((version for version, tag in tags.items() if tag == args.since), None)

@@ -3,8 +3,8 @@
 usage: ci_summary.py <repo dir> [--run <id> | --pr <n> | --sha <sha> [--branch <name>] | --branch <name>]
                      [--out <dir>] [--gh-repo <owner>/<name>] [--workflow <file name>]
 
-The repository is the dbunit repository with the name of the origin remote, and the workflow is the
-one build-any-branch*.yml file of the checkout, unless --gh-repo and --workflow name others.
+The settings of the checkout name the repository and the workflow. Without them, the repository is
+the origin remote, and the workflow is the one build-any-branch*.yml file. --gh-repo and --workflow name others.
 
 Without a selector it takes the runs of the checkout's HEAD commit, and for a branch those of its
 newest commit on GitHub. It leaves out skipped runs: in some repositories, the workflow skips the
@@ -251,7 +251,7 @@ def main(argv):
     opts["gh_repo"] = opts.get("gh_repo") or github_repo(repo)
     opts["workflow"] = opts.get("workflow") or build_workflow(repo)
     if not opts["workflow"] and not opts.get("run"):
-        sys.exit("the checkout has no single build-any-branch*.yml workflow: pass --workflow <file name>")
+        sys.exit("the checkout has no single build-any-branch*.yml workflow: pass --workflow <file name>, or set workflow in .claude/repository.json")
     runs, note = find_runs(opts, repo)
     if note:
         print("NOTE: " + note)

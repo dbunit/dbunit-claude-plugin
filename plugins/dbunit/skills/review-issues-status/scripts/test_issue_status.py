@@ -135,6 +135,13 @@ def check_repository_without_project(work):
            "pullRequests": [], "url": "u", "projectItems": []}
     expect("no project and no labels of its packages bring no problem",
            issue_status.check_issue(issues[4], now, ctx), ([], []))
+    path = os.path.join(repo, ".claude", "repository.json")
+    os.makedirs(os.path.dirname(path))
+    with open(path, "w", encoding="utf-8") as stream:
+        stream.write('{"project": "5"}')
+    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, os.path.join(work, "text.json"), "--main", "main", "--offline"], repo)
+    expect("a project number that is text stops the script, which names the setting",
+           (done.returncode, "the project setting '5' is no number" in done.stderr), (1, True))
     now["labels"] = ["format: flat-xml", "wontfix", "type: ci"]
     expect("the labels of its scopes and types are still checked", issue_status.check_labels(issues[4], now),
            (["area: grid"], ["type: ci", "wontfix"]))
