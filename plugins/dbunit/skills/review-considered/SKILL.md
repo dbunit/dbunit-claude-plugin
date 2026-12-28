@@ -5,7 +5,7 @@ description: Maintains the considered-items tables of a dbUnit repository, <bran
 
 # Merge into the considered tables
 
-Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. The skill works the same in every dbUnit repository, so it needs none of the facts in `${CLAUDE_PLUGIN_ROOT}/repos`.
+Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. The skill works the same in every repository, so it needs no facts page.
 
 The considered tables record every candidate a review looked at and did not report as a finding:
 * **TODO table:** open work, and rows the maintainer set to `Skip`.

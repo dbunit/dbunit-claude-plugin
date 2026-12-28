@@ -12,7 +12,7 @@ The maintainer merges to `main` by rebase, which keeps every commit. So each mes
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the release tags, and says whether the credit check applies. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before step 1, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It gives the release tags, and says whether the credit check applies. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 ## Settings
 
@@ -49,7 +49,7 @@ Then check the range as a whole:
 * A commit that changes released behavior and names an issue with no action.
 * Each `REMOVED OR REWORDED` line of `status`: the new wording or the removal must be intended, and an action of a published release stays as it is.
 * The release `description` still sums up the release's themes in one or two sentences.
-* **Credit**, where the repository's file says that it applies. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/credit_check.py" . <base> <head or dryrun-squash>`. Each action's `due-to` is the GitHub login of the author of the commit that owns it, its `dev` is that author when they can push to the repository (a committer) and otherwise whoever committed it, and the issue is assigned to the same logins. A commit an AI agent wrote counts as its committer's, and an action of the Dependabot changelog workflow that a bot's commit wrote is not checked. Each `CREDIT` line is a finding. Each `ASSIGNEE` line, with the `gh issue edit` command it prints, goes to `dbunit:review-issues-status`, or into the report where the repository does not have that skill.
+* **Credit**, where the facts page says that it applies. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/credit_check.py" . <base> <head or dryrun-squash>`. Each action's `due-to` is the GitHub login of the author of the commit that owns it, its `dev` is that author when they can push to the repository (a committer) and otherwise whoever committed it, and the issue is assigned to the same logins. A commit an AI agent wrote counts as its committer's, and an action of the Dependabot changelog workflow that a bot's commit wrote is not checked. Each `CREDIT` line is a finding. Each `ASSIGNEE` line, with the `gh issue edit` command it prints, goes to `dbunit:review-issues-status`, or into the report where the repository does not have that skill.
 
 ## 4. Record, report and wait
 

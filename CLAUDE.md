@@ -10,7 +10,8 @@ This repository holds the Claude Code skills and agents that all dbUnit reposito
 
 - `plugins/dbunit/skills/<name>/` — one folder per skill: `SKILL.md`, and for some `scripts/` and `references/`.
 - `plugins/dbunit/agents/` — the read-only helper agents.
-- `plugins/dbunit/repos/<repository>.md` and `.json` — what differs between the dbUnit repositories: release tags, build and check commands, rules to leave out, issue labels, and the project board.
+- `.claude/repository.json` and `.claude/repository.md` — the settings and the facts page of this repository, as every repository that uses the skills can have them.
+- `plugins/dbunit/repos/<repository>.json` and `.md` — copies of those two files of the other dbUnit repositories, for the branches there that do not have them yet.
 - `plugins/dbunit/references/feature-documents.adoc` — the rules for the documents that describe a feature.
 - `docs/skills.adoc` — the guide to the skills.
 - `.github/workflows/test-scripts.yml` — runs every `test_*.py` on each push.  The rule set of `main` requires its job `script-tests`.
@@ -34,7 +35,7 @@ claude --plugin-dir <this folder>/plugins/dbunit
 - Make assumptions and proceed without asking for confirmation on routine changes. If an action is destructive (e.g., deleting files), pause and ask.
 - The `CLAUDE.md` files of `dbunit-extension`, `dbunit-maven-plugin`, `dbunit-eclipse-plugin`, and `dbunit-claude-plugin` share their common rules: branches, writing, commits, commit messages, and GitHub.  When one of these changes here, offer the same change for the other three.
 - Before changing a skill, read "Change a skill" in `README.md`: it says where each kind of fact belongs, and what to update and test with the change.
-- Keep every skill working in all dbUnit repositories.  Put a fact about one repository in `plugins/dbunit/repos/`, not in a skill or a script.  A repository outside dbUnit has its settings in its own `.claude/repository.json`.
+- Keep every skill working in any repository.  Put a fact about one repository in its own `.claude/repository.json` or `.claude/repository.md`, not in a skill or a script.
 - A skill applies the rules of the `CLAUDE.md` of the repository it runs in.  When a rule changes there, check whether a skill, a script, or a checklist here states it too.
 
 ## Style Rules

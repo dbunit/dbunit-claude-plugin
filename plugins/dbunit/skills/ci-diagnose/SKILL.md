@@ -12,7 +12,7 @@ Paths such as `scripts/` and `references/` are relative to this skill's folder, 
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the build workflow and its jobs, whether you can start a run by hand, how to reproduce a failure, and which causes of the reference apply. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before step 1, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It gives the build workflow and its jobs, whether you can start a run by hand, how to reproduce a failure, and which causes of the reference apply. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 In the commands, `<repo>` is the GitHub repository, as `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" repository .` prints it. The scripts find it by themselves.
 
@@ -22,7 +22,7 @@ In the commands, `<repo>` is the GitHub repository, as `python -I -X utf8 "${CLA
 python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/ci_summary.py" . [--run <id> | --pr <n> | --sha <sha> [--branch <name>] | --branch <name>] --out <work>/ci
 ```
 
-With no selector it takes the runs of the local `HEAD`. It leaves out skipped runs. Where the repository's file says that the build skips the pull request run of a branch of the repository, the push run of the branch stands for it, and only a fork's pull request has a run of its own. That push run leaves two gaps, so name the ones that apply before a merge:
+With no selector it takes the runs of the local `HEAD`. It leaves out skipped runs. Where the facts page says that the build skips the pull request run of a branch of the repository, the push run of the branch stands for it, and only a fork's pull request has a run of its own. That push run leaves two gaps, so name the ones that apply before a merge:
 * it built the branch, not its merge with the base branch, which matters when the base has newer commits: `gh api repos/<repo>/compare/<head sha>...<base> --jq .ahead_by` counts them;
 * a last push that changes only files that the workflow ignores, such as docs, or whose message has `[skip ci]`, has no run, and the pull request does not show whether the run before it was red. The `NOTE` line below names that run.
 
@@ -54,7 +54,7 @@ After a change to `ci_summary.py`, run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/s
 For each failed job, take the cause the script names as a lead, not a verdict:
 * Read the evidence lines and, for a test failure, the test's assertion message in the saved log (search for the test name).
 * Infrastructure causes (`registry-timeout`, `maven-wrapper`, `maven-download`, `p2-download`, `runner`, `cancelled`) need no code change. Recommend a re-run, and run `gh run rerun <id> --failed -R <repo>` only when the user asks.
-* In `dbunit-extension`, a `connection-leak` is a code cause in the ITs. A high water mark that rose since the last green run can be one too, even when the run is green: the reference says how to tell.
+* A `connection-leak` is a code cause in the integration tests against Oracle. A high water mark that rose since the last green run can be one too, even when the run is green: the reference says how to tell.
 * For a code cause, find the commits of the range that touched the failing code or test: `git log --oneline <base>..<run sha> -- <files>`. A failure on code nothing in the range touched points to an order, time zone or database trap from the reference.
 
 ## 3. Reproduce locally
@@ -65,11 +65,10 @@ Never build in the working checkout. Make a throwaway copy of the run's commit, 
 git archive <sha> | tar -x -C <short work dir>
 ```
 
-Then, in that copy, run the failing test as the repository's file says. In `dbunit-extension`:
-* a unit test: `./mvnw -o test -Dtest=<Class>`;
-* an IT on its profile: `./mvnw -o verify -P<profile> -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false "-Dit.test=<Class>"`. The server profiles need Docker running. Add `-Duser.timezone=UTC` for a date or time failure: the CI runner runs the ITs in UTC.
-* an order-dependent IT: replay the classes the job ran before it, in the job's order (see the reference);
-* the touched ITs on every profile, when the database checks of the repository's file call for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . <sha> <work dir> <classes>`.
+Then, in that copy, run the failing test as the facts page says:
+* the failing test alone, with what differs in the CI job, such as its database, its versions, or the time zone UTC;
+* a test that depends on the order: replay the classes the job ran before it, in the job's order (see the reference);
+* the touched integration tests on every database profile, when the database checks of the facts page call for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . <sha> <work dir> <classes>`.
 
 Run long builds in the background and wait for the completion notice. Read the `Tests run:` lines: exit 0 alone does not prove the classes ran. Check `docker ps` afterwards for containers left running.
 

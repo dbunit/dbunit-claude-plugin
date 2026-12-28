@@ -21,7 +21,7 @@ The workflow below follows from these lessons.
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the release tags, the snapshot command, the tip checks for the plan's instructions, and the sweeps that apply. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before step 1, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It gives the release tags, the snapshot command, the tip checks for the plan's instructions, and the sweeps that apply. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 ## Settings
 
@@ -39,13 +39,13 @@ Settle these before reading any code, and ask for any you cannot derive:
 * **Focus.** If the user names focus areas, start there and say so in the plan's header. Otherwise review the whole range; don't ask for a focus.
 * **Branch and head.** Run `git log --oneline -1` right before you start, and again before you write hashes into the plan. The branch may be rewritten while you work, for example by an autosquash in the same checkout. A hash from an earlier plan may be orphaned; `git diff <old> HEAD -- <file>` still works on it.
 * **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <branch> origin/main` prints it. Don't trust a remembered fork point.
-* **The previous release tag.** Use the newest release tag, in the form that the repository's file gives. It is the baseline that decides whether a defect is released.
+* **The previous release tag.** Use the newest release tag, in the form that the facts page gives. It is the baseline that decides whether a defect is released.
 * **Plan number.** It is the highest N among `*-findings-plan-N.adoc` anywhere under the plans folder, plus one. If the user names the file, use that name instead.
 * **Where it goes.** Put the plan next to the latest plan of its series, unless the user says otherwise. Its probes go in a `<plan name>-probes` folder next to it.
 
 ## 2. Build a snapshot
 
-Run `bash "${CLAUDE_SKILL_DIR}/scripts/snapshot.sh" . <head> <work dir>/build<N>`. In a repository with modules, add the Maven arguments that the repository's file gives, and use the module's folder of the copy as the snapshot. It makes a `git archive` copy with `target/classes`, `target/test-classes` and `cp.txt`. Probes, mutation runs and sweeps all use it.
+Run `bash "${CLAUDE_SKILL_DIR}/scripts/snapshot.sh" . <head> <work dir>/build<N>`. In a repository with modules, add the Maven arguments that the facts page gives, and use the module's folder of the copy as the snapshot. It makes a `git archive` copy with `target/classes`, `target/test-classes` and `cp.txt`. Probes, mutation runs and sweeps all use it.
 
 Never build or edit in the working checkout. Someone else may be working in it, and a review changes nothing there.
 
@@ -63,7 +63,7 @@ Make design and usability explicit angles, not only bugs. Look for:
 
 Read the classes earlier reviews dwelt on too, last if needed. In row re-check mode, re-read each row's code at the head. A row's facts and line numbers go stale; say so when they have moved, and say so when a probe disproves the row.
 
-Pick sweeps from `references/sweeps.md` that fit the range and that the repository's file lists. Usually that means a round trip for any reader or writer change, a mutation sweep for new rules, and EngineTestKit probes for lifecycle code. Always run the rules check of the `dbunit:review-rules` skill on the range; its ERROR hits are findings too.
+Pick sweeps from `references/sweeps.md` that fit the range and that the facts page lists. Usually that means a round trip for any reader or writer change, a mutation sweep for new rules, and EngineTestKit probes for lifecycle code. Always run the rules check of the `dbunit:review-rules` skill on the range; its ERROR hits are findings too.
 
 ## 4. Prove every behavioral claim
 

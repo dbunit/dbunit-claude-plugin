@@ -11,6 +11,7 @@ A bash script and a skill run it, and it prints one name or command in each line
 usage: dbunit_repository.py tags <repo>                the tags that a rewrite must not lose
        dbunit_repository.py base <repo> <head> <main>  the release tag or the commit that a branch grows from
        dbunit_repository.py repository <repo>          the GitHub repository, as <owner>/<name>
+       dbunit_repository.py facts <repo>               the page with the facts that the skills need
        dbunit_repository.py commit-check <repo>        the command that checks one commit
        dbunit_repository.py tip-checks <repo>          each check of the finished work, as <step>=<command>
        dbunit_repository.py keep <repo> <clone>        prints nothing: gives a clone the settings of the repository
@@ -25,6 +26,9 @@ import sys
 
 REPOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "repos")
 SETTINGS = ".claude/repository.json"
+FACTS = ".claude/repository.md"
+NAMES = ("repository", "workflow", "released", "releaseTag", "changelog", "commitCheck", "tipChecks", "skipRules", "facts", "project",
+         "scopeLabels", "pathLabels", "nameLabels", "rootPackage")
 KEPT = "skills.settings"  # in the Git configuration of a clone that keep() gave the settings
 CHANGES_XML = "src/changes/changes.xml"  # where the Maven Changes Plugin has it by default
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
@@ -259,6 +263,9 @@ def script_facts(repo):
                     sys.exit(f"{path} is no JSON: {error}")
             if not isinstance(found, dict):
                 sys.exit(f"{path} has to hold a JSON object")
+            unknown = [name for name in found if name not in NAMES]
+            if unknown:
+                sys.exit(f"{path} has {unknown[0]!r}, which is no setting. The settings are {', '.join(NAMES)}")
             facts.update(found)
     return facts
 
@@ -348,6 +355,19 @@ def root_folder(repo):
     return package.replace(".", "/") + "/" if package else None
 
 
+def facts_page(repo):
+    """Returns the page with the facts about the repository that the skills need, or None without one.
+
+    The facts setting names it. Without the setting, it is the repository's own .claude/repository.md, else, for a
+    dbUnit repository, the plugin's repos/<name>.md.
+    """
+    setting = text_setting(repo, "facts")
+    if setting and not os.path.exists(os.path.join(repo, setting)):
+        sys.exit(f"{repo} has no {setting}, which its facts setting names")
+    pages = [os.path.join(repo, setting or FACTS), os.path.join(REPOS, f"{repository_name(repo)}.md")]
+    return next((os.path.abspath(page).replace(os.sep, "/") for page in pages if os.path.exists(page)), None)
+
+
 def build_workflow(repo):
     """Returns the file name of the workflow that builds every branch, or None when it is not clear.
 
@@ -368,6 +388,8 @@ def main(argv):
         print(branch_base(*argv[1:]))
     elif len(argv) == 2 and argv[0] == "repository":
         print(github_repo(argv[1]))
+    elif len(argv) == 2 and argv[0] == "facts":
+        print(facts_page(argv[1]) or "none: take the facts from CLAUDE.md and the build files")
     elif len(argv) == 2 and argv[0] == "commit-check":
         print(commit_check(argv[1]))
     elif len(argv) == 2 and argv[0] == "tip-checks":

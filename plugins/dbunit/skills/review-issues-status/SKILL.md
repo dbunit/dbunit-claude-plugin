@@ -10,7 +10,7 @@ Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DI
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the release branches, the labels, and the project board. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before step 1, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It gives the release branches, the labels, and the project board. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 In the commands, `<repo>` is the GitHub repository, as `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" repository .` prints it. The scripts find it by themselves.
 
@@ -69,7 +69,7 @@ The `CLAUDE.md` of `dbunit-extension` wants an issue's milestone, project Status
    * an issue still open in a released milestone.
 
    Last come the `ALERT:` lines: a pull request that an issue must be linked to and that already has ten issues linked by hand, GitHub's limit. On an open pull request, `link_pr.py` still links with `Closes` lines. On a merged pull request a link made on the issue page fails, so the maintainer must unlink another issue first or leave the issue unlinked. Repeat every alert at the top of the report and in the review's Alerts section.
-4. Where the repository's file says that the credit check applies, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-commits-accuracy/scripts/credit_check.py" . <base> <branch>`, with the base of the branch's range. It prints an `ASSIGNEE` line, with the `gh issue edit` command that fixes it, for each issue not assigned to the logins its actions credit. Its `CREDIT` lines, a wrong `dev` or `due-to` in `changes.xml`, are for `dbunit:review-commits-accuracy`.
+4. Where the facts page says that the credit check applies, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-commits-accuracy/scripts/credit_check.py" . <base> <branch>`, with the base of the branch's range. It prints an `ASSIGNEE` line, with the `gh issue edit` command that fixes it, for each issue not assigned to the logins its actions credit. Its `CREDIT` lines, a wrong `dev` or `due-to` in `changes.xml`, are for `dbunit:review-commits-accuracy`.
 
 ## 2. Judge each row
 

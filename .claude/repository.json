@@ -1,6 +1,7 @@
 {
   "repository": "dbunit/dbunit-claude-plugin",
   "workflow": "test-scripts.yml",
+  "released": false,
   "commitCheck": "python -I -m compileall -f -q plugins",
   "tipChecks": {
     "validate": "claude plugin validate plugins/dbunit",

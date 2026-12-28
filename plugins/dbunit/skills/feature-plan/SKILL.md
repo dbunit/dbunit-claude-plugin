@@ -10,7 +10,7 @@ The shell starts at the repository root. `${CLAUDE_PLUGIN_ROOT}/references/featu
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before the preconditions, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the checks of each phase and before the merge. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before the preconditions, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It gives the checks of each phase and before the merge. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 ## Preconditions
 
@@ -58,7 +58,7 @@ Write these into the plan, each fitted to the feature:
 * A rename uses `git mv`, and finds every mention of the old name: code, messages, test names, site pages, anchors, `site.xml`, and `changes.xml`.
 * A prototype patch is evidence, not code. Apply it to a snapshot of the commit it was made on to read it, and port it by hand, with Javadoc and tests by the repository rules.
 * Tests that pin a behaviour the decisions change are changed, not kept.
-* Verify each step by the checks of the repository's file: in `dbunit-extension`, the unit tests, javadoc, checkstyle, `package site` with `SiteAsciiDocTest` when a site page changes, and the database profiles the step touches.
+* Verify each step by the checks of the facts page: the tests and the tip checks, the site when a page changes, and the database checks that the step needs.
 * Set each step's Status as it lands: `Doing`, then `Done` with the commit hash.
 
 ## Report

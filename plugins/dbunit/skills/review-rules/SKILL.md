@@ -12,7 +12,7 @@ Paths such as `scripts/` and `references/` are relative to this skill's folder, 
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It says what differs there for the rules. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before step 1, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It says what differs there for the rules. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 ## 1. Fix the range
 
@@ -38,7 +38,7 @@ After a change to `check_rules.py`, run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/
 
 * **ERROR** breaks a written rule. Confirm it on the line, then name the commit that introduced it: `git log -L<line>,<line>:<file> <base>..<head>`, or `python -I "${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/blame_owners.py" . <head> <base> <file> <from> <to>`.
 * **WARN** is a heuristic. Read the code: a `final` wrapper, a JavaDoc that an interface already gives, or a Logger after a constant may be right.
-* Then walk the checklist's judgement items that fit the range, such as topics per commit, docs in the commit of the change, and, in `dbunit-extension`, the time zone sweep for date parsing and the database profiles for database code. Run the tools it names only where the range calls for them, and say which you skipped.
+* Then walk the checklist's judgement items that fit the range, such as topics per commit, docs in the commit of the change, and the checks that the facts page wants for some changes. Run the tools it names only where the range calls for them, and say which you skipped.
 
 ## 4. Report
 
