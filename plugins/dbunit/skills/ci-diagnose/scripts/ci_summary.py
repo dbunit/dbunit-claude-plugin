@@ -1,4 +1,4 @@
-"""Summarises a run of dbUnit's build workflow and classifies each failed job.
+"""Summarises a run of the repository's build workflow and classifies each failed job.
 
 usage: ci_summary.py <repo dir> [--run <id> | --pr <n> | --sha <sha> [--branch <name>] | --branch <name>]
                      [--out <dir>] [--gh-repo <owner>/<name>] [--workflow <file name>]
@@ -9,9 +9,9 @@ the origin remote, and the workflow is the one build-any-branch*.yml file. --gh-
 Without a selector it takes the runs of the checkout's HEAD commit, and for a branch those of its
 newest commit on GitHub. It leaves out skipped runs: in some repositories, the workflow skips the
 pull request run of a branch of the repository, as the push run built the branch. When the commit
-has no other run (the workflow ignores pushes that change only docs), it falls back to the newest
-run of the branch and says whether that run tested the same code. For a workflow other than the
-build, it only names the two commits.
+has no other run, as when the workflow ignores pushes that change only docs, it falls back to the
+newest run of the branch and says whether that run tested the same code, by the paths-ignore patterns
+that the workflow has at both commits. For a workflow other than the build, it only names the two commits.
 
 It prints one line per job, the cause of each failed job with the failing tests and the evidence
 lines, and the Oracle license high water mark, which shows a connection leak in the ITs even on a
@@ -34,6 +34,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 HWM_HEALTHY = 25
 HWM_LEAK = 40
+# What GitHub reads in the message of a commit to start no run for a push or a pull request.
+SKIPS_RUNS = re.compile(r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|(?m:^)skip-checks: ?true(?=\s*\Z)")
 
 # (cause, regex, what it means and what to do). The first matching cause wins; the rest are
 # listed as also seen.
@@ -96,23 +98,129 @@ def without_skipped(runs):
     return [r for r in runs if r["conclusion"] != "skipped"]
 
 
-def is_docs(path):
-    """Returns whether a push that changes only such files starts no run: the workflow's paths-ignore."""
-    return path.startswith("src/site/") or path.endswith((".adoc", ".md"))
+def below(text, key):
+    """Returns what a block of YAML has for one of its keys, from the rest of the line of the key on, or "" without it.
+    The keys of a block have the indent of its first line, so a key or a text further in is not one of them."""
+    first = re.search(r"(?m)^( *)\S", text)
+    found = first and re.search(rf"""(?m)^{first[1]}(?:{key}|'{key}'|"{key}")[ \t]*:(?:[ \t]+&\S+)?((?:[ \t][^\n]*)?\n(?:(?:{first[1]}(?: +\S|-(?!\S)|\])[^\n]*|[ \t]*)\n)*)""", text)
+    return found[1] if found else ""
 
 
-def coverage(repo, run_sha, sha):
-    """Returns a sentence that says whether the run of one commit tested the code of another."""
+def ignored_paths(repo, workflow, sha):
+    """Returns the paths-ignore patterns for pushes that a workflow has at a commit: a push that changes only such files
+    starts no run. For a commit that the checkout lacks, they are those of its HEAD. It gives None when the script
+    cannot read all of them, as a part of a pattern can cover more files than the pattern does."""
+    commit = git(repo, "rev-parse", "--verify", "-q", sha + "^{commit}") or "HEAD"
+    text = re.sub(r"\r\n?", "\n", git(repo, "show", f"{commit}:.github/workflows/{workflow}")) + "\n"
+    text = re.sub(r"(?m)(?:^|(?<=[ \t]))#.*$", "", text)  # without the comments
+    events = below(text, "on")
+    push = below(events, "push")
+    listed = below(push, "paths-ignore")
+    if not listed:  # below() finds no key in braces, behind an alias, or after an anchor
+        part = push or (events if events.lstrip().startswith("{") else "")
+        return None if "paths-ignore" in part or part.lstrip().startswith("*") else []
+    quoted = r"""\"[^"\\\n]*"|'(?:[^'\n]|'')*'"""
+    start = r"""[^\s'"\[\]{},&*!|>%@`#]"""  # of a pattern without quotes: no sign that YAML itself uses there
+    lines = [line.rstrip() for line in listed.split("\n") if line.strip()]
+    if lines and lines[0].lstrip().startswith("- "):
+        items = [re.fullmatch(rf"""( *)- +({quoted}|{start}\S*)""", line) for line in lines]
+        found = [item[2] for item in items] if all(items) and len({item[1] for item in items}) == 1 else None
+    else:  # in brackets, where a comma or a bracket ends a pattern without quotes
+        one = rf"""(?:{quoted}|{start}[^\s'",\[\]]*)"""
+        found = re.findall(one, listed) if re.fullmatch(rf"\[\s*(?:{one}\s*(?:,\s*|(?=\])))*\]", listed.strip()) else None
+    return found and [text[1:-1].replace("''", "'") if text[0] == "'" else text[1:-1] if text[0] == '"' else text for text in found]
+
+
+UNKNOWN = re.compile(r"[?+\[\\]")  # the wildcards ?, +, and [], and the escape \, of a filter pattern, which matches() does not know
+
+
+def is_ignored(patterns, path):
+    """Says whether a paths-ignore pattern of a workflow covers a path, and no pattern with a ! takes the file back out.
+    It is None when that depends on a pattern that the script cannot judge, or when the script could not read the patterns.
+    The order of the patterns does not count, as GitHub documents it only for paths.
+    """
+    if patterns is None:
+        return None
+    covers = {matches(pattern, path) for pattern in patterns if not pattern.startswith("!")}
+    back = {matches(pattern[1:], path) for pattern in patterns if pattern.startswith("!")}
+    if True in back or not covers - {False}:
+        return False
+    return True if True in covers and None not in back else None
+
+
+def matches(pattern, path):
+    """Says whether a filter pattern of GitHub Actions matches a path: ** is any text, and * any text without a slash.
+    It is None for a pattern with one of the wildcards ?, +, and [], or with an escape.
+    """
+    if UNKNOWN.search(pattern):
+        return None
+    parts = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
+    return re.fullmatch("".join(parts.get(part, re.escape(part)) for part in re.split(r"(\*\*/|\*\*|\*)", pattern)), path) is not None
+
+
+def coverage(repo, run_sha, sha, workflow):
+    """Returns a sentence that says whether the run of one commit tested the code of another. A file that differs does not
+    matter only when the workflow ignores it at both commits, so a commit cannot excuse its own changes."""
     diff = subprocess.run(["git", "-C", repo, "diff", "--name-only", "--no-renames", "-z", run_sha, sha],
                           capture_output=True)
     if diff.returncode != 0:
-        return ("The local checkout lacks one of the two commits: fetch it, and compare their trees "
-                "before trusting the run.")
-    code = [p for p in diff.stdout.decode("utf-8", "replace").split("\0") if p and not is_docs(p)]
+        return ("The local checkout lacks one of the two commits: when GitHub has it, fetch it, and compare their "
+                "trees before trusting the run.")
+    filters = [ignored_paths(repo, workflow, commit) for commit in (run_sha, sha)]
+    verdicts = {p: [is_ignored(ignored, p) for ignored in filters] for p in diff.stdout.decode("utf-8", "replace").split("\0") if p}
+    code = [p for p, verdict in verdicts.items() if False in verdict]
+    unsure = [p for p, verdict in verdicts.items() if None in verdict]
+    if not code and not unsure:
+        return "Only files that the workflow ignores differ between the two, so the run tested the same code."
     if not code:
-        return "Only docs differ between the two, so the run tested the same code."
-    files = "1 other file differs" if len(code) == 1 else f"{len(code)} other files differ"
-    return f"Besides docs, {files} between the two, such as {code[0]}, so the run did not test {sha[:9]}."
+        return (f"The script could not read every pattern in the paths-ignore of {workflow}: compare it with what differs between the two, "
+                f"such as {unsure[0]}, before trusting the run.")
+    files = "1 file that the workflow does not ignore at both commits differs" if len(code) == 1 else \
+        f"{len(code)} files that the workflow does not ignore at both commits differ"
+    return f"{files} between the two, such as {code[0]}, so the run did not test {sha[:9]}."
+
+
+def github_message(gh_repo, sha):
+    """Returns the author and the message of a commit on GitHub, "" when GitHub does not have the commit, or None when GitHub did not say."""
+    try:
+        return gh("api", f"repos/{gh_repo}/commits/{sha}", "--jq", '.commit.author.name + "\n" + .commit.message').strip()
+    except RuntimeError as error:
+        return "" if "No commit found" in str(error) else None
+
+
+def github_compare(gh_repo, sha, run_sha):
+    """Returns what the commit of a run is to another commit on GitHub, as the checkout can lack them: "ahead", "behind", or "diverged".
+    It is "" when GitHub did not compare them."""
+    try:
+        return gh("api", f"repos/{gh_repo}/compare/{sha}...{run_sha}", "--jq", ".status").strip()
+    except RuntimeError:
+        return ""
+
+
+def no_run_reason(gh_repo, repo, sha, run_sha, ignored, newest):
+    """Returns why the build can lack a run for the commit: the one reason that its message or GitHub gives, or all that are possible.
+    newest says that it is the newest commit of the branch on GitHub, so none came after it in its push."""
+    local = git(repo, "log", "-1", "--format=%an%n%B", sha)
+    remote = local if newest and local else github_message(gh_repo, sha)
+    author, _, message = (local or remote or "").partition("\n")
+    skips = SKIPS_RUNS.search(message)
+    if skips:
+        return f"its message has {skips.group()}, so GitHub starts no run for a push of it"
+    reasons = [f"the workflow ignores pushes that change only some files ({', '.join(ignored)})", "another filter of it left the push out"] \
+        if ignored else ["a filter of the workflow left the push out"]
+    if author == "github-actions[bot]":
+        reasons.append("another workflow pushed it with a token that starts no run")
+    if remote == "":
+        return "GitHub does not have the commit, so it is not pushed"
+    unsure = remote is None and not newest
+    base = git(repo, "merge-base", sha, run_sha)  # empty when the checkout lacks one of the two
+    newer = base == sha or not newest and base != run_sha and github_compare(gh_repo, sha, run_sha) == "ahead"
+    if not newer:  # else the run is for a newer commit, so that of this one would be there too
+        reasons += ["the run did not start yet"] + (["the commit is not pushed"] if unsure else [])
+    if newer or not newest:
+        reasons.append("a newer commit came with the same push, which starts a run only for its newest commit")
+    return ", ".join(reasons[:-1]) + (", or " if len(reasons) > 2 else " or ") + reasons[-1] + (
+        ". GitHub did not say whether it has the commit, so any of these reasons is possible" if unsure and not newer else "")
 
 
 def branch_head(gh_repo, branch):
@@ -123,10 +231,11 @@ def branch_head(gh_repo, branch):
         return "" if "No commit found" in str(error) else None
 
 
-def is_build(run):
-    """Returns whether the run is one of the build: only it has a job per database profile and needs no run for docs."""
+def is_build(run, repo):
+    """Returns whether the run is one of the build: only it has a job per database profile."""
     # GitHub can add the ref to the path, as in .github/workflows/build-any-branch.yml@main.
-    return os.path.basename(run["path"].split("@")[0]).startswith("build-any-branch")
+    name, build = os.path.basename(run["path"].split("@")[0]), build_workflow(repo)
+    return name == build if build else name.startswith("build-any-branch")
 
 
 def find_runs(opts, repo):
@@ -136,6 +245,7 @@ def find_runs(opts, repo):
         run = json.loads(gh("api", f"repos/{opts['gh_repo']}/actions/runs/{opts['run']}"))
         return [run], None
     sha, branch = opts.get("sha"), opts.get("branch")
+    pushed = bool(opts.get("pr"))  # when GitHub itself names the commit
     if opts.get("pr"):
         pr = json.loads(gh("pr", "view", opts["pr"], "-R", opts["gh_repo"], "--json", "headRefOid,headRefName"))
         sha, branch = pr["headRefOid"], pr["headRefName"]
@@ -144,6 +254,7 @@ def find_runs(opts, repo):
         branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if branch and not sha:
         sha = branch_head(opts["gh_repo"], branch)
+        pushed = bool(sha)
     if sha and len(sha) < 40:
         sha = git(repo, "rev-parse", sha) or sha
     if sha:
@@ -160,10 +271,12 @@ def find_runs(opts, repo):
                 f"Could not read the newest commit of {branch} on GitHub, so newer commits can lack a run. "
             note = lost + newest.strip()
             if sha:
-                if is_build(latest[0]):
-                    note = (f"No run for {sha[:9]}: the workflow ignores pushes that change only src/site, "
-                            f".adoc or .md files, or the commit is not pushed. " + newest
-                            + coverage(repo, latest[0]["head_sha"], sha))
+                if is_build(latest[0], repo):
+                    workflow = os.path.basename(latest[0]["path"].split("@")[0])
+                    ignored = ignored_paths(repo, workflow, sha)
+                    last = pushed or branch_head(opts["gh_repo"], branch) == sha
+                    note = (f"No run for {sha[:9]}: {no_run_reason(opts['gh_repo'], repo, sha, latest[0]['head_sha'], ignored, last)}. " + newest
+                            + coverage(repo, latest[0]["head_sha"], sha, workflow))
                 else:
                     note = (f"No run of {opts['workflow']} for {sha[:9]}. " + newest
                             + "Compare the two commits: the run did not check what changed between them.")
@@ -276,7 +389,7 @@ def main(argv):
         if any(j["name"] == "ITs" and j["conclusion"] == "skipped" for j in jobs):
             # GitHub lists a skipped matrix as one job, without its profiles.
             print("  NOT RUN  the ITs of every database profile, as the job that they need did not succeed")
-        elif is_build(run):
+        elif is_build(run, repo):
             for profile in expected_profiles(repo, run["head_sha"]):
                 if profile not in names:
                     print(f"  MISSING  no job for profile {profile} of database-profiles.txt")
