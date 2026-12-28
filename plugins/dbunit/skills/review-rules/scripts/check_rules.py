@@ -33,7 +33,6 @@ AI_AUTHOR_RE = re.compile(r"^Claude\b|<noreply@anthropic\.com>$")
 # Dependabot and the changelog workflow write their messages and actions in their own format.
 BOT_AUTHOR_RE = re.compile(r"^[\w.-]+\[bot\] <")
 BOT_DEV = "dependabot"
-NS = "{http://maven.apache.org/changes/2.0.0}"
 ACTION_TYPES = {"add", "fix", "update", "remove"}
 TEXT_EXTENSIONS = (".java", ".xml", ".adoc", ".md", ".py", ".properties", ".sql", ".txt", ".yml",
                    ".yaml", ".json", ".csv", ".sh", ".ps1", ".bat", ".cmd", ".html", ".css", ".js")
@@ -469,8 +468,8 @@ def check_site(rep, path, added):
 def actions_of(xml_text):
     root = ET.fromstring(xml_text)
     result = []
-    for release in root.iter(NS + "release"):
-        for action in release.findall(NS + "action"):
+    for release in root.findall(".//{*}release"):  # with the namespace of any version of the plugin, or with none
+        for action in release.findall("{*}action"):
             text = (action.text or "").strip()
             result.append((release.get("version"), dict(action.attrib), text))
     return result
