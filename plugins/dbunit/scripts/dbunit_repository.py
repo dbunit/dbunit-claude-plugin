@@ -5,6 +5,11 @@ A script imports it from the plugin's scripts folder:
 
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
     from dbunit_repository import github_repo  # noqa: E402
+
+A bash script and a skill run it, and it prints one name in each line:
+
+usage: dbunit_repository.py tags <repo>                the tags that a rewrite must not lose
+       dbunit_repository.py base <repo> <head> <main>  the release tag or the commit that a branch grows from
 """
 import glob
 import json
@@ -16,7 +21,8 @@ import sys
 OWNER = "dbunit"
 REPOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "repos")
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
-RELEASE_TAG = re.compile(r"([A-Za-z][A-Za-z-]*-)" + VERSION.pattern)
+RELEASE_TAG = re.compile(r"((?:[A-Za-z][A-Za-z-]*-)?v?)" + VERSION.pattern)  # dbunit-3.5.4, v3.1.0, or 1.2.0
+NAMES_VERSION = re.compile(r"\d\.\d")
 
 
 def git(repo, *args):
@@ -127,6 +133,24 @@ def release_tags(repo):
     return dict(sorted(found[newest].items()))
 
 
+def version_tags(repo, *filters):
+    """Returns every tag that names a version, also one such as v1.0.0-beta: what guards the releases must not miss one."""
+    if not git(repo, "rev-parse", "--git-dir"):
+        sys.exit(f"could not read the tags of {repo}")
+    return [tag for tag in git(repo, "tag", *filters).splitlines() if NAMES_VERSION.search(tag)]
+
+
+def branch_base(repo, head, main):
+    """Returns what the own commits of a branch start from: the newest release tag that the branch grows from,
+    when that tag is newer than the fork point of the branch from main, and else that fork point.
+    """
+    fork = git(repo, "merge-base", head, main)
+    if not fork:
+        sys.exit(f"{repo} has no commit that both {head} and {main} grow from")
+    tags = version_tags(repo, "--merged", head, "--contains", fork)
+    return git(repo, "describe", "--tags", "--abbrev=0", *(f"--match={tag}" for tag in tags), head) if tags else fork
+
+
 def first_release(repo, commit):
     """Returns the tag of the earliest release that has the commit, or None when no release has it."""
     containing = set(git(repo, "tag", "--contains", commit).splitlines())
@@ -152,3 +176,17 @@ def build_workflow(repo):
     """Returns the file name of the workflow that builds every branch, or None when it is not clear."""
     found = glob.glob(os.path.join(glob.escape(repo), ".github", "workflows", "build-any-branch*.yml"))
     return os.path.basename(found[0]) if len(found) == 1 else None
+
+
+def main(argv):
+    sys.stdout.reconfigure(newline="\n")  # bash keeps the CR of a Windows line end
+    if len(argv) == 2 and argv[0] == "tags":
+        print("\n".join(version_tags(argv[1])))
+    elif len(argv) == 4 and argv[0] == "base":
+        print(branch_base(*argv[1:]))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

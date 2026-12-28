@@ -4,8 +4,8 @@
 # squashed keeps its author, author date and message.
 # usage: dryrun_autosquash.sh <repo> <work dir> [upstream]
 # The upstream defaults to the commit that the branch's own commits start from, and is printed
-# first, for the real squash to use: the newest release tag (a name that ends in a version, as in
-# dbunit-3.5.4 or eclipse-plugin-1.0.1) the branch grows from, when that tag is newer than the
+# first, for the real squash to use: the newest release tag (a name with a version, as in
+# dbunit-3.5.4, v3.1.0, or 1.2.0) the branch grows from, when that tag is newer than the
 # branch's fork point from main, as for a minor's branch from a patch tag, and else that fork point. A squash onto main itself would replay the release commits of a branch that
 # grows from a tag, and would also move a branch that is behind main.
 # Leaves the squashed branch as dryrun-squash in <work dir>/dryrun so each rewritten fixup target can
@@ -19,13 +19,7 @@ if [ -z "$repo" ] || [ -z "$work" ]; then
   exit 2
 fi
 if [ -z "$upstream" ]; then
-  fork=$(git -C "$repo" merge-base HEAD main) || exit 1
-  tag=$(git -C "$repo" describe --tags --abbrev=0 --match '*-[0-9]*.[0-9]*' HEAD 2>/dev/null)
-  if [ -n "$tag" ] && git -C "$repo" merge-base --is-ancestor "$fork" "$tag"; then
-    upstream="$tag"
-  else
-    upstream="$fork"
-  fi
+  upstream=$(python -I -X utf8 "$(dirname "$0")/../../../scripts/dbunit_repository.py" base "$repo" HEAD main) || exit 1
 fi
 echo "upstream: $upstream"
 dir="$work/dryrun"

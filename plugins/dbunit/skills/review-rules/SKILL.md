@@ -17,7 +17,7 @@ The dbUnit repositories share this skill, but not their layout, tools, and rules
 ## 1. Fix the range
 
 * **Head.** `HEAD`, a branch, or a pull request. For a pull request, run `git fetch --no-prune origin '+<head>:refs/pr/<n>' '+refs/heads/<base>:refs/remotes/origin/<base>'`, with the `headRefOid` and the `baseRefName` that `gh pr view <n> -R dbunit/<name> --json headRefOid,baseRefName` prints, and use `refs/pr/<n>`. With an old copy of the base, the range also has commits of the base. When `origin` is a fork, run it in a clone of the dbUnit repository, as the base of the fork can be old too. Do not fetch `refs/pull/<n>/head`: it can lag behind the head. Never check a pull request out in the working checkout.
-* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. The fork point is `git merge-base <head> origin/main`, and the tag is `git describe --tags --abbrev=0 --match '*-[0-9]*.[0-9]*' <head>`. The tag is the newer one when `git merge-base --is-ancestor <fork point> <tag>` succeeds. For a pull request, its base branch.
+* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <head> origin/main` prints it. For a pull request, its base branch.
 * The script reads only through git, so the working tree, its CRLF line endings and uncommitted changes do not matter. Commit first anything that should be checked.
 
 ## 2. Run the script
