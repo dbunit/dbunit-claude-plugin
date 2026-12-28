@@ -248,6 +248,18 @@ def main(work):
     failed = "org.dbunit.eclipse.dataset.ui.EditorTest.testLoad_whenEmpty_shows"
     _, tests, _ = ci_summary.classify([f"{failed} -- Time elapsed: 0.012 s <<< FAILURE!"])
     expect("a test that Tycho ran is named", tests, [failed])
+    failed = "io.github.databaseaudits.audit.CatalogAuditsIT.testAudit_whenNoKey_reports"
+    causes, tests, evidence = ci_summary.classify(
+        ["[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.5 s <<< FAILURE! -- in io.github.databaseaudits.audit.CatalogAuditsIT",
+         f"[ERROR] {failed} -- Time elapsed: 0.012 s <<< FAILURE!"])
+    expect("a failed test of another product is a test failure", [cause for cause, _ in causes], ["test-failure"])
+    expect("the list names it, and not the summary of its class", tests, [failed])
+    expect("the evidence does not repeat it", [line for line in evidence if failed in line], [])
+    failed = ["p.ReaderTest.testRead_whenTwoValues_fails(String, int)[1]", "p.ReaderTest.testRead_whenOneValue_fails(String)[1]",
+              "p.ReaderTest.testRead_whenOneValue_fails(String)[2]", "p.ReaderTest.testRead_whenPlain_fails"]
+    _, tests, evidence = ci_summary.classify([f"[ERROR] {name} -- Time elapsed: 0.005 s <<< FAILURE!" for name in failed])
+    expect("the list names each failure of a parameterized test, with its parameter types and its number", tests, failed)
+    expect("the evidence repeats none of them", evidence, [])
 
     ci_summary.gh = lambda *args: json.dumps(run_of(1, code, conclusion="failure"))
     ci_summary.gh_json_lines = lambda path, _: ["The job was not acquired by Runner of type hosted even after multiple attempts"] \

@@ -192,7 +192,7 @@ def classify(lines):
             causes.append((cause, advice))
     tests = []
     for line in lines:
-        m = re.match(r"^(?:\[ERROR\] )?(org\.dbunit\.[\w.$]+(?:\.\w+)?)[ -]+Time elapsed.*<<< (FAILURE|ERROR)!", line)
+        m = re.match(r"^(?:\[ERROR\] )?((?:[\w$]+\.)+[\w$]+(?:\([^)]*\))?(?:\[\d+\])*)[ -]+Time elapsed.*<<< (FAILURE|ERROR)!", line)
         if m and m.group(1) not in tests:
             tests.append(m.group(1))
     evidence = []
@@ -201,7 +201,7 @@ def classify(lines):
         # Docker's last words, which need not start with "Error response from daemon".
         evidence = [text.strip()[:220] for text in gave_up.groups()]
     for line in lines:
-        if tests and re.match(r"^(?:\[ERROR\] )?org\.dbunit\.\S+ -- Time elapsed", line):
+        if tests and re.match(r"^(?:\[ERROR\] )?(?:[\w$]+\.)+[\w$]+(?:\([^)]*\))?(?:\[\d+\])* -- Time elapsed", line):
             continue
         refused = re.search(r"Could not (?:transfer (?:artifact|metadata)|find artifact) .*?(?= and 'parent\.| @ line |$)", line)
         if refused or re.search(r"ORA-\d{5}|<<< (FAILURE|ERROR)!|Failed to execute goal|Unable to pull|"
