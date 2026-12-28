@@ -88,6 +88,22 @@ def main(work):
     git(repo, "tag", "-d", "v1.0.0")
     expect("no dry run without a base, when no tag is a release", dry_run(), (None, None))
 
+    other = os.path.join(work, "other")
+    os.makedirs(other)
+    git(other, "init", "-q", "-b", "master")
+    commit(other, "feat: Start")
+    git(other, "switch", "-q", "-c", "later")
+    fork = commit(other, "feat: Go on")
+    git(other, "switch", "-q", "master")
+    git(other, "merge", "-q", "later")
+    repo = os.path.join(work, "clone")
+    git(work, "clone", "-q", other, repo)
+    git(repo, "switch", "-q", "-c", "work")
+    commit(repo, "feat: Add a")
+    commit(repo, "fixup! feat: Add a")
+    git(repo, "branch", "-f", "master", "origin/master~1")
+    expect("the fork point of a default branch with another name, whose local branch is behind", dry_run(), (fork, "2 -> 1"))
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or os.path.isdir(sys.argv[1]) and os.listdir(sys.argv[1]):

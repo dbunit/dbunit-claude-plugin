@@ -1,10 +1,10 @@
 ---
 argument-hint: '[branch or pull request] [base] [for a merge|--strict]'
 name: review-rules
-description: Checks a dbUnit commit range (a branch, a pull request head, or a branch before its merge) against the repository's written rules - commit message format, commit placement, changes.xml entries, Java and test conventions, site AsciiDoc traps, and line endings - with a script for the mechanical rules and a checklist for the ones that need judgement. It reports; it changes nothing unless asked. Use it whenever the user asks in a dbUnit repository whether commits, a branch or a pull request follow the dbUnit rules or the CLAUDE.md conventions, to lint commit messages or changes.xml, or as the rules step of another dbUnit skill (dbunit:review-pr, dbunit:issue-work, dbunit:review-code-find). Do not use it to find behavioral bugs (dbunit:review-code-find), to review commits for squashing (dbunit:review-commits-squash), or to check that messages and changes.xml entries are accurate for the changes (dbunit:review-commits-accuracy).
+description: Checks a commit range (a branch, a pull request head, or a branch before its merge) against the repository's written rules - commit message format, commit placement, changes.xml entries, Java and test conventions, site AsciiDoc traps, and line endings - with a script for the mechanical rules and a checklist for the ones that need judgement. It reports; it changes nothing unless asked. Use it whenever the user asks whether commits, a branch or a pull request follow the rules of the repository or the CLAUDE.md conventions, to lint commit messages or changes.xml, or as the rules step of another skill of this plugin (dbunit:review-pr, dbunit:issue-work, dbunit:review-code-find). Do not use it to find behavioral bugs (dbunit:review-code-find), to review commits for squashing (dbunit:review-commits-squash), or to check that messages and changes.xml entries are accurate for the changes (dbunit:review-commits-accuracy).
 ---
 
-# Check a dbUnit commit range against the rules
+# Check a commit range against the rules
 
 Paths such as `scripts/` and `references/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. Run Python as `python -I -X utf8 <script>`. The reference files write `<plugin>` for `${CLAUDE_PLUGIN_ROOT}`.
 
@@ -16,8 +16,8 @@ The repositories that use this skill differ in their layout, tools, and rules. B
 
 ## 1. Fix the range
 
-* **Head.** `HEAD`, a branch, or a pull request. For a pull request, run `git fetch --no-prune origin '+<head>:refs/pr/<n>' '+refs/heads/<base>:refs/remotes/origin/<base>'`, with the `headRefOid` and the `baseRefName` that `gh pr view <n> -R <repo> --json headRefOid,baseRefName` prints, and use `refs/pr/<n>`. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" repository .` prints `<repo>`. With an old copy of the base, the range also has commits of the base. When `origin` is a fork, run it in a clone of the dbUnit repository, as the base of the fork can be old too. Do not fetch `refs/pull/<n>/head`: it can lag behind the head. Never check a pull request out in the working checkout.
-* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <head> origin/main` prints it. For a pull request, its base branch.
+* **Head.** `HEAD`, a branch, or a pull request. For a pull request, run `git fetch --no-prune origin '+<head>:refs/pr/<n>' '+refs/heads/<base>:refs/remotes/origin/<base>'`, with the `headRefOid` and the `baseRefName` that `gh pr view <n> -R <repo> --json headRefOid,baseRefName` prints, and use `refs/pr/<n>`. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" repository .` prints `<repo>`. With an old copy of the base, the range also has commits of the base. When `origin` is a fork, run it in a clone of the original, as the base of the fork can be old too. Do not fetch `refs/pull/<n>/head`: it can lag behind the head. Never check a pull request out in the working checkout.
+* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from the default branch, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <head>` prints it. For a pull request, its base branch.
 * The script reads only through git, so the working tree, its CRLF line endings and uncommitted changes do not matter. Commit first anything that should be checked.
 
 ## 2. Run the script

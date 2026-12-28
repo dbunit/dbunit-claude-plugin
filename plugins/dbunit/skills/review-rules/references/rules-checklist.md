@@ -1,4 +1,4 @@
-# dbUnit rules checklist
+# Rules checklist
 
 The written rules a commit range must follow. `check_rules.py` checks the mechanical ones; the rule id in brackets is its rule name. The rest need judgement. CLAUDE.md is the source for most of them; this list points to its section instead of restating it, so the two cannot drift. Rules that CLAUDE.md does not state are written out here.
 
@@ -27,7 +27,7 @@ Levels: **ERROR** breaks a written rule. **WARN** is a heuristic hit: read the l
 * Judgement: one topic per commit; docs, tests and `changes.xml` in the commit of the change they belong to; a change to unmerged code is a `fixup!` or `amend!` of the commit that introduced it; contributor and bot commits keep their author.
 * Each commit compiles on its own, as a rebase merge keeps every commit: `<plugin>/skills/review-commits-squash/scripts/compile_changed.sh`.
 
-## changes.xml (CLAUDE.md "dbUnit Organization")
+## changes.xml
 
 For each action the range adds or rewords:
 * `dev`, `type`, `issue`, `system` and `due-to` all set, `system="github"` [changes-xml-attribute]. An action of the Dependabot changelog workflow (`dev="dependabot"`) names a pull request, not an issue, and needs no `issue` or `system`.

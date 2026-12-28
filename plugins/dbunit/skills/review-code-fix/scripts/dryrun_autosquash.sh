@@ -20,7 +20,7 @@ if [ -z "$repo" ] || [ -z "$work" ]; then
   exit 2
 fi
 if [ -z "$upstream" ]; then
-  upstream=$(python -I -X utf8 "$(dirname "$0")/../../../scripts/dbunit_repository.py" base "$repo" HEAD main) || exit 1
+  upstream=$(python -I -X utf8 "$(dirname "$0")/../../../scripts/dbunit_repository.py" base "$repo" HEAD) || exit 1
 fi
 echo "upstream: $upstream"
 dir="$work/dryrun"

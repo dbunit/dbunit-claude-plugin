@@ -1,10 +1,10 @@
 ---
 argument-hint: '[pull request] [post replies]'
 name: review-address
-description: Addresses the review feedback on a dbUnit pull request - from people and from the review bots (Codex, CodeRabbit, Sourcery). It collects every unresolved thread, review summary and conversation comment with all pages fetched, checks each claim against the code instead of trusting it, sorts the items into blocking, suggestion, question and no change, and waits for the maintainer's decisions; then fixes test first as fixup! commits of the pull request commits that introduced each problem, verifies, drafts plain-text replies, and stops before any push. After the maintainer pushes, it checks that the pushed head holds the fixes and every commit the replies cite, then posts the replies. Use it whenever the user asks in a dbUnit repository to address, process, handle, fix or answer PR feedback, review comments or bot findings, or to post the replies after a push. It never pushes, and resolves threads only when asked. Do not use it to review a pull request yourself (dbunit:review-pr) or for a red CI run (dbunit:ci-diagnose).
+description: Addresses the review feedback on a pull request - from people and from the review bots (Codex, CodeRabbit, Sourcery). It collects every unresolved thread, review summary and conversation comment with all pages fetched, checks each claim against the code instead of trusting it, sorts the items into blocking, suggestion, question and no change, and waits for the maintainer's decisions; then fixes test first as fixup! commits of the pull request commits that introduced each problem, verifies, drafts plain-text replies, and stops before any push. After the maintainer pushes, it checks that the pushed head holds the fixes and every commit the replies cite, then posts the replies. Use it whenever the user asks to address, process, handle, fix or answer PR feedback, review comments or bot findings, or to post the replies after a push. It never pushes, and resolves threads only when asked. Do not use it to review a pull request yourself (dbunit:review-pr) or for a red CI run (dbunit:ci-diagnose).
 ---
 
-# Address the review feedback on a dbUnit pull request
+# Address the review feedback on a pull request
 
 Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`. Keep the work files in a temporary folder, `<work dir>`, never in the repository.
 
@@ -29,7 +29,7 @@ It fetches the head as `refs/pr/<n>` and prints:
 
 It writes `feedback.json` and `replies.md`, a reply draft with one section per unresolved thread. A rerun adds sections for new threads and keeps the text already written.
 
-When it notes that it could not fetch the base, run it again, in a clone of the dbUnit repository when `origin` is a fork. When it still says so, find out by hand whether a commit is on the base before you make a `fixup!` of it.
+When it notes that the merge base can be too old, run it again, in a clone of the original when `origin` is a fork, or after `git remote set-url origin <url>` when `origin` has an old name of the repository. When it still says so, find out by hand whether a commit is on the base before you make a `fixup!` of it.
 
 When it notes anything about the local branch after a push from just now, run it again before you act on the note, as GitHub can lag.
 
@@ -51,10 +51,10 @@ A review comment is a claim. Bots misread code, cite a line the push already fix
 * Measure a style claim against CLAUDE.md and the `dbunit:review-rules` checklist, not against the bot's own guideline: where they differ, CLAUDE.md wins.
 
 Then sort each into one of these:
-* **Blocking:** a proven bug, a broken dbUnit rule, a failing check.
+* **Blocking:** a proven bug, a broken rule of the repository, a failing check.
 * **Suggestion:** a real improvement that is not required. Say what it costs and gains.
 * **Question:** answer it; no change.
-* **No change:** the claim is wrong, already done, or goes against a dbUnit decision or convention. Name the evidence.
+* **No change:** the claim is wrong, already done, or goes against a decision or convention of the repository. Name the evidence.
 
 Present the list in chat, one line per item with its thread, the verdict, the evidence and the fix you propose, and the options where a choice changes behavior. Wait for the maintainer's decisions.
 

@@ -1,6 +1,6 @@
 # Known causes of red CI runs
 
-`ci_summary.py` names the cause by the first signature that matches the job log. This page says what each cause means and what to do about it. The first part holds for every dbUnit repository, and the second for `dbunit-extension` only. A cause that reads like infrastructure is not always infrastructure: read the evidence lines before you recommend a re-run.
+`ci_summary.py` names the cause by the first signature that matches the job log. This page says what each cause means and what to do about it. The first part holds for every repository, and the second for `dbunit-extension` only. A cause that reads like infrastructure is not always infrastructure: read the evidence lines before you recommend a re-run.
 
 # In every repository
 

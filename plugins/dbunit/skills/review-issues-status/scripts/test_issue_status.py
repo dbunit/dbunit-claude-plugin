@@ -49,10 +49,10 @@ def commit(repo, message, release=None, action=None, folder=""):
     git(repo, "commit", "-q", "-m", message)
 
 
-def collect(repo, branch, *options, since="dbunit-3.5.0"):
+def collect(repo, branch, *options, since="dbunit-3.5.0", main=("--main", "main")):
     out = os.path.join(os.path.dirname(repo), "out.json")
     done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, out, "--since", since,
-                "--main", "main", "--branch", branch, "--offline", *options], repo)
+                *main, "--branch", branch, "--offline", *options], repo)
     if done.returncode:
         sys.exit(f"issue_status.py failed on {branch}: {done.stderr or done.stdout}")
     with open(out, encoding="utf-8") as stream:
@@ -221,6 +221,25 @@ def check_other_paths(work):
            ["NOTE: the settings name labels that dbunit/core does not have, so no issue misses them: area: other"])
 
 
+def check_default_branch(work):
+    """Checks a clone whose default branch is not main, without --main."""
+    origin = create(work, "master-origin")
+    git(origin, "switch", "-q", "-c", "master")
+    commit(origin, "chore: Base", "1.0.0")
+    git(origin, "tag", "v1.0.0")
+    commit(origin, "fix: On the default branch\n\nRefs: 3")
+    repo = os.path.join(work, "master", "repo")
+    git(work, "clone", "-q", origin, repo)
+    for key, value in (("user.name", "Jeff Jensen"), ("user.email", "jeff@example.org"), ("core.autocrlf", "false"), ("commit.gpgsign", "false")):
+        git(repo, "config", key, value)
+    git(repo, "remote", "set-url", "origin", "https://github.com/dbunit/master.git")
+    git(repo, "switch", "-q", "-c", "feature")
+    commit(repo, "feat: On a branch\n\nRefs: 4")
+    _, issues = collect(repo, "feature", since="v1.0.0", main=())
+    expect("without --main, an issue on the default branch master is closed, and one on a branch from it is open",
+           [state(issues, number) for number in (3, 4)], [("CLOSED", "1.1.0"), ("OPEN", "1.1.0")])
+
+
 def main(work):
     repo = build(work)
     check_changelog(work)
@@ -284,6 +303,7 @@ def main(work):
 
     check_repository_without_project(work)
     check_other_paths(work)
+    check_default_branch(work)
     print("every case behaves")
 
 

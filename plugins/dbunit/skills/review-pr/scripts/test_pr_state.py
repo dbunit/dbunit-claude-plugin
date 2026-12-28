@@ -16,7 +16,9 @@ import pr_state  # noqa: E402
 
 os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
 
-UNCOUNTED = ("could not count the commits of main that the head lacks: could not fetch main from the dbUnit repository, "
+OTHER = ("could not count the commits of main that the head lacks: origin is %s, and the pull request is in O/r, "
+         "so the base above can be too old or missing")
+UNCOUNTED = ("could not count the commits of main that the head lacks: could not fetch main from the pull request's repository, "
              "so the base above can be too old or missing")
 
 
@@ -111,7 +113,7 @@ def check_main(work, repo):
 
     pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
             "state": "OPEN", "isDraft": False, "baseRefName": "main", "headRefName": "work",
-            "headRefOid": git(repo, "rev-parse", "work"), "headRepositoryOwner": {"login": "o"}, "isCrossRepository": False,
+            "headRefOid": git(repo, "rev-parse", "work"), "headRepository": {"name": "r"}, "headRepositoryOwner": {"login": "o"}, "isCrossRepository": False,
             "mergeStateStatus": "BEHIND", "mergeable": "MERGEABLE", "reviewDecision": "", "reviews": [], "commits": [],
             "body": "", "statusCheckRollup": []}
     rule = {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True,
@@ -127,18 +129,19 @@ def check_main(work, repo):
             return real(args, check)
         if args[1:3] == ["pr", "view"]:
             return json.dumps({field: pull[field] for field in args[args.index("--json") + 1].split(",")})
-        known = [text for call, text in answers.items() if call in args]
+        called = [arg.replace("repos/O/r", "repos/o/r") for arg in args]  # The case of a name does not matter to GitHub.
+        known = [text for call, text in answers.items() if call in called]
         if not known:
             sys.exit(f"FAILED: the script made a call that the test does not know: {' '.join(args)}")
         return known[0]
 
     real, seen = pr_state.run, []
 
-    def attempt():
+    def attempt(gh_repo="o/r"):
         """Runs the script. Returns its exit code, what it says about the missing commits, and its line with the rules."""
         pr_state.run, printed = answer, io.StringIO()
         with contextlib.redirect_stdout(printed):
-            code = pr_state.main([repo, "7", "--gh-repo", "o/r"])
+            code = pr_state.main([repo, "7", "--gh-repo", gh_repo])
         pr_state.run = real
         lines = seen[:] = printed.getvalue().splitlines()
         return (code, [line for line in lines if line.startswith(("the head ", "could not count "))],
@@ -203,10 +206,12 @@ def check_main(work, repo):
     expect("it takes the head that GitHub named, also when refs/pull/7/head is at another commit, and refs/pr/7 at an older one",
            (code, lacking, [line for line in seen if line.startswith(("fetched ", "local "))], git(repo, "rev-parse", "refs/pr/7")),
            (0, ["the head lacks 2 commits of main, so its push run did not build the merge"], fetched, head))
-    owner_of_origin, pr_state.origin_owner = pr_state.origin_owner, lambda _: "them"
-    code, lacking, _ = attempt()
-    expect("it does not count with the base of a fork", (code, lacking), (0, [UNCOUNTED]))
-    pr_state.origin_owner = owner_of_origin
+    read_origin = pr_state.origin_repository
+    for origin_name, counted in (("them/R", OTHER % "them/R"), ("O/fork", OTHER % "O/fork"), ("o/R", "the head lacks 2 commits of main, so its push run did not build the merge")):
+        pr_state.origin_repository = lambda _, name=origin_name: name
+        code, lacking, _ = attempt("O/r")
+        expect(f"it does not count with the base of a fork, with the origin {origin_name}", (code, lacking), (0, [counted]))
+    pr_state.origin_repository = read_origin
     pull["headRefOid"] = "1" * 40
     attempt()
     expect("it says when it could not fetch the head", [line for line in seen if line.startswith(("fetched ", "could not fetch "))],

@@ -1,10 +1,10 @@
 ---
 argument-hint: '[run, pull request, commit or branch]'
 name: ci-diagnose
-description: Investigates a red or suspicious GitHub Actions run of a dbUnit repository's build workflow for a branch, commit, or pull request. It summarises every job (such as the unit tests, the integration tests of each database profile, or the build against each Eclipse release), names the cause of each failed job from the known failure signatures (refused downloads, a missing runner, compile, checkstyle, PMD, and javadoc errors, failed tests, and in dbunit-extension an Oracle connection leak and a failed image pull), reproduces a failing test locally, and proposes the fix as a local commit. Use it whenever the user asks in a dbUnit repository why CI, the build, a job, a database profile or a pull request check failed, whether the CI run of a branch is green, to look at or check the latest run, or to fix a CI failure. It never pushes, re-runs or cancels a run unless asked. Do not use it to verify a change on the database profiles before a push (the dbunit:review-code-fix skill's profile runner does that) or for pull request review comments.
+description: Investigates a red or suspicious GitHub Actions run of a repository's build workflow for a branch, commit, or pull request. It summarises every job (such as the unit tests, the integration tests of each database profile, or the build against each Eclipse release), names the cause of each failed job from the known failure signatures (refused downloads, a missing runner, compile, checkstyle, PMD, and javadoc errors, failed tests, and in dbunit-extension an Oracle connection leak and a failed image pull), reproduces a failing test locally, and proposes the fix as a local commit. Use it whenever the user asks why CI, the build, a job, a database profile or a pull request check failed, whether the CI run of a branch is green, to look at or check the latest run, or to fix a CI failure. It never pushes, re-runs or cancels a run unless asked. Do not use it to verify a change on the database profiles before a push (the dbunit:review-code-fix skill's profile runner does that) or for pull request review comments.
 ---
 
-# Diagnose a dbUnit CI run
+# Diagnose a CI run
 
 Paths such as `scripts/` and `references/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`.
 
@@ -31,7 +31,7 @@ The script prints:
 * for each failed job, the cause, the failing tests and the evidence lines, with the cleaned log saved under `--out`;
 * for each Oracle job, the license high water mark, with a verdict, or that the log has none.
 
-Read the `NOTE` line when there is one. The build workflow of each repository ignores pushes that change only `src/site`, `.adoc` or `.md` files, so the newest commit may have no run of its own. The script then shows the newest run of the branch, and the note says what differs between the two commits:
+Read the `NOTE` line when there is one. A build workflow can ignore pushes that change only some files, such as docs, so the newest commit may have no run of its own. The script then shows the newest run of the branch, and the note says what differs between the two commits:
 * only files that the workflow ignores, such as docs: the run tested the same code, so it counts for the newest commit too;
 * code: the run tested other code, such as before a commit or a rewrite that is not pushed, so do not rely on it;
 * a `paths-ignore` with a pattern that the script could not read: list the files that differ (`git diff --name-only --no-renames <run sha> <newest sha>`). The run tested the same code only when the workflow ignores each of them at both commits;

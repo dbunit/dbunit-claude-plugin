@@ -1,7 +1,7 @@
 = Feature Documents
 :toc:
 
-How dbUnit documents a feature before it is built: which documents there are, what each one holds, where it lives, and the rules for writing it.
+How a repository documents a feature before anyone builds it: which documents there are, what each one holds, where it lives, and the rules for writing it.
 
 [#documents]
 == The Documents

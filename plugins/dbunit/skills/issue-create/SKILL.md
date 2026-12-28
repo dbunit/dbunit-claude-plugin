@@ -1,10 +1,10 @@
 ---
 argument-hint: '[problem or feature] [similar issue] [milestone]'
 name: issue-create
-description: Prepares and creates a dbUnit GitHub issue the repository's way - checks that the code is released (a defect only in unreleased code gets no issue, nor does a documentation-only change), searches open and closed issues for duplicates, writes the body in the Problem / Steps to reproduce / Actual result / Expected result form about committed code only, takes the labels, type and assignee from a sibling issue, sets the milestone of the release the fix ships in (the next minor release by default), and creates it only after a dry run the user approved. Use it whenever the user asks in a dbUnit repository to create, file, open or raise a GitHub issue, to record a problem found in passing (a flaky test, an unrelated bug, tech debt), or when another dbUnit skill needs an issue number (dbunit:review-code-fix, dbunit:issue-work, dbunit:review-address). Do not use it to check or fix the state, labels or milestones of existing issues (dbunit:review-issues-status) or to work on an issue (dbunit:issue-work).
+description: Prepares and creates a GitHub issue the repository's way - checks that the code is released (a defect only in unreleased code gets no issue, nor does a documentation-only change), searches open and closed issues for duplicates, writes the body in the Problem / Steps to reproduce / Actual result / Expected result form about committed code only, takes the labels, type and assignee from a sibling issue, sets the milestone of the release the fix ships in (the next minor release by default), and creates it only after a dry run the user approved. Use it whenever the user asks to create, file, open or raise a GitHub issue, to record a problem found in passing (a flaky test, an unrelated bug, tech debt), or when another skill of this plugin needs an issue number (dbunit:review-code-fix, dbunit:issue-work, dbunit:review-address). Do not use it to check or fix the state, labels or milestones of existing issues (dbunit:review-issues-status) or to work on an issue (dbunit:issue-work).
 ---
 
-# Create a dbUnit GitHub issue
+# Create a GitHub issue
 
 Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run Python as `python -I -X utf8 <script>`.
 

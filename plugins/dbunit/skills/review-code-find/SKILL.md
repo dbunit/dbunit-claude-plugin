@@ -1,10 +1,10 @@
 ---
 argument-hint: '[range or considered rows] [focus areas]'
 name: review-code-find
-description: Writes a dbUnit "Code Review Findings and Fix Plan N" AsciiDoc document for the maintainer to decide on and for a processing agent to execute. It covers a fresh bug, design, and usability review of a branch range, or a re-check of chosen rows of a considered-items TODO table, with every behavioral claim backed by a probe. Use it whenever the user asks in a dbUnit repository for a findings plan, the next plan number, a fresh or unbiased review of a feature or release branch, a review plan for another agent to process, or a re-check of considered rows before a release, even without the words "findings plan". Do not use it to process an existing plan (dbunit:review-code-fix), for GitHub PR review threads, or for a quick /code-review of the working diff.
+description: Writes a "Code Review Findings and Fix Plan N" AsciiDoc document for the maintainer to decide on and for a processing agent to execute. It covers a fresh bug, design, and usability review of a branch range, or a re-check of chosen rows of a considered-items TODO table, with every behavioral claim backed by a probe. Use it whenever the user asks for a findings plan, the next plan number, a fresh or unbiased review of a feature or release branch, a review plan for another agent to process, or a re-check of considered rows before a release, even without the words "findings plan". Do not use it to process an existing plan (dbunit:review-code-fix), for GitHub PR review threads, or for a quick /code-review of the working diff.
 ---
 
-# Write a dbUnit findings plan
+# Write a findings plan
 
 Paths such as `scripts/` and `references/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. The reference files write `<plugin>` for `${CLAUDE_PLUGIN_ROOT}`.
 
@@ -38,7 +38,7 @@ Settle these before reading any code, and ask for any you cannot derive:
   * *row re-check*: chosen rows of a considered TODO table, re-checked at the head.
 * **Focus.** If the user names focus areas, start there and say so in the plan's header. Otherwise review the whole range; don't ask for a focus.
 * **Branch and head.** Run `git log --oneline -1` right before you start, and again before you write hashes into the plan. The branch may be rewritten while you work, for example by an autosquash in the same checkout. A hash from an earlier plan may be orphaned; `git diff <old> HEAD -- <file>` still works on it.
-* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <branch> origin/main` prints it. Don't trust a remembered fork point.
+* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from the default branch, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <branch>` prints it. Don't trust a remembered fork point.
 * **The previous release tag.** Use the newest release tag, in the form that the facts page gives. It is the baseline that decides whether a defect is released.
 * **Plan number.** It is the highest N among `*-findings-plan-N.adoc` anywhere under the plans folder, plus one. If the user names the file, use that name instead.
 * **Where it goes.** Put the plan next to the latest plan of its series, unless the user says otherwise. Its probes go in a `<plan name>-probes` folder next to it.

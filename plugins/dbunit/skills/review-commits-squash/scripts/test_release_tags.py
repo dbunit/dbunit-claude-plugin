@@ -37,9 +37,10 @@ def git_bash():
 
 
 def script(name, repo, *args):
-    """Returns the exit code of a script and the lines it printed about a tag."""
+    """Returns the exit code of a script and the lines it printed about a tag or the default branch."""
     done = subprocess.run([git_bash(), os.path.join(HERE, name), repo, *args], capture_output=True, text=True, encoding="utf-8")
-    return done.returncode, [line.strip() for line in done.stdout.splitlines() if "is inside the range" in line or "no longer an ancestor" in line]
+    return done.returncode, [line.strip() for line in done.stdout.splitlines()
+                             if "is inside the range" in line or "no longer an ancestor" in line or "already on" in line and "STOP" in line]
 
 
 def expect(name, actual, wanted):
@@ -96,6 +97,37 @@ def main(work):
     expect("a rewrite that drops a release fails", with_other_tags("verify_rewrite.sh", repo, base, old, drops),
            (1, [f"release tag {tag} is no longer an ancestor" for tag in tags] + named))
     expect("a rewrite after the release passes", with_other_tags("verify_rewrite.sh", repo, base, old, keeps), (0, []))
+
+    for name in ("main", "master"):
+        merged, clone = os.path.join(work, f"on-{name}"), os.path.join(work, f"clone-{name}")
+        os.makedirs(merged)
+        git(merged, "init", "-q", "-b", name)
+        for i in range(3):
+            git(merged, "commit", "-q", "--allow-empty", "-m", f"feat: Add {i}")
+        git(work, "clone", "-q", merged, clone)
+        git(clone, "switch", "-q", "-c", "work", "HEAD~1")
+        code, said = script("range_facts.sh", clone, "HEAD~1", "work")
+        expect(f"commits that are on the default branch {name} stop the review", (code, said), (1, [f"STOP: the head is already on {ref}" for ref in (name, f"origin/{name}")]))
+
+    renamed, clone = os.path.join(work, "renamed"), os.path.join(work, "clone-renamed")
+    os.makedirs(renamed)
+    git(renamed, "init", "-q", "-b", "develop")
+    git(renamed, "commit", "-q", "--allow-empty", "-m", "feat: Add 0")
+    git(work, "clone", "-q", renamed, clone)
+    git(renamed, "switch", "-q", "-c", "main")
+    for i in (1, 2):
+        git(renamed, "commit", "-q", "--allow-empty", "-m", f"feat: Add {i}")
+    git(clone, "fetch", "-q")
+    git(clone, "switch", "-q", "--no-track", "-c", "work", "origin/main")
+    expect("commits that are on main stop the review, also when origin/HEAD still names the default branch from before",
+           script("range_facts.sh", clone, "HEAD~1", "work"), (1, ["STOP: the head is already on origin/main"]))
+    git(clone, "commit", "-q", "--allow-empty", "-m", "feat: Add mine")
+    expect("so do such commits below the own ones of a branch", script("range_facts.sh", clone, "HEAD~2", "work"),
+           (1, ["STOP: the range has commits that are already on origin/main"]))
+    expect("but not when only the base is on main", script("range_facts.sh", clone, "HEAD~1", "work"), (0, []))
+    git(clone, "branch", "-q", "--no-track", "main", "origin/main")
+    expect("a local main counts too", script("range_facts.sh", clone, "HEAD~2", "work"),
+           (1, [f"STOP: the range has commits that are already on {ref}" for ref in ("main", "origin/main")]))
 
 
 if __name__ == "__main__":

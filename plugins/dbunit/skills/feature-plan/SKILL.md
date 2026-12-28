@@ -1,7 +1,7 @@
 ---
 argument-hint: '[feature] [release folder]'
 name: feature-plan
-description: Writes a dbUnit feature's implementation plan from its decided requirements and design - the change to each component against a named commit (keep, rename, move, change, add, or remove), phases that each name the requirement IDs they build and the tests that prove them, where each commit goes by the CLAUDE.md commit rules, the checks of each phase and before the merge, a Status column, and the notes a building agent needs. It writes the plan only when no decisions row is open and the design's trace table has no gap. Use it whenever the user asks in a dbUnit repository to write, draft, or update the implementation plan, the build plan, or the phases of a feature, or to say what is left before a feature can be built. Do not use it to review the requirements and design (dbunit:review-feature-docs), to decide rows (dbunit:feature-decide), to build the phases, or for a code findings plan (dbunit:review-code-find).
+description: Writes a feature's implementation plan from its decided requirements and design - the change to each component against a named commit (keep, rename, move, change, add, or remove), phases that each name the requirement IDs they build and the tests that prove them, where each commit goes by the CLAUDE.md commit rules, the checks of each phase and before the merge, a Status column, and the notes a building agent needs. It writes the plan only when no decisions row is open and the design's trace table has no gap. Use it whenever the user asks to write, draft, or update the implementation plan, the build plan, or the phases of a feature, or to say what is left before a feature can be built. Do not use it to review the requirements and design (dbunit:review-feature-docs), to decide rows (dbunit:feature-decide), to build the phases, or for a code findings plan (dbunit:review-code-find).
 ---
 
 # Write a feature's implementation plan
@@ -37,7 +37,7 @@ Read the feature's checklist (`<feature>-checklist.adoc` next to the decisions d
 * Put renames, moves, and small API first, so that later phases use the final names.
 * Group the steps that share a mechanism or a class, so that one session holds what it needs.
 * One phase per session, ending in verified local commits that the maintainer reviews before the next. Never push.
-* Name a model for each phase: one that is specified to the letter can go to a smaller model; one that rests on the internals of JUnit, Spring, a driver, Maven, or Eclipse, or on the optional-library linkage rules of `dbunit-extension`, goes to the strongest, as a wrong guess there passes the unit tests and fails later. Whichever model builds a phase, a review of its commits with `dbunit:review-rules` and a read of the diff against the requirement IDs comes before the next.
+* Name a model for each phase: one that is specified to the letter can go to a smaller model; one that rests on the internals of JUnit, Spring, a driver, Maven, or Eclipse, or on the loading of an optional library, goes to the strongest, as a wrong guess there passes the unit tests and fails later. Whichever model builds a phase, a review of its commits with `dbunit:review-rules` and a read of the diff against the requirement IDs comes before the next.
 * Name the order inside each phase, and say once that the phases rule over any other order the decisions document gives.
 
 ## Where each commit goes

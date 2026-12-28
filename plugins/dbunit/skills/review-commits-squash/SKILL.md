@@ -1,10 +1,10 @@
 ---
 argument-hint: '[base] [groups to apply]'
 name: review-commits-squash
-description: Reviews a dbUnit branch for commits to squash into earlier commits of the same branch, and applies the groups the maintainer approves. It draws candidates from several signals (blame links, follow-up wording, issue halves, late docs and tests, code added then removed), keeps only churn on one topic, proves each group with a merge-tree replay and a compile of every changed commit, and writes a commit squash analysis AsciiDoc with Claude Recommendation, Skip Reason and Status columns. Use it whenever the user asks in a dbUnit repository to review, analyze, or clean up a branch's commits for squashing, find squash candidates or churn, consolidate commits per feature or fix, apply squash groups, or re-run a squash review after a round. Do not use it to fold existing fixup! or amend! commits with an autosquash (the dbunit:review-code-fix skill and CLAUDE.md cover that), or to place a new fix while committing, or to check that messages and changes.xml are accurate (dbunit:review-commits-accuracy).
+description: Reviews a branch for commits to squash into earlier commits of the same branch, and applies the groups the maintainer approves. It draws candidates from several signals (blame links, follow-up wording, issue halves, late docs and tests, code added then removed), keeps only churn on one topic, proves each group with a merge-tree replay and a compile of every changed commit, and writes a commit squash analysis AsciiDoc with Claude Recommendation, Skip Reason and Status columns. Use it whenever the user asks to review, analyze, or clean up a branch's commits for squashing, find squash candidates or churn, consolidate commits per feature or fix, apply squash groups, or re-run a squash review after a round. Do not use it to fold existing fixup! or amend! commits with an autosquash (the dbunit:review-code-fix skill and CLAUDE.md cover that), or to place a new fix while committing, or to check that messages and changes.xml are accurate (dbunit:review-commits-accuracy).
 ---
 
-# Review a dbUnit branch for squashing
+# Review a branch for squashing
 
 Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. Run every Python script as `python -I -X utf8 <script>`: on Windows the console code page cannot print every character in commit messages.
 
@@ -28,8 +28,8 @@ The repositories that use this skill differ in their layout, tools, and rules. B
 ## 1. Fix the range
 
 * **Head.** Run `git log --oneline -1` before you start and again before you write hashes. The maintainer may rewrite the branch in the same checkout while you work.
-* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from `main`, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <branch> origin/main` prints it. Never rewrite `main`, a release tag or a released commit, so a fold target must lie inside the range.
-* **Facts.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/range_facts.sh" . <base> <head>`. It stops on merge commits, a release tag inside the range, or a head already on main. It also lists:
+* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from the default branch, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <branch>` prints it. Never rewrite the default branch, a release tag, or a released commit, so a fold target must lie inside the range.
+* **Facts.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/range_facts.sh" . <base> <head>`. It stops on merge commits, a release tag inside the range, or a head or other commits already on main. Such commits mean that the base is wrong, as when `origin/HEAD` still names an old default branch. It also lists:
   * the commits per author;
   * commits whose patch is already on a release branch, which stay as they are;
   * other tags inside the range, such as a pre-release, which a rewrite leaves on the old commits: name them, and ask before you apply a group;

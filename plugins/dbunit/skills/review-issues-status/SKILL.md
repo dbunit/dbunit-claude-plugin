@@ -1,10 +1,10 @@
 ---
 argument-hint: '[base release] [branch] [rows to apply]'
 name: review-issues-status
-description: Reviews the commits that reference dbUnit GitHub issues and checks that each issue's GitHub state matches where its commits are. An issue whose fix is on main or in a release tag should be closed as completed in the right milestone, with an assignee, a type, labels that fit its commits, Status Done on the project board where the repository has one, and a link to its merged pull request; an issue whose commits are only on an unmerged branch should still be open, In progress or In review, and linked to the branch or its pull request. It also flags milestones still open after their release, issues closed in a milestone without a commit, and changes.xml entries no commit backs. It writes an issue status review AsciiDoc, and applies the GitHub changes the maintainer approves. Use it whenever the user asks in a dbUnit repository to check, verify, reconcile or triage GitHub issue status, labels, project Status or Development links against commits, to apply or process rows of an issue status review, to close the issues of merged work, to check a milestone before or after a release, or whether the issues of a branch or release are closed. Where the repository's CLAUDE.md asks for it, use it too, without being asked, when a commit that references an issue lands on a working branch, to set that issue's milestone, Status, and assignee. Do not use it to create issues (dbunit:issue-create), for GitHub PR review threads, or to edit changes.xml.
+description: Reviews the commits that reference GitHub issues and checks that each issue's GitHub state matches where its commits are. An issue whose fix is on main or in a release tag should be closed as completed in the right milestone, with an assignee, a type, labels that fit its commits, Status Done on the project board where the repository has one, and a link to its merged pull request; an issue whose commits are only on an unmerged branch should still be open, In progress or In review, and linked to the branch or its pull request. It also flags milestones still open after their release, issues closed in a milestone without a commit, and changes.xml entries no commit backs. It writes an issue status review AsciiDoc, and applies the GitHub changes the maintainer approves. Use it whenever the user asks to check, verify, reconcile or triage GitHub issue status, labels, project Status or Development links against commits, to apply or process rows of an issue status review, to close the issues of merged work, to check a milestone before or after a release, or whether the issues of a branch or release are closed. Where the repository's CLAUDE.md asks for it, use it too, without being asked, when a commit that references an issue lands on a working branch, to set that issue's milestone, Status, and assignee. Do not use it to create issues (dbunit:issue-create), for GitHub PR review threads, or to edit changes.xml.
 ---
 
-# Check dbUnit GitHub issue status against the commits
+# Check GitHub issue status against the commits
 
 Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository. Run every Python script as `python -I -X utf8 <script>`.
 
@@ -18,7 +18,7 @@ Cite GitHub issue numbers, states, and milestones only, never SourceForge ids or
 
 ## The convention the review checks
 
-The commits name their issues with `Refs: <n>` footer lines, and `src/changes/changes.xml` names them with `issue="<n>"`. Where an issue's commits are decides its expected state:
+The commits name their issues with `Refs: <n>` footer lines, and `src/changes/changes.xml` names them with `issue="<n>"`. Where an issue's commits are decides its expected state. In this skill, main and `origin/main` stand for the default branch, whatever its name is:
 
 | Commits are | State | Milestone |
 |---|---|---|
@@ -53,11 +53,11 @@ The `CLAUDE.md` of `dbunit-extension` wants an issue's milestone, project Status
 
 ## 1. Collect and compare
 
-1. Run `git fetch --tags origin`, and then `git fetch origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/releases/*:refs/remotes/origin/releases/*'`, so that the tags, `origin/main` and `origin/releases/*` are current, also in a clone that tracks only another branch.
+1. Run `git fetch --tags origin`, and then `git fetch origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/releases/*:refs/remotes/origin/releases/*'`, so that the tags, `origin/main` and `origin/releases/*` are current, also in a clone that tracks only another branch. When the default branch has another name, put that in place of `main`.
 2. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/issue_status.py" . <work>/issue-status.json`. Options:
    * `--since <tag>` is the base release, by default the newest `x.y.0` release tag on `origin/main`. Its own issues are out of scope; pass an older tag to include them.
    * `--branch <ref>` is the unmerged work, by default `HEAD`. When `HEAD` is on main, there is no branch range. Give a branch name: for a commit hash or a detached `HEAD`, the script prints a `NOTE` and checks neither the branch's pull request nor the Development links of its issues.
-   * `--main <ref>` defaults to `origin/main`, `--project <n>` to the project of the repository's JSON file, and `--offline` skips GitHub and only collects.
+   * `--main <ref>` is by default the branch that `origin/HEAD` names, and else `origin/main`, `--project <n>` to the project of the repository's JSON file, and `--offline` skips GitHub and only collects.
    * `--issue <n> [<n> ...]` checks only those issues, and prints the commands that fix each (see "When a commit lands").
 
    Where the repository has a project, it needs the `read:project` scope of `gh`; without it GitHub refuses the project query with `INSUFFICIENT_SCOPES`. Ask the user to run `! gh auth refresh -h github.com -s read:project,project` (`project` is for applying Status changes).

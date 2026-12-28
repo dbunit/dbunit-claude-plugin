@@ -1,4 +1,4 @@
-"""Checks a commit range against the mechanical dbUnit rules.
+"""Checks a commit range against the mechanical rules.
 
 usage: check_rules.py <repo> <base> <head> [--json <out file>] [--strict] [--skip <rule>,<rule>]
 
