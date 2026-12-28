@@ -67,7 +67,8 @@ replaces the one there.
   "tipChecks": { "install": "npm ci --prefer-offline", "check": "npm run check" },
   "skipRules": ["javadoc-missing"],
   "project": 5,
-  "scopeLabels": { "parser": "area: parser" }
+  "scopeLabels": { "parser": "area: parser" },
+  "pathLabels": [["src/parser/", "area: parser"]]
 }
 ----
 
@@ -111,8 +112,12 @@ that skill names each rule.
 
 `project`:: The number of the project board on GitHub.
 
-`scopeLabels`, `nameLabels`:: The issue labels that go with the scope of a commit, and with a
-regular expression for a file name.
+`scopeLabels`, `pathLabels`, `nameLabels`:: The issue labels that go with the scope of a commit,
+with the start of the path of a changed file, and with a regular expression for a file name. The
+first path that fits counts.
+
+`rootPackage`:: The Java package that has all others, such as `org.dbunit`. With this setting, the
+paths of `pathLabels` are those of Java files below its folder, in any module.
 
 link:../plugins/dbunit/repos/dbunit-extension.json[The settings of `dbunit-extension`] have an
 example of most of them.

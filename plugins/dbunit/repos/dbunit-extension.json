@@ -8,6 +8,7 @@
     "changes-validate": "./mvnw -o -B changes:changes-validate",
     "oldest-versions": "./mvnw -o -B clean test-compile -Poldest-supported-versions,hsqldb-2-7,oracle-default"
   },
+  "rootPackage": "org.dbunit",
   "scopeLabels": {
     "db2": "db: db2",
     "h2": "db: h2",

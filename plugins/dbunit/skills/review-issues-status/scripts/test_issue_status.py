@@ -5,6 +5,8 @@ usage: test_issue_status.py <empty work dir>
 Prints "every case behaves" and exits 0, or names the failing case and exits 1. It runs the script
 with --offline, so it needs no GitHub access.
 """
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -56,6 +58,26 @@ def collect(repo, branch, *options, since="dbunit-3.5.0"):
     with open(out, encoding="utf-8") as stream:
         result = json.load(stream)
     return done.stdout, {entry["number"]: entry for entry in result["issues"]}
+
+
+def online(work, repo, *options, **answers):
+    """Runs the script with canned answers of GitHub, which has nothing but those. Returns what it printed and its result."""
+    canned = {"fetch_labels": set(), "open_pull_for": None, "fetch_commit_pulls": {}, "fetch_issues": {}, "fetch_milestones": {},
+              "milestone_issues": [], "fetch_link_alerts": [], **answers}
+    real, arguments, out = {name: getattr(issue_status, name) for name in canned}, sys.argv, os.path.join(work, "online.json")
+    sys.argv = ["issue_status.py", repo, out, "--main", "main", *options]
+    printed = io.StringIO()
+    try:
+        for name, answer in canned.items():
+            setattr(issue_status, name, lambda *_, answer=answer: answer)
+        with contextlib.redirect_stdout(printed):
+            issue_status.main()
+    finally:
+        sys.argv = arguments
+        for name, function in real.items():
+            setattr(issue_status, name, function)
+    with open(out, encoding="utf-8") as stream:
+        return printed.getvalue(), json.load(stream)
 
 
 def expect(name, actual, wanted):
@@ -152,7 +174,7 @@ def check_repository_without_project(work):
     expect("a patch tagged on main released its issue", state(issues, 3), ("CLOSED", "1.0.1"))
     expect("a branch from main ships after the newest x.y.0 tag", state(issues, 4), ("OPEN", "1.1.0"))
     ctx = {"gh_repo": "o/r", "owner": "o", "branchName": None, "branchPull": None, "commitPulls": {},
-           "linkTargets": {}, "project": None}
+           "linkTargets": {}, "labels": None, "project": None}
     now = {"kind": "issue", "state": "OPEN", "stateReason": None, "milestone": "1.1.0", "type": "Feature",
            "assignees": ["jeffjensen"], "labels": ["area: grid", "format: flat-xml"], "branches": [],
            "pullRequests": [], "url": "u", "projectItems": []}
@@ -168,6 +190,35 @@ def check_repository_without_project(work):
     now["labels"] = ["format: flat-xml", "wontfix", "type: ci"]
     expect("the labels of its scopes and types are still checked", issue_status.check_labels(issues[4], now),
            (["area: grid"], ["type: ci", "wontfix"]))
+
+
+def check_other_paths(work):
+    """Checks a product with settings of its own: the labels of its paths, with a root package and without one."""
+    repo = create(work, "core")
+    commit(repo, "chore: Base", "1.0.0")
+    git(repo, "tag", "v1.0.0")
+    git(repo, "switch", "-q", "-c", "feature")
+    commit(repo, "feat: Read a rule\n\nRefs: 4", folder="modules/a/src/main/java/io/audits/rule/")
+    commit(repo, "feat: Draw a rule\n\nRefs: 5", folder="web/rule/")
+    commit(repo, "feat: Read more\n\nRefs: 6", folder="modules/a/src/main/java/io/others/rule/")  # as long as io/audits/
+    path = os.path.join(repo, ".claude", "repository.json")
+    os.makedirs(os.path.dirname(path))
+
+    def labels(**settings):
+        with open(path, "w", encoding="utf-8") as stream:
+            json.dump(settings, stream)
+        _, issues = collect(repo, "feature", since="v1.0.0")
+        return [issues[number]["labelsAllowed"] for number in (4, 5, 6)]
+
+    expect("the labels of the paths below the root package", labels(rootPackage="io.audits", pathLabels=[["rule/", "area: rule"], ["r", "area: r"]]),
+           [["area: rule"], [], []])
+    expect("the labels of the paths in the repository", labels(pathLabels=[["web/", "area: web"], ["modules/a/src/main/java/io/others/", "area: other"]]),
+           [[], ["area: web"], ["area: other"]])
+
+    printed, _ = online(work, repo, "--since", "v1.0.0", "--branch", "feature", fetch_labels={"area: web"})
+    expect("the script names the labels of the settings that GitHub does not have",
+           [line for line in printed.splitlines() if line.startswith("NOTE:")],
+           ["NOTE: the settings name labels that dbunit/core does not have, so no issue misses them: area: other"])
 
 
 def main(work):
@@ -199,7 +250,7 @@ def main(work):
 
     _, issues = collect(repo, "patch-fixes")
     ctx = {"gh_repo": "o/r", "owner": "o", "branchName": None, "branchPull": None, "commitPulls": {},
-           "linkTargets": {}, "project": {"number": 5, "id": "P", "statusField": "S",
+           "linkTargets": {}, "labels": None, "project": {"number": 5, "id": "P", "statusField": "S",
                                           "options": {"Done": "d", "In progress": "p"}}}
     now = {"kind": "issue", "state": "OPEN", "stateReason": None, "milestone": "3.5.2", "type": "Bug",
            "assignees": ["jeffjensen"], "labels": ["area: dataset"], "branches": [], "pullRequests": [],
@@ -225,7 +276,14 @@ def main(work):
     expect("an area that no commit supports is unexpected",
            issue_status.check_labels(issues[11], {"labels": ["area: dataset", "area: ant"]})[1], ["area: ant"])
 
+    known = {"area: dataset", "documentation"}
+    expect("an issue misses no label that the repository does not have",
+           [issue_status.check_labels(issues[number], {"labels": []}, labels)[0]
+            for number, labels in ((18, known), (18, {"bug"}), (17, known), (17, {"bug"}), (16, {"bug"}))],
+           [["an area, db or format label"], [], ["area: dataset", "documentation"], [], []])
+
     check_repository_without_project(work)
+    check_other_paths(work)
     print("every case behaves")
 
 

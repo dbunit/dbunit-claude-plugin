@@ -116,18 +116,19 @@ def check_settings(repo, start):
 
 
 def check_commands(repo, settings):
-    """Reads the changelog and the checks from the settings, and what counts without them."""
+    """Reads the changelog, the checks, and the root package from the settings, and what counts without them."""
     settings({})
     expect("without the setting, the changelog is that of the Maven Changes Plugin", (repository.changelog(repo), repository.changes_xml(repo)),
            ("src/changes/changes.xml", "src/changes/changes.xml"))
     expect("without a Maven wrapper or a setting, no command checks a commit", stops(repository.commit_check, repo), True)
     expect("without the setting, there are no tip checks to run", stops(repository.tip_checks, repo), True)
+    expect("without the setting, there is no root package", repository.root_folder(repo), None)
 
     with open(os.path.join(repo, "mvnw"), "w", encoding="utf-8") as stream:
         stream.write("x\n")
     expect("with a Maven wrapper, Maven compiles a commit", repository.commit_check(repo), "./mvnw -o -q -DskipTests test-compile")
     checks = {"unit": 'npm test -- "a b"', "lint": "npm run lint && echo done"}
-    settings({"changelog": "CHANGELOG.md", "commitCheck": "npm run check", "tipChecks": checks,
+    settings({"changelog": "CHANGELOG.md", "commitCheck": "npm run check", "tipChecks": checks, "rootPackage": "io.github.audits",
               "skipRules": ["final-class"]})
     expect("the setting names the rules to skip", repository.skipped_rules(repo), ["final-class"])
     expect("the setting names the changelog, which is then no changes.xml",
@@ -136,8 +137,9 @@ def check_commands(repo, settings):
     settings({"changelog": "./docs/changes.xml"})
     expect("the path of the changelog is the one that Git has", (repository.changelog(repo), repository.changes_xml(repo)),
            ("docs/changes.xml", "docs/changes.xml"))
-    settings({"changelog": "CHANGELOG.md", "commitCheck": "npm run check", "tipChecks": checks})
+    settings({"changelog": "CHANGELOG.md", "commitCheck": "npm run check", "tipChecks": checks, "rootPackage": "io.github.audits"})
     expect("the setting names the tip checks, in their order", list(repository.tip_checks(repo).items()), list(checks.items()))
+    expect("the setting names the root package", repository.root_folder(repo), "io/github/audits/")
 
     clone = os.path.join(os.path.dirname(repo), "any-name")
     git(repo, "clone", "-q", "--shared", "--no-checkout", repo, clone)
@@ -152,7 +154,7 @@ def check_commands(repo, settings):
     expect("a clone without files has those of its newest commit", repository.commit_check(bare), "./mvnw -o -q -DskipTests test-compile")
 
     for name, function, wrong in (("changelog", repository.changelog, ["a"]), ("commitCheck", repository.commit_check, " "),
-                                  ("commitCheck", repository.commit_check, "a\nb"),
+                                  ("commitCheck", repository.commit_check, "a\nb"), ("rootPackage", repository.root_folder, "org/dbunit"),
                                   ("tipChecks", repository.tip_checks, ["npm test"]), ("tipChecks", repository.tip_checks, {"a b": "x"}),
                                   ("tipChecks", repository.tip_checks, {"unit": ""}), ("skipRules", repository.skipped_rules, "final-class"), ("tipChecks", repository.tip_checks, {"unit": "a\nb"})):
         settings({name: wrong})
