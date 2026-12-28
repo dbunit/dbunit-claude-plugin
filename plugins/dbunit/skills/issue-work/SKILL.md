@@ -10,7 +10,7 @@ Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DI
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the layout, the checks to run while you work and at the end, the project board, and the rules that reviews keep catching. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before step 1, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It gives the layout, the checks to run while you work and at the end, the project board, and the rules that reviews keep catching. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 In the commands, `<repo>` is the GitHub repository, as `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" repository .` prints it. The scripts find it by themselves.
 
@@ -50,12 +50,12 @@ Then present it in chat:
 * risks: other databases or Eclipse releases, behavior users rely on, a prior decision the fix would undo;
 * the options, each with what the user of dbUnit gains and loses and a short example, and the one you recommend.
 
-Wait for the user's choice. Choices that change behavior are theirs: they decide by what users expect and what keeps usability highest, and by the rules at the end of the repository's file, such as keeping the JUnit and Spring bindings of `dbunit-extension` alike.
+Wait for the user's choice. Choices that change behavior are theirs: they decide by what users expect and what keeps usability highest, and by the rules at the end of the facts page, such as keeping the JUnit and Spring bindings of `dbunit-extension` alike.
 
 ## 4. Fix
 
 * **Branch.** On main, create `<prefix><n>-<short-description>` from main, with the person's branch prefix that CLAUDE.md describes, such as `jj-1047-json-type`. On any other branch, stay on it unless the user names another; do not create a working branch from a non-main branch.
-* **Test first.** Write the test that fails for the reported reason and watch it fail. In `dbunit-extension`, a test that needs a database is an `IT`; name test methods `test<Method>_<State>_<Outcome>`; prefer AssertJ with an `.as()` message ending in a period.
+* **Test first.** Write the test that fails for the reported reason and watch it fail. Name and place it as CLAUDE.md and the facts page say.
 * **The fix.** The smallest change that fixes the cause everywhere, for every database or Eclipse release. Follow CLAUDE.md's code style and JavaDoc rules.
 * **Docs** for anything a user sees: the site page, the Javadoc, the FAQ.
 * **changes.xml**, for released behavior only: one action at the bottom of the SNAPSHOT release with `dev`, `type`, `issue="<n>"`, `system="github"` and `due-to` set, its text one line. When the fix brings a theme that the release's `description` attribute does not name yet, extend the description in the same commit, keeping it a short summary of the release's themes. A follow-up of a released issue that changes behavior again needs a new issue: use `dbunit:issue-create`.
@@ -65,11 +65,10 @@ When the commit lands, check the issue's milestone, project Status, and assignee
 
 ## 5. Verify, in proportion
 
-* The test class you touched, then the whole suite, with the commands of the repository's file.
-* For site pages, build the site in a throwaway copy, with the command of the repository's file.
-* The database checks of the repository's file, in the background. Read each profile's `Tests run:` line. For every profile, when the file calls for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, which runs in a throwaway copy.
-* In `dbunit-extension`, for date or time values, the unit tests in a western time zone too: the pom pins Europe/Berlin.
-* In `dbunit-extension`, for YAML, JSON, or Excel code, `OptionalLibraryMissingTest`.
+* The test class you touched, then the whole suite, with the commands of the facts page.
+* For site pages, build the site in a throwaway copy, with the command of the facts page.
+* The database checks of the facts page, in the background. Read each profile's `Tests run:` line. For every profile, when the page calls for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, which runs in a throwaway copy.
+* The checks that the facts page wants for some changes, such as date or time values.
 * The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <base> HEAD`.
 
 Say what you ran and what you skipped.

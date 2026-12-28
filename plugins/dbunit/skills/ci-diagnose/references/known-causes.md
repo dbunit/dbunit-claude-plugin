@@ -34,20 +34,20 @@ Real failures of the code. Reproduce them in a snapshot of the commit. In `dbuni
 
 ## test-failure: a test failed
 
-The summary lists the failing tests. Read the assertion message in the saved log, and reproduce the class as the repository's file says. A test that fails only in CI often depends on something that differs there: Linux instead of Windows (paths, line ends, and the order of files), the time zone UTC, or, for the tests of the Eclipse UI, a display without a window manager. For `dbunit-extension`, check the traps of its own part below, too.
+The summary lists the failing tests. Read the assertion message in the saved log, and reproduce the class as the facts page says. A test that fails only in CI often depends on something that differs there: Linux instead of Windows (paths, line ends, and the order of files), the time zone UTC, or, for the tests of the Eclipse UI, a display without a window manager. For `dbunit-extension`, check the traps of its own part below, too.
 
 ## timeout, runner, cancelled, skipped, action_required
 
 * `timeout`: the job hit its `timeout-minutes`. Find the step that hung; a hang in the ITs is often a lock wait on a row another connection holds.
 * `runner`: the runner died, ran out of disk, or never came: GitHub found no machine for the job within 15 minutes, and lists the job as cancelled in a failed run. Re-run.
 * `cancelled`: a newer push to the same ref cancelled the run (the workflow's concurrency group). Look at the newer run.
-* `skipped`: a job that needs a failed job is skipped, so look at the failed one. A build run that skipped every job is the pull request run of a branch of the repository, where the repository's file says that the build skips it: look at the newest push run of the branch. That run did not build the merge with the base branch.
+* `skipped`: a job that needs a failed job is skipped, so look at the failed one. A build run that skipped every job is the pull request run of a branch of the repository, where the facts page says that the build skips it: look at the newest push run of the branch. That run did not build the merge with the base branch.
 * `action_required`: GitHub waits for an approval before it runs the workflow, as for a new contributor. The run tested nothing. Read the change first, above all under `.github`; then someone with write access can approve the run on its page.
 
 ## Workflows other than the build
 
-* The workflow that publishes the site (`publish-docs.yml` or `publish-site.yml`) runs only for main. For a branch, build the site locally in a snapshot, as the repository's file says, then check the changed pages under `target/site`. The file also names the workflow that checks the site of a pull request, where the repository has one.
-* `lint-workflows.yml` runs actionlint, zizmor, and the tests of the scripts in `.github/scripts`, which the Maven build does not run. It starts for a pull request, or a push to main, that changes `.github`, and on main every Monday, so it can turn red without a push; for a branch without a pull request, start it by hand. When it checks more in a repository, the repository's file says so. Locally, with `actionlint`, `uv`, and `pytest` installed:
+* The workflow that publishes the site (`publish-docs.yml` or `publish-site.yml`) runs only for main. For a branch, build the site locally in a snapshot, as the facts page says, then check the changed pages under `target/site`. The facts page also names the workflow that checks the site of a pull request, where the repository has one.
+* `lint-workflows.yml` runs actionlint, zizmor, and the tests of the scripts in `.github/scripts`, which the Maven build does not run. It starts for a pull request, or a push to main, that changes `.github`, and on main every Monday, so it can turn red without a push; for a branch without a pull request, start it by hand. When it checks more in a repository, the facts page says so. Locally, with `actionlint`, `uv`, and `pytest` installed:
   * `actionlint`;
   * `uvx --from zizmor==1.30.1 zizmor --offline --strict-collection --format plain --persona regular --collect all -- .github/`;
   * `python -m pytest .github/scripts`, on Windows in Git Bash.

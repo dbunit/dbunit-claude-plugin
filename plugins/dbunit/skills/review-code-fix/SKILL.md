@@ -12,7 +12,7 @@ A findings plan was written so that this session can execute it without the revi
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the snapshot command, the tip checks, and the database checks. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before step 1, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It gives the snapshot command, the tip checks, and the database checks. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 ## 1. Before touching anything
 
@@ -49,7 +49,7 @@ Deviations and new findings that need a decision become the next findings plan, 
 * Write Javadoc, docs, and exception and log messages in the active voice (CLAUDE.md "Writing"). Sweep added lines by eye; a regex misses wrapped lines.
 * Use neutral table names (ACCOUNT, CUSTOMER, TRANSACTION).
 * A likely misconfiguration fails with an explanation; it never passes silently.
-* The rules of the repository's file, under "Rules reviews keep catching".
+* The rules of the facts page, under "Rules reviews keep catching".
 
 ## 4. Commits
 
@@ -75,7 +75,7 @@ Follow the commit rules of `CLAUDE.md`. They cover message format, fixups, atomi
 * **Fixup targets.** At each rewritten fixup target in the dry-run worktree, compile and run the touched test classes. Do this only at the targets, not at every commit. Compile every commit only when a fixup renames or removes something later commits use, and ask before you do.
 * **Tip checks.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/verify_copy.sh" . <work dir> <name>` in the background. It runs the steps of the repository's `tipChecks` setting on a copy of the commit and the working tree's changes, and writes one status line per step.
 * **Probes.** Rerun the plan's probes on a compiled copy of the fixed tree and append the output to the plan's `probe-results.txt`.
-* **Database checks.** Run those that the repository's file gives, when the change calls for them. Their scripts are in `${CLAUDE_SKILL_DIR}/scripts/`. Read the "Tests run:" lines, not only the exit codes.
+* **Database checks.** Run those that the facts page gives, when the change calls for them. Their scripts are in `${CLAUDE_SKILL_DIR}/scripts/`. Read the "Tests run:" lines, not only the exit codes.
 
 Run long jobs in the background and wait for the completion notice; polling them across many turns costs tokens.
 

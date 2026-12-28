@@ -10,7 +10,7 @@ Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DI
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the checks to run and the rules that reviews keep catching. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The repositories that use this skill differ in their layout, tools, and rules. Before step 1, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" facts .`, and read the page that it names, the facts page of the repository. It gives the checks to run and the rules that reviews keep catching. Leave out what the page says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. When the command prints `none`, take the facts from the `CLAUDE.md` and the build files, and say in the report what you assumed.
 
 In the commands, `<repo>` is the GitHub repository, as `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" repository .` prints it. The scripts find it by themselves.
 
@@ -68,8 +68,8 @@ Present the list in chat, one line per item with its thread, the verdict, the ev
 
 ## 4. Verify, in proportion
 
-* The touched test classes, then the whole suite, with the commands of the repository's file.
-* The database checks of the repository's file. For every profile, when the file calls for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, which runs in a throwaway copy.
+* The touched test classes, then the whole suite, with the commands of the facts page.
+* The database checks of the facts page. For every profile, when the page calls for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, which runs in a throwaway copy.
 * The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <merge base> HEAD`. A leftover `fixup!` is expected here until the maintainer squashes.
 * An autosquash dry run in a throwaway worktree, as the `dbunit:review-code-fix` skill does: the fixups apply cleanly and the final tree is unchanged.
 

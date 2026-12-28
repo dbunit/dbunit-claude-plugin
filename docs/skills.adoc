@@ -21,7 +21,7 @@ Code show that as you type the command.
 Each skill is a folder in `plugins/dbunit/skills/` with a `SKILL.md` file, which holds the
 full procedure, and, for some, `scripts/` and `references/` folders. Read the `SKILL.md` for
 the details that this page leaves out. What differs between the repositories, such as the
-build commands, is in `plugins/dbunit/repos/`.
+build commands, is in <<repository-settings,the settings and the facts page>> of each.
 
 [#setup]
 == Setup
@@ -51,10 +51,22 @@ review. When it is unset, the review skips that check and says so.
 [#repository-settings]
 === Settings of a Repository
 
-What the scripts need to know about a repository is in its `.claude/repository.json`, which
-Git tracks, unlike the file above. Every setting is optional. The plugin has the settings of
-the dbUnit repositories in `plugins/dbunit/repos/`, and a setting in the repository's own file
-replaces the one there.
+The skills work in any repository. What they need to know about one is in the repository itself,
+in two files that Git tracks, unlike the file above:
+
+* `.claude/repository.json` has the settings that the scripts read.
+* `.claude/repository.md` is the facts page, which Claude reads: the layout, how to run one test and
+  build the site, what CI does and does not check, how a release ships, which labels the issues
+  have, which arguments a snapshot needs, which sweeps and database checks apply, whether the credit
+  check applies, and, under the title "Rules reviews keep catching", what reviews found more than
+  once. The `facts` setting names another page.
+
+Both are optional. Without a facts page, Claude takes the facts from the `CLAUDE.md` and the build
+files, and says what it assumed. Without a setting, a script uses what the repository has, as the
+list below says, or stops and names the setting. It also stops on a name that is no setting, such as
+a misspelled one. For a dbUnit repository whose branch does not
+have the files yet, the plugin has a copy in `plugins/dbunit/repos/`; a setting in the
+repository's own file replaces the one there.
 
 [source,json]
 ----
@@ -110,6 +122,8 @@ order, in a copy of the repository without its `.git` folder. No check runs with
 `skipRules`:: The rules of `dbunit:review-rules` that the repository does not have. The output of
 that skill names each rule.
 
+`facts`:: The path of the facts page, when it is not `.claude/repository.md`.
+
 `project`:: The number of the project board on GitHub.
 
 `scopeLabels`, `pathLabels`, `nameLabels`:: The issue labels that go with the scope of a commit,
@@ -120,7 +134,8 @@ first path that fits counts.
 paths of `pathLabels` are those of Java files below its folder, in any module.
 
 link:../plugins/dbunit/repos/dbunit-extension.json[The settings of `dbunit-extension`] have an
-example of most of them.
+example of most of them, and link:../.claude/repository.md[the facts page of this plugin] shows
+what such a page holds.
 
 Bash runs the commands of `commitCheck` and `tipChecks` on this computer. The scripts take them from
 the checkout, never from the copy of a pull request, so read a change to this file as carefully as

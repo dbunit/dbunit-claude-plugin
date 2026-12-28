@@ -4,6 +4,7 @@ usage: test_dbunit_repository.py <empty work dir>
 
 Prints "every case behaves" and exits 0, or names the failing case and exits 1. It needs no GitHub access.
 """
+import glob
 import itertools
 import json
 import os
@@ -58,6 +59,20 @@ def message(function, *args):
     return None
 
 
+def check_names(repo, settings):
+    """Stops on a name that is no setting, and finds none in the settings that the plugin has."""
+    for name in ("releaseTags", "releasetag", "skipRule"):
+        settings({"project": 5, name: "x"})
+        said = message(repository.script_facts, repo) or ""
+        expect(f"{name} is no setting, and the message names it and those that are", (repr(name) in said, "releaseTag, changelog" in said), (True, True))
+    here = os.path.dirname(os.path.abspath(repository.__file__))
+    files = glob.glob(os.path.join(here, "..", "repos", "*.json")) + glob.glob(os.path.join(here, "..", "..", "..", ".claude", "repository.json"))
+    expect("the plugin has settings to look at", len(files) > 0, True)
+    for path in files:
+        with open(path, encoding="utf-8") as stream:
+            expect(f"every name in {os.path.normpath(path)} is a setting", sorted(set(json.load(stream)) - set(repository.NAMES)), [])
+
+
 def check_settings(repo, start):
     """Reads the settings that a repository has in its own .claude folder, and the release tags that they name."""
     path = os.path.join(repo, ".claude", "repository.json")
@@ -68,6 +83,7 @@ def check_settings(repo, start):
             stream.write(text if isinstance(text, str) else json.dumps(text))
 
     git(repo, "switch", "-q", "-c", "settings", start)
+    check_names(repo, settings)
     settings({"repository": "Audits/core", "workflow": "ci.yml"})
     expect("the setting names the repository", repository.github_repo(repo), "Audits/core")
     expect("the setting names the workflow", repository.build_workflow(repo), "ci.yml")
@@ -107,11 +123,12 @@ def check_settings(repo, start):
         settings(text)
         expect(f"a setting with {case} stops the script", stops(repository.release_tags, repo), True)
     expect("it stops the check of the tags too", stops(repository.version_tags, repo), True)
+    os.remove(path)
     # The plugin has no settings for a product of someone else.
     git(repo, "remote", "set-url", "origin", "https://github.com/Audits/core.git")
     check_commands(repo, settings)
     git(repo, "remote", "set-url", "origin", "https://github.com/dbunit/dbunit-eclipse-plugin.git")
-    os.remove(path)
+    check_facts_page(repo, settings, path)
     git(repo, "switch", "-q", "main")
 
 
@@ -159,6 +176,26 @@ def check_commands(repo, settings):
                                   ("tipChecks", repository.tip_checks, {"unit": ""}), ("skipRules", repository.skipped_rules, "final-class"), ("tipChecks", repository.tip_checks, {"unit": "a\nb"})):
         settings({name: wrong})
         expect(f"{name} {wrong!r} stops the script", stops(function, repo), True)
+
+
+def check_facts_page(repo, settings, path):
+    """Finds the facts page: the one of the setting, else the repository's own, else that of the plugin."""
+    def page():
+        found = repository.facts_page(repo)
+        return found and "/".join(found.split("/")[-2:])
+
+    settings({})
+    expect("a dbUnit repository without a page has that of the plugin", page(), "repos/dbunit-eclipse-plugin.md")
+    for name in (os.path.join(repo, ".claude", "repository.md"), os.path.join(repo, "skills.adoc")):
+        with open(name, "w", encoding="utf-8") as stream:
+            stream.write("facts\n")
+    expect("its own page counts first", page(), ".claude/repository.md")
+    settings({"facts": "skills.adoc"})
+    expect("the setting names another page", page(), os.path.basename(repo) + "/skills.adoc")
+    settings({"facts": "gone.adoc"})
+    expect("a page that is not there stops the script", stops(repository.facts_page, repo), True)
+    for name in (path, os.path.join(repo, ".claude", "repository.md"), os.path.join(repo, "skills.adoc")):
+        os.remove(name)
 
 
 def check_local_state(repo, start):
