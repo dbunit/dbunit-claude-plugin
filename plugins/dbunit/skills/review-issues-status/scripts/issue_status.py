@@ -7,7 +7,7 @@ Usage: python -I -X utf8 issue_status.py <repo dir> <out.json>
 
 Reads every "Refs: <n>" line of the raw commit bodies (not git's trailer
 parser, which drops a Refs line that a blank line separates from the other
-trailers) and every issue= attribute of src/changes/changes.xml, buckets each
+trailers) and every issue= attribute of the changes.xml, buckets each
 issue by where its commits are, and derives the GitHub state it should have:
 
   tag:<version>   in a release tag after --since: closed as completed,
@@ -75,7 +75,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from link_pr import limit_alert  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import (github_repo, parse_version, release_tags, script_facts,  # noqa: E402
+from dbunit_repository import (changes_xml, github_repo, missing_changes_xml, parse_version, release_tags, script_facts,  # noqa: E402
                                version_text)
 
 REFS = re.compile(r"^Refs:\s*(.+)$", re.MULTILINE)
@@ -169,8 +169,10 @@ def file_labels(repo, sha, facts):
     return labels
 
 
-def changes_xml(repo, ref):
-    out = git(repo, "show", f"{ref}:src/changes/changes.xml", check=False)
+def recorded_issues(repo, ref):
+    """Maps each release of the changes.xml at the ref to the issues of its actions, or to nothing without that file."""
+    path = changes_xml(repo)
+    out = git(repo, "show", f"{ref}:{path}", check=False) if path else ""
     releases = {}
     for version, inner in RELEASE.findall(out):
         releases[version] = sorted({int(n) for n in ACTION_ISSUE.findall(inner)})
@@ -191,7 +193,7 @@ def branch_release(repo, branch, main, next_minor, release_branches):
         return next_minor
     patch = release_branches[base]
     recorded = [parse_version(version.removesuffix("-SNAPSHOT"))
-                for version in changes_xml(repo, branch)]
+                for version in recorded_issues(repo, branch)]
     newest = max((version for version in recorded if version), default=patch)
     return newest if newest[:2] > patch[:2] else patch
 
@@ -534,9 +536,12 @@ def main():
                 entry = issues.setdefault(number, {"number": number, "commits": [], "changes": []})
                 entry["commits"].append({**commit, "bucket": spec["bucket"], "version": spec["version"]})
 
+    missing = missing_changes_xml(args.repo, args.branch)
+    if missing:
+        print(f"NOTE: {missing}, so the script knows no action of the branch, and can expect the wrong milestone")
     in_scope_versions = {s["version"] for s in ranges}
     for ref, next_release in ((args.main, next_minor), (args.branch, ships_in)):
-        for version, numbers in changes_xml(args.repo, ref).items():
+        for version, numbers in recorded_issues(args.repo, ref).items():
             coming = version.endswith("-SNAPSHOT") and parse_version(version.removesuffix("-SNAPSHOT"))
             release = next_release if coming else version
             if release not in in_scope_versions:

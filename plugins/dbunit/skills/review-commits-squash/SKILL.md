@@ -105,7 +105,7 @@ Write the candidates to a plan file, one group per line: `NAME: [late] n n n [@b
    * `rev <n> <pairs.tsv>` uses it with the moved edits undone by `changelog_reverse.py`.
 4. **Build and compile.** `scripts/mk_order.py <clone> <plan> order.txt` turns the plan into an explicit order, which you may edit. `scripts/build_order.py <clone> order.txt <msgdir> <ref>` builds it in the clone. It reuses the unchanged commits before the first group, so their SHAs stay. It writes `<ref>-changed.txt` in the current directory, every commit whose tree the branch never had: it compares with `orig`, the branch as `make_clone.sh` found it, so a split half's tree is new too, also in a commit before the first group.
 
-   Compile every one of them with `bash "${CLAUDE_SKILL_DIR}/scripts/compile_changed.sh" <clone> <short worktree path> <ref>-changed.txt <result>`. This includes the commits between a group's members, whose trees never existed before. Set `SQUASH_BUILD_CMD` first when the repository's file gives a command for it. The script verifies each checkout and skips trees already built.
+   Compile every one of them with `bash "${CLAUDE_SKILL_DIR}/scripts/compile_changed.sh" <clone> <short worktree path> <ref>-changed.txt <result>`. This includes the commits between a group's members, whose trees never existed before. The command is the repository's `commitCheck` setting, or a compile with the Maven wrapper; `SQUASH_BUILD_CMD` replaces it for one run. The script verifies each checkout and skips trees already built.
 
    A clean replay is not proof. In the first real use:
    * a group did not compile without a member that blame did not link;

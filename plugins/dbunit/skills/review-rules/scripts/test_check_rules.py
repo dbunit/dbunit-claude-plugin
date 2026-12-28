@@ -9,6 +9,7 @@ behaved. Run it after every change to check_rules.py, and give a new rule a bad 
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -362,6 +363,31 @@ printed = subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, bas
                          capture_output=True, text=True, encoding="utf-8").stdout
 printed_skip = subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, base, "unlisted", "--skip", "subject-type"],
                               capture_output=True, text=True, encoding="utf-8").stdout
+# ---- another changelog, by a setting that only the checkout has, and none
+g("checkout", "-q", "-B", "moved", base)
+w("docs/changes.xml", CX % (ACT % ("1", "Old one.") + ACT % ("2", "Old two.")))
+g("rm", "-q", "src/changes/changes.xml")
+commit("docs: Move the changelog\n\n* Move it.")
+moved_base = g("rev-parse", "HEAD").strip()
+w("docs/changes.xml", CX % (ACT % ("3", "Above.") + ACT % ("1", "Old one.") + ACT % ("2", "Old two.")))
+w("src/main/java/a/Moved.java", "package a;\n\n/** Moved. */\npublic class Moved\n{\n}\n")
+w("src/test/java/a/MovedTest.java", "package a;\n")
+commit("fix(h2): Fix a bug\n\n* Fix it.\n\nRefs: 4")
+def run_moved():
+    out = subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, moved_base, "moved"], capture_output=True, text=True, encoding="utf-8").stdout
+    return {rule for rule in ("changes-xml-order", "changes-xml-without-refs", "refs-without-changes-xml") if f" {rule} (" in out}, "as moved has no changes.xml" in out
+without_changelog = run_moved()
+w(".claude/repository.json", '{"changelog": "docs/changes.xml"}')
+moved = run_moved()
+w(".claude/repository.json", '{"changelog": "doc/changes.xml"}')
+wrong_path = subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, moved_base, "moved"], capture_output=True, text=True, encoding="utf-8").stdout
+w(".claude/repository.json", '{"skipRules": ["final-class"]}')
+skipped_by_setting = run("bad", "--skip", "test-method-name")
+w(".claude/repository.json", '{"skipRules": ["final-classes"]}')
+unknown_rule = subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, base, "bad"], capture_output=True, text=True, encoding="utf-8")
+w(".claude/repository.json", '{"changelog": "CHANGELOG.md"}')
+other_changelog = run_moved()
+shutil.rmtree(os.path.join(repo, ".claude"))
 expected_bad = {"subject-format", "subject-type", "subject-scope", "subject-length", "subject-period",
     "subject-issue-number", "subject-imperative", "body-wrap", "bullet-dash", "bullet-period", "bullet-indent",
     "bullet-blank-line", "body-markdown", "body-filler", "footer-split", "footer-refs-format", "footer-order", "footer-session",
@@ -380,6 +406,16 @@ unexpected = sorted(set(bad) - expected_bad)
 problems = []
 if skipped != expected_skipped:
     problems.append(f"fired with --skip: {skipped}, expected {expected_skipped}")
+if skipped_by_setting != expected_skipped:
+    problems.append(f"fired with a skipRules setting: {skipped_by_setting}, expected {expected_skipped}")
+if not unknown_rule.returncode or "'final-classes'" not in unknown_rule.stderr or "final-class," not in unknown_rule.stderr:
+    problems.append(f"a rule in skipRules that does not exist: exit code {unknown_rule.returncode}, and the script said {unknown_rule.stderr}")
+sys.path.insert(0, here)
+import check_rules  # noqa: E402
+with open(checker, encoding="utf-8") as f:
+    reported = set(re.findall(r'rep\.add\(\s*"\w+",\s*"([^"]+)"', f.read()))
+if set(getattr(check_rules, "RULES", ())) != reported:
+    problems.append(f"RULES and the rules that the script reports differ: {sorted(set(getattr(check_rules, 'RULES', ())) ^ reported)}")
 if snapshot:
     problems.append(f"fired on the good branch before its release prep: {snapshot}")
 if good:
@@ -396,6 +432,12 @@ not_checked = "rules not checked, as CLAUDE.md at unlisted has no list for them:
 for text, rules in ((printed, "subject-scope, subject-type"), (printed_skip, "subject-scope")):
     if f"{not_checked}{rules}\n" not in text:
         problems.append(f"did not say that it left out {rules}: {text}")
+if moved != ({"changes-xml-order", "changes-xml-without-refs", "refs-without-changes-xml"}, False):
+    problems.append(f"the changelog that the setting names: fired and said {moved}")
+if "rules not checked, as moved has no doc/changes.xml, which the changelog setting names: " not in wrong_path:
+    problems.append(f"did not say that the file of the changelog setting is missing: {wrong_path}")
+if without_changelog != (set(), True) or other_changelog != (set(), True):
+    problems.append(f"without a changes.xml, fired and said {without_changelog}, and with another kind of changelog {other_changelog}")
 if module != expected_module:
     problems.append(f"fired in a module: {module}, expected {expected_module}")
 if bad.get("final-class") != 1:

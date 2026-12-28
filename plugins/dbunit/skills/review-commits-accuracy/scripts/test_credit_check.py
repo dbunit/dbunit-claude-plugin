@@ -270,6 +270,31 @@ def main(work):
                    "; check dev, due-to, and the assignees by hand") for issue in ("8", "16")), out)
     expect("without an issue there are no assignees to check",
            re.search(r"^UNKNOWN +\S+ issue=\? .*; check dev and due-to by hand$", out, re.M) is not None, out)
+
+    git(repo, "rm", "-q", "src/changes/changes.xml")
+    git(repo, "commit", "-q", "-m", "docs: Drop the changelog", env=dict(os.environ, GIT_AUTHOR_NAME="Jeff Jensen",
+        GIT_AUTHOR_EMAIL="jeff@example.org", GIT_COMMITTER_NAME="Jeff Jensen", GIT_COMMITTER_EMAIL="jeff@example.org"))
+    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, base, "HEAD", "--offline"], repo)
+    expect("a branch without a changes.xml has nothing to check, and the script says so",
+           done.returncode == 1 and "HEAD has no changes.xml" in done.stderr, done.stdout + done.stderr)
+
+    write(repo, "docs/changes.xml", '<document>\n<release>\n<action dev="jeffjensen" type="fix" issue="30" due-to="jeffjensen">\n'
+                                    "Fix 30.\n</action>\n</release>\n</document>\n")
+    git(repo, "add", "docs")
+    git(repo, "commit", "-q", "-m", "fix: Thirty\n\nRefs: 30", env=dict(os.environ, GIT_AUTHOR_NAME=CONTRIB[0], GIT_AUTHOR_EMAIL=CONTRIB[1],
+                                                                          GIT_COMMITTER_NAME=JEFF[0], GIT_COMMITTER_EMAIL=JEFF[1]))
+    write(repo, ".claude/repository.json", '{"changelog": "docs/changes.xml"}')
+    done, found = problems(repo, "HEAD~1")
+    expect("the check reads the changes.xml that the setting names", ("CREDIT", "30") in found, done.stdout + done.stderr)
+    write(repo, ".claude/repository.json", '{"changelog": "doc/changes.xml"}')
+    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, "HEAD~1", "HEAD", "--offline"], repo)
+    expect("without the file that the setting names, the script names both, and does not say that the check does not apply",
+           done.returncode == 1 and "HEAD has no doc/changes.xml, which the changelog setting names, so the script checked no credit" in done.stderr
+           and "does not apply" not in done.stderr, done.stdout + done.stderr)
+    write(repo, ".claude/repository.json", '{"changelog": "docs/changes.xml"}')
+    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, "HEAD~2", "HEAD~1", "--offline"], repo)
+    expect("the script looks for that file at the head of the range, not at HEAD",
+           done.returncode == 1 and "HEAD~1 has no docs/changes.xml, which the changelog setting names" in done.stderr, done.stdout + done.stderr)
     print("every case behaves")
 
 

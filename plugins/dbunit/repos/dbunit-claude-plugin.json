@@ -1,4 +1,9 @@
 {
   "repository": "dbunit/dbunit-claude-plugin",
-  "workflow": "test-scripts.yml"
+  "workflow": "test-scripts.yml",
+  "commitCheck": "python -I -m compileall -f -q plugins",
+  "tipChecks": {
+    "validate": "claude plugin validate plugins/dbunit",
+    "tests": "find . -name \"test_*.py\" | xargs -P 4 -I{} bash -c \"o=\\$(python -I -X utf8 {} \\$(mktemp -d) 2>&1) && echo \\\"\\$o\\\" | tail -1 | grep -qE \\\"behaves?\\$\\\" || { echo \\\"\\$o\\\"; echo {} failed; exit 1; }\""
+  }
 }

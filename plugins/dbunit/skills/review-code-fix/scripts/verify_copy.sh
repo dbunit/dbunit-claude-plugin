@@ -3,14 +3,19 @@
 # editable and the maintainer's concurrent work is not disturbed.
 # usage: verify_copy.sh <repo> <work dir> <name> [<step>=<command> ...]
 # Writes <work dir>/verify-<name>.status (one line per step with its exit code) and one log per step.
-# Each command runs in the copy's root, one after the other. Without steps, it runs those of
-# dbunit-extension: unit suite, javadoc (never -q: quiet mode hides javadoc warnings), checkstyle with the
-# project config, changes.xml validation, test compile against the oldest supported versions (last,
-# as its clean deletes the target directory).
+# Each command runs in the copy's root, one after the other. Without steps, it runs those of the
+# repository's tipChecks setting, in the order there. A status line also counts the lines of the log
+# with "warning:", as javadoc and javac write them.
 repo="$1"; work="$2"; name="$3"; shift 3
 if [ -z "$repo" ] || [ -z "$work" ] || [ -z "$name" ]; then
   echo "usage: verify_copy.sh <repo> <work dir> <name> [<step>=<command> ...]" >&2
   exit 2
+fi
+if [ $# -eq 0 ]; then
+  checks=$(python -I -X utf8 "$(dirname "$0")/../../../scripts/dbunit_repository.py" tip-checks "$repo") || exit 1
+  steps=()  # without mapfile, which the Bash 3.2 of macOS does not have
+  while IFS= read -r step; do steps+=("$step"); done <<< "$checks"
+  set -- "${steps[@]}"
 fi
 dest="$work/verify-$name"
 status="$work/verify-$name.status"
@@ -29,24 +34,10 @@ git diff --name-only HEAD | while read -r f; do
 done
 echo "copy of $(git rev-parse --short HEAD) plus $(git diff --name-only HEAD | wc -l) changed files" > "$status"
 cd "$dest" || exit 1
-if [ $# -gt 0 ]; then
-  for step in "$@"; do
-    label="${step%%=*}"
-    bash -c "${step#*=}" > "$work/verify-$name-$label.log" 2>&1
-    echo "$label exit=$? $(date +%T)" >> "$status"
-  done
-  echo done >> "$status"
-  exit 0
-fi
-./mvnw -o -B test > "$work/verify-$name-unit.log" 2>&1
-echo "unit exit=$? $(date +%T)" >> "$status"
-./mvnw -o -B javadoc:javadoc > "$work/verify-$name-javadoc.log" 2>&1
-echo "javadoc exit=$? warnings=$(grep -c 'warning:' "$work/verify-$name-javadoc.log") $(date +%T)" >> "$status"
-./mvnw -o -B checkstyle:checkstyle -Dcheckstyle.config.location=checkstyle.xml > "$work/verify-$name-checkstyle.log" 2>&1
-echo "checkstyle exit=$? $(date +%T)" >> "$status"
-./mvnw -o -B changes:changes-validate > "$work/verify-$name-changes.log" 2>&1
-echo "changes-validate exit=$? $(date +%T)" >> "$status"
-# Naming a profile switches off the profiles that are active by default, so name those too.
-./mvnw -o -B clean test-compile -Poldest-supported-versions,hsqldb-2-7,oracle-default > "$work/verify-$name-oldest.log" 2>&1
-echo "oldest-versions test-compile exit=$? $(date +%T)" >> "$status"
+for step in "$@"; do
+  label="${step%%=*}"
+  log="$work/verify-$name-$label.log"
+  bash -c "${step#*=}" > "$log" 2>&1 < /dev/null
+  echo "$label exit=$? warnings=$(grep -c 'warning:' "$log") $(date +%T)" >> "$status"
+done
 echo done >> "$status"

@@ -12,7 +12,7 @@ Paths such as `scripts/` and `references/` are relative to this skill's folder, 
 
 ## The repository
 
-The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It gives the rules that do not apply there, as a `--skip` option for the script. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
+The dbUnit repositories share this skill, but not their layout, tools, and rules. Before step 1, read `${CLAUDE_PLUGIN_ROOT}/repos/<name>.md`, where `<name>` is the last part of `git remote get-url origin`, without `.git`. It says what differs there for the rules. Leave out what the file says the repository does not have, and say so in the report. The repository's `CLAUDE.md` wins where the two differ. Without a file for the repository, take the facts from its `CLAUDE.md` and `pom.xml`, and say in the report what you assumed.
 
 ## 1. Fix the range
 
@@ -26,7 +26,7 @@ The dbUnit repositories share this skill, but not their layout, tools, and rules
 python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/check_rules.py" . <base> <head> --json <work>/rules.json
 ```
 
-Add the `--skip` option of the repository's file, when it has one. The output names the rules left out.
+It leaves out the rules of the repository's `skipRules` setting, and names them in the output.
 
 Add `--strict` for a merge check: leftover `fixup!`, `amend!` and `squash!` commits are then ERROR, not NOTE. It exits 1 when there is an ERROR.
 

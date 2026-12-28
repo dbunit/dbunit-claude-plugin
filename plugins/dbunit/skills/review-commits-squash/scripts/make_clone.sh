@@ -19,6 +19,8 @@ fi
 git clone -q --shared --no-checkout "$repo" "$clone" || exit 1
 git -C "$clone" config core.autocrlf false
 git -C "$clone" config rerere.enabled false
+# The clone has no files checked out and another origin, so it cannot find the settings of the repository.
+python -I -X utf8 "$(dirname "$0")/../../../scripts/dbunit_repository.py" keep "$repo" "$clone" || { rm -rf "$clone"; exit 1; }
 git -C "$clone" update-ref refs/heads/base "$b"
 git -C "$clone" update-ref refs/heads/tip "$h"
 git -C "$clone" update-ref refs/heads/orig "$h"

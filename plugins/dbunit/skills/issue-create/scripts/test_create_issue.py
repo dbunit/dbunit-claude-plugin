@@ -193,6 +193,16 @@ def main(work):
     write(os.path.join(repo, "src", "changes", "changes.xml"), '<action issue="8" type="fix">REUSE ME</action>\n')
     _, printed, _ = attempt(*bug, *released, body=BUG + "See Gone.java.\n")
     expect("the script names a reserved issue number", "changes.xml reserves issue 8" in printed, True)
+    write(os.path.join(repo, "docs", "changes.xml"), '<action issue="9" type="fix">REUSE ME</action>\n')
+    settings = os.path.join(repo, ".claude", "repository.json")
+    write(settings, '{"changelog": "docs/changes.xml"}')
+    _, named, _ = attempt(*bug, *released)
+    expect("it reads the changes.xml that the setting names", [number for number in (8, 9) if f"changes.xml reserves issue {number}" in named], [9])
+    write(settings, '{"changelog": "doc/changes.xml"}')
+    _, missing, _ = attempt(*bug, *released)
+    expect("it says when that file is missing, but not when the file is only not committed",
+           ["which the changelog setting names" in text for text in (missing, named)], [True, False])
+    os.remove(settings)
     expect("the script names a file that is not committed", "'Gone.java' is not a committed file" in printed, True)
     expect("the script does not name a committed file", "'Old.java' is not" in printed, False)
 

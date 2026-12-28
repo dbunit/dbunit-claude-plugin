@@ -19,12 +19,17 @@ prints (c1, c4-c9, a2, d1) or all, and appends them to the ledger. It refuses a 
 leftover commit, whose commits are not the ones that will land.
 """
 import hashlib
+import os
 import re
 import subprocess
 import sys
 from collections import Counter
+from functools import lru_cache
 
-CHANGES_XML = "src/changes/changes.xml"
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import changes_xml, text_setting  # noqa: E402
+
+changes_path = lru_cache(changes_xml)
 ACTION_RE = re.compile(r"<action\b(?:[^>]*?/>|.*?</action>)", re.S)
 RELEASE_RE = re.compile(r"<release\b([^>]*)>(.*?)</release>", re.S)
 ATTRIBUTE_RE = re.compile(r'([\w-]+)="([^"]*)"')
@@ -70,11 +75,18 @@ def commits(repo, base, head):
     return result
 
 
-def changes_content(repo, ref):
-    """Returns changes.xml at the ref with its comments blanked out, line numbers kept."""
+def changes_content(repo, ref, note=False):
+    """Returns changes.xml at the ref with its comments blanked out, line numbers kept. With note, it says
+    when the ref lacks the file that the changelog setting names.
+    """
+    path = changes_path(repo)
+    if not path:
+        return ""
     try:
-        content = text(repo, "show", f"{ref}:{CHANGES_XML}").replace("\r\n", "\n")
+        content = text(repo, "show", f"{ref}:{path}").replace("\r\n", "\n")
     except subprocess.CalledProcessError:
+        if note and text_setting(repo, "changelog"):
+            print(f"NOTE: {ref} has no {path}, which the changelog setting names, so the list has no actions", file=sys.stderr)
         return ""
     return COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), content)
 
@@ -107,7 +119,7 @@ def releases(repo, ref):
 
 def owners(repo, base, head, first, last):
     """Returns the SHAs of the range's commits that own a line of the span."""
-    blame = text(repo, "blame", "--porcelain", f"-L{first},{last}", f"{base}..{head}", "--", CHANGES_XML)
+    blame = text(repo, "blame", "--porcelain", f"-L{first},{last}", f"{base}..{head}", "--", changes_path(repo))
     found = re.findall(r"^([0-9a-f]{40}) \d+ \d+", blame, re.M)
     in_range = set(text(repo, "rev-list", f"{base}..{head}").split())
     return [sha for sha in dict.fromkeys(found) if sha in in_range]
@@ -128,6 +140,7 @@ def collect(repo, base, head, ledger):
         leftover = commit["subject"].startswith(LEFTOVER)
         items.append({"name": f"c{number}", "key": commit["key"], "checked": checked,
                       "leftover": leftover, "label": f"{commit['sha'][:9]} {commit['subject']}"})
+    changes_content(repo, head, note=True)  # only for the head: the base can be older than the changelog
     old = Counter(element for element, _, _ in actions(repo, base))
     number = 0
     for element, first, last in actions(repo, head):
@@ -140,7 +153,7 @@ def collect(repo, base, head, ledger):
         checked = key in recorded and not (issue and issue.group(1) in unchecked_issues)
         shas = " ".join(sha[:9] for sha in owners(repo, base, head, first, last))
         items.append({"name": f"a{number}", "key": key, "checked": checked, "leftover": False,
-                      "label": f"{CHANGES_XML}:{first} owners [{shas}] {element}"})
+                      "label": f"{changes_path(repo)}:{first} owners [{shas}] {element}"})
     removed = [element for element, count in old.items() for _ in range(count)]
     old_releases = Counter(key for key, _, _, _, _ in releases(repo, base))
     number = 0
@@ -150,7 +163,7 @@ def collect(repo, base, head, ledger):
             continue
         number += 1
         items.append({"name": f"d{number}", "key": key, "checked": key in recorded, "leftover": False,
-                      "label": f'{CHANGES_XML}:{first} release version="{version}" ({count} actions): '
+                      "label": f'{changes_path(repo)}:{first} release version="{version}" ({count} actions): '
                                f'does description="{description}" still sum up its themes?'})
     return items, removed
 

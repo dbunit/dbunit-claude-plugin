@@ -1,14 +1,12 @@
 # dbunit-extension
 
-The script defaults fit this repository.
-
 * **Release tags.** `dbunit-<x.y.z>`.
 * **Layout.** One Maven module: `src/main/java`, `src/test/java`, and the site pages in `src/site/asciidoc`.
-* **Rules check.** Every rule applies: no `--skip`.
+* **Rules check.** Every rule applies.
 * **Credit check.** It applies.
 * **Snapshot for probes.** `snapshot.sh . <sha> <dir>`, with no Maven arguments.
-* **Compiling one commit.** The default command of `compile_changed.sh`.
-* **Tip checks.** `verify_copy.sh . <work dir> <name>`, with no steps. It runs the unit suite, javadoc, checkstyle, `changes:changes-validate`, and a test compile against the oldest supported versions (`-Poldest-supported-versions`), which fails on a JUnit API newer than the documented minimum. Expect no new javadoc warnings and 0 checkstyle errors. Also run `SiteAsciiDocTest` after doc edits.
+* **Compiling one commit.** The default, a compile with the Maven wrapper.
+* **Tip checks.** `verify_copy.sh . <work dir> <name>` runs those of the `tipChecks` setting: the unit suite, javadoc, checkstyle, `changes:changes-validate`, and a test compile against the oldest supported versions, which fails on a JUnit API newer than the documented minimum. Expect no new javadoc warnings and 0 checkstyle errors. Also run `SiteAsciiDocTest` after doc edits. In the setting, the javadoc command has no `-q`, which hides its warnings. The last command names the profiles that are active by default too, as naming one switches them off, and it is last because it cleans the target folder.
 * **Database checks.** Run the touched ITs on hsqldb and on the database the change is about, and the whole IT suite on hsqldb. CI runs every profile after the push.
 
   Run the touched ITs on every profile first when the change alters, for more than one database, the SQL that dbUnit sends, the JDBC metadata it reads, or how it reads or writes a column value. Do this once, on the finished work, not after each commit. When in doubt, leave it to CI.

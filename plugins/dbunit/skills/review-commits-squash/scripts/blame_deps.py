@@ -5,8 +5,8 @@ changelog are counted apart ("cx"), because every new changelog action sits unde
 one and so always touches it.
 
 usage: python -I -X utf8 blame_deps.py <repo> <base> <head> <out.json>
-env:   SQUASH_CHANGELOG  changelog path (default src/changes/changes.xml)
-Output: {"order": [short sha, ...], "commits": {short sha: {"author", "subject", "refs",
+The changelog is the one that the settings of the repository name.
+Output: {"changelog": path, "order": [short sha, ...], "commits": {short sha: {"author", "subject", "refs",
 "files", "deps": {short sha: lines}, "cx": {short sha: lines}}}}. Takes minutes; run it in
 the background.
 """
@@ -17,8 +17,11 @@ import subprocess
 import sys
 from collections import defaultdict
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import changelog  # noqa: E402
+
 REPO, BASE, HEAD, OUT = sys.argv[1:5]
-CX = os.environ.get("SQUASH_CHANGELOG", "src/changes/changes.xml")
+CX = changelog(REPO)
 
 
 def git(*a):
@@ -69,6 +72,6 @@ for i, s in enumerate(shas):
 
 res = {short[s]: {**v, "deps": dict(v["deps"]), "cx": dict(v["cx"])} for s, v in info.items()}
 with open(OUT, "w", encoding="utf-8", newline="\n") as fh:
-    json.dump({"base": BASE, "head": git("rev-parse", HEAD).strip(),
+    json.dump({"changelog": CX, "base": BASE, "head": git("rev-parse", HEAD).strip(),
                "order": [short[s] for s in shas], "commits": res}, fh, indent=1)
 sys.stderr.write(f"\n{len(shas)} commits written to {OUT}\n")

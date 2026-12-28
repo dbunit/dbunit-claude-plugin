@@ -70,7 +70,7 @@ When the commit lands, check the issue's milestone, project Status, and assignee
 * The database checks of the repository's file, in the background. Read each profile's `Tests run:` line. For every profile, when the file calls for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, which runs in a throwaway copy.
 * In `dbunit-extension`, for date or time values, the unit tests in a western time zone too: the pom pins Europe/Berlin.
 * In `dbunit-extension`, for YAML, JSON, or Excel code, `OptionalLibraryMissingTest`.
-* The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <base> HEAD`, with the `--skip` list of the repository's file.
+* The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <base> HEAD`.
 
 Say what you ran and what you skipped.
 
