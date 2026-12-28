@@ -8,23 +8,26 @@ the CRLF working tree. Content rules look at added lines only, so legacy code do
 drown the signal. Each hit is ERROR (breaks a written rule), WARN (a heuristic: judge it)
 or NOTE (leftover fixup!/amend!/squash! commits; ERROR with --strict, for a merge check).
 The commit types and scopes are read from CLAUDE.md at <head>, where they are in backticks. Without
-such a list, the output says that it did not check them. --skip leaves out rules that the
-repository does not have, and the output names them. Main and test sources are found in every
+such a list, the output says that it did not check them. The skipRules setting of the repository,
+and --skip for one run, leave out rules, and the output names them. Main and test sources are found in every
 module of a multi-module repository. The line-ending rule reads the
 attributes at <head> with git check-attr --source, which needs git 2.40 or later.
 """
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import changes_xml, skipped_rules, text_setting  # noqa: E402
+
 TRAILER_KEYS = ["BREAKING-CHANGE", "BREAKING CHANGE", "Refs", "Co-Authored-By", "Co-authored-by",
                 "Claude-Session", "Signed-off-by", "Reviewed-by", "Closes", "Fixes"]
 TRAILER_RE = re.compile(r"^(" + "|".join(re.escape(k) for k in TRAILER_KEYS) + r"): ")
-CHANGES_XML = "src/changes/changes.xml"
 POM_XML = "pom.xml"
 AI_AUTHOR_RE = re.compile(r"^Claude\b|<noreply@anthropic\.com>$")
 # Dependabot and the changelog workflow write their messages and actions in their own format.
@@ -36,6 +39,16 @@ TEXT_EXTENSIONS = (".java", ".xml", ".adoc", ".md", ".py", ".properties", ".sql"
                    ".yaml", ".json", ".csv", ".sh", ".ps1", ".bat", ".cmd", ".html", ".css", ".js")
 NOT_IMPERATIVE_OK = {"Process", "Address", "Pass", "Access", "Bias", "Express", "Discuss", "Bypass",
                      "Suppress", "Compress", "Miss", "Toss", "Gloss", "Focus", "Canvas", "Alias"}
+# Every rule that this script can report: a skipRules setting with another one is a mistake.
+RULES = ("assertj-as-period", "author-ai", "blank-after-brace", "body-blank-line", "body-filler", "body-markdown",
+         "body-wrap", "breaking-footer", "bullet-blank-line", "bullet-dash", "bullet-indent", "bullet-period",
+         "changes-xml-attribute", "changes-xml-one-line", "changes-xml-order", "changes-xml-parse", "changes-xml-type",
+         "changes-xml-without-refs", "eol-crlf-blob", "final-class", "footer-breaking-key", "footer-order",
+         "footer-refs-format", "footer-session", "footer-split", "javadoc-missing", "junit4-testng", "leftover-fixup",
+         "logger-first", "no-test-change", "not-equal-with-else", "nul-byte", "refs-without-changes-xml",
+         "release-scope", "release-timestamp", "site-a-cell", "site-root-link", "subject-capital", "subject-format",
+         "subject-imperative", "subject-issue-number", "subject-length", "subject-period", "subject-scope",
+         "subject-type", "test-class-suffix", "test-method-name", "test-needs-db-it", "util-helper-name")
 # ILog is the logger of an Eclipse plugin.
 LOGGER_FIELD = re.compile(r"\b(static\s+final|final\s+static)\s+(\w+\.)*(Logger|ILog)\s+\w+\s*=")
 # The first src folder of the path decides, so the sources of an example project under src/ are neither.
@@ -463,19 +476,19 @@ def actions_of(xml_text):
     return result
 
 
-def check_changes_xml(rep, repo, base, head):
+def check_changes_xml(rep, repo, base, head, path):
     try:
-        head_xml = git(repo, "show", f"{head}:{CHANGES_XML}")
+        head_xml = git(repo, "show", f"{head}:{path}")
     except subprocess.CalledProcessError:
         return
     try:
-        base_xml = git(repo, "show", f"{base}:{CHANGES_XML}")
+        base_xml = git(repo, "show", f"{base}:{path}")
     except subprocess.CalledProcessError:
         base_xml = None
     try:
         head_actions = actions_of(head_xml)
     except ET.ParseError as e:
-        rep.add("ERROR", "changes-xml-parse", CHANGES_XML, str(e))
+        rep.add("ERROR", "changes-xml-parse", path, str(e))
         return
     base_actions = actions_of(base_xml) if base_xml else []
     for version in dict.fromkeys(v for v, _, _ in head_actions):
@@ -490,15 +503,15 @@ def check_changes_xml(rep, repo, base, head):
                 continue
             if tag == "insert" and any(o[0] != "insert" and o[2] > o[1] for o in opcodes[idx + 1:]):
                 a, t = new[j1]
-                rep.add("ERROR", "changes-xml-order", f"{CHANGES_XML} {version} issue={a.get('issue', '?')} '{t[:50]}'",
+                rep.add("ERROR", "changes-xml-order", f"{path} {version} issue={a.get('issue', '?')} '{t[:50]}'",
                         "a new action is above an existing one: add at the bottom")
             changed.extend(new[j1:j2])
         for attrib, text in changed:
-            check_action(rep, version, attrib, text)
+            check_action(rep, f"{path} {version}", attrib, text)
 
 
-def check_action(rep, version, attrib, text):
-    where = f"{CHANGES_XML} {version} issue={attrib.get('issue', '?')} '{text[:50]}'"
+def check_action(rep, release, attrib, text):
+    where = f"{release} issue={attrib.get('issue', '?')} '{text[:50]}'"
     required = ("dev", "type", "due-to") if attrib.get("dev") == BOT_DEV else ("dev", "type", "issue", "system", "due-to")
     for attr in required:
         if not attrib.get(attr):
@@ -620,9 +633,10 @@ def check_eol(rep, repo, head, paths):
                     " every line; commit it with LF")
 
 
-def check_commit_links(rep, repo, sha, info, head_issues):
+def check_commit_links(rep, repo, sha, info, path, head_issues):
+    """Compares the issues of a commit with those of the changes.xml at the path. Without one at the head, head_issues is None."""
     files = git(repo, "show", "--format=", "--name-only", sha).split()
-    diff = git(repo, "show", "--format=", "-U0", sha, "--", CHANGES_XML) if CHANGES_XML in files else ""
+    diff = git(repo, "show", "--format=", "-U0", sha, "--", path) if path in files else ""
     added_issues = set(re.findall(r'^\+.*<action [^>]*issue="(\d+)"', diff, re.M))
     moved_issues = set(re.findall(r'^-.*<action [^>]*issue="(\d+)"', diff, re.M))
     added_issues -= moved_issues
@@ -632,7 +646,7 @@ def check_commit_links(rep, repo, sha, info, head_issues):
     touches_test = any(TEST_PATH.match(f) for f in files)
     if info["type"] in ("feat", "fix") and touches_main and not touches_test:
         rep.add("WARN", "no-test-change", info["where"], "feat/fix changes src/main without a test change")
-    missing = sorted(i for i in info["refs"] if i not in head_issues)
+    missing = sorted(i for i in info["refs"] if i not in head_issues) if head_issues is not None else []
     if missing and info["type"] in ("feat", "fix") and touches_main:
         rep.add("WARN", "refs-without-changes-xml", info["where"], f"changes.xml has no action for {', '.join(missing)}")
 
@@ -650,11 +664,15 @@ def main(argv):
         print(__doc__)
         return 2
     repo, base, head = args
-    rep = Report(strict, set(skip.split(",")) if skip else set())
+    unknown = [rule for rule in skipped_rules(repo) if rule not in RULES]
+    if unknown:
+        sys.exit(f"the skipRules setting has {unknown[0]!r}, which is no rule. The rules are {', '.join(RULES)}")
+    rep = Report(strict, {*skipped_rules(repo), *(skip.split(",") if skip else ())})
     types, scopes = types_and_scopes(repo, head)
     commit_list = commits(repo, base, head)
-    head_changes = blob_lines(repo, head, CHANGES_XML) or []
-    head_issues = set(re.findall(r'issue="(\d+)"', "\n".join(head_changes)))
+    changelog = changes_xml(repo)
+    head_changes = blob_lines(repo, head, changelog) if changelog else None
+    head_issues = set(re.findall(r'issue="(\d+)"', "\n".join(head_changes))) if head_changes is not None else None
     for sha, author, body in commit_list:
         if AI_AUTHOR_RE.search(author):
             rep.add("ERROR", "author-ai", f"{sha[:9]} {body.split(chr(10))[0][:60]}",
@@ -664,7 +682,7 @@ def main(argv):
             continue
         info = check_message(rep, sha, body, types, scopes)
         if info:
-            check_commit_links(rep, repo, sha, info, head_issues)
+            check_commit_links(rep, repo, sha, info, changelog, head_issues)
     status = name_status(repo, base, head)
     diff = git(repo, "diff", "-U0", "--no-color", "--ignore-cr-at-eol", "-M", base, head)
     for path, added in added_lines(diff).items():
@@ -672,8 +690,8 @@ def main(argv):
             check_java(rep, repo, head, path, added, status.get(path) == "A")
         elif path.startswith("src/site/") and path.endswith(".adoc"):
             check_site(rep, path, added)
-    if CHANGES_XML in status:
-        check_changes_xml(rep, repo, base, head)
+    if changelog in status:
+        check_changes_xml(rep, repo, base, head, changelog)
     if POM_XML in status:
         check_release_timestamp(rep, repo, base, head)
     check_eol(rep, repo, head, [p for p, s in status.items() if s != "D"])
@@ -684,6 +702,9 @@ def main(argv):
     unlisted = {rule for rule, listed in (("subject-scope", scopes), ("subject-type", types)) if not listed} - rep.skipped
     if unlisted:
         print(f"rules not checked, as CLAUDE.md at {head} has no list for them: {', '.join(sorted(unlisted))}")
+    if head_changes is None:
+        file = f"{changelog}, which the changelog setting names" if changelog and text_setting(repo, "changelog") else "changes.xml"
+        print(f"rules not checked, as {head} has no {file}: those that start with changes-xml, and refs-without-changes-xml")
     for rule in sorted(rep.hits, key=lambda r: ({"ERROR": 0, "WARN": 1, "NOTE": 2}[rep.levels[r]], r)):
         level = rep.levels[rule]
         counts[level] += len(rep.hits[rule])

@@ -1,6 +1,8 @@
 {
   "repository": "dbunit/dbunit-maven-plugin",
   "project": 3,
+  "skipRules": ["final-class"],
+  "tipChecks": { "verify": "./mvnw -B clean verify" },
   "scopeLabels": {
     "dataset": "area: dataset",
     "db2": "db: db2",

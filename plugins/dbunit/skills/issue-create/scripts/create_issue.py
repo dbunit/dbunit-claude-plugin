@@ -25,7 +25,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import first_release, github_repo, next_minor  # noqa: E402
+from dbunit_repository import changes_xml, first_release, github_repo, missing_changes_xml, next_minor  # noqa: E402
 
 BUG_SECTIONS = ["## Problem", "## Steps to reproduce", "## Actual result", "## Expected result"]
 STOP_WORDS = {"the", "and", "for", "with", "from", "that", "this", "when", "into", "does", "not", "its",
@@ -148,10 +148,10 @@ def duplicates(gh_repo, title):
 
 
 def placeholders(repo):
-    path = os.path.join(repo, "src", "changes", "changes.xml")
-    if not os.path.exists(path):
+    path = changes_xml(repo)
+    if not path or not os.path.exists(os.path.join(repo, path)):
         return []
-    text = open(path, encoding="utf-8").read()
+    text = open(os.path.join(repo, path), encoding="utf-8").read()
     return re.findall(r'issue="(\d+)"[^>]*>\s*[^<]*REUSE ME', text, re.I)
 
 
@@ -221,6 +221,9 @@ def main(argv):
         problems.append("no triage rights: GitHub would drop the labels, milestone and assignee; "
                         "give the maintainer the title, body and labels to file instead")
 
+    missing = missing_changes_xml(repo, "HEAD")
+    if missing and not os.path.exists(os.path.join(repo, changes_xml(repo))):
+        notes.append(f"{missing}, so the script did not look for a REUSE ME placeholder")
     reserved = placeholders(repo)
     if reserved:
         notes.append("changes.xml reserves issue " + ", ".join(reserved)

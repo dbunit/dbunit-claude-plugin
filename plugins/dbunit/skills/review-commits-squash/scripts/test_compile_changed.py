@@ -5,7 +5,9 @@ usage: test_compile_changed.py <empty work dir>
 Prints "every case behaves" and exits 0, or names the failing case and exits 1. It runs
 compile_changed.sh with Git's bash, which on Windows is not the bash on the PATH.
 """
+import json
 import os
+import re
 import subprocess
 import sys
 
@@ -55,11 +57,15 @@ def repository(work):
     return shas
 
 
-def build(work, name, command):
-    """Runs compile_changed.sh with a build command, and returns the result line of each commit."""
-    env = dict(os.environ, SQUASH_BUILD_CMD=command)
-    paths = [os.path.join(work, path) for path in ("repo", f"{name}-tree", "list.txt", f"{name}.txt")]
+def build(work, name, command=None, stops=False, repo="repo"):
+    """Runs compile_changed.sh with a build command, and returns the result line of each commit, or what it says when it stops."""
+    env = {key: value for key, value in os.environ.items() if key != "SQUASH_BUILD_CMD"}
+    if command:
+        env["SQUASH_BUILD_CMD"] = command
+    paths = [os.path.join(work, path) for path in (repo, f"{name}-tree", "list.txt", f"{name}.txt")]
     done = run([git_bash(), os.path.join(HERE, "compile_changed.sh"), *paths], work, env)
+    if stops:
+        return done.returncode, done.stderr
     if done.returncode:
         sys.exit(f"compile_changed.sh failed: {done.stdout}{done.stderr}")
     with open(paths[-1], encoding="utf-8") as stream:
@@ -83,6 +89,30 @@ def main():
     check("a build that reads its input: the script builds every commit", found == [[sha, "OK"] for sha in shas], str(found))
     found = build(work, "fails", "false")
     check("a build that fails: the script reports every commit", found == [[sha, "FAIL"] for sha in shas], str(found))
+    code, said = build(work, "nothing", stops=True)
+    check("no command and no setting: the script stops and names the setting", code == 1 and "commitCheck" in said, said)
+    check("no clone: the script names no command that gives one its settings", " keep " not in said, said)
+    keeper = os.path.join(HERE, "..", "..", "..", "scripts", "dbunit_repository.py")
+    git(work, "clone", "-q", "--shared", "--no-checkout", "repo", "clone")
+    done = run([sys.executable, "-I", "-X", "utf8", keeper, "keep", "repo", "clone"], work)
+    check("a clone takes the settings of a checkout without any", done.returncode == 0, done.stderr)
+    os.makedirs(os.path.join(work, "repo", ".claude"))
+    with open(os.path.join(work, "repo", ".claude", "repository.json"), "w", encoding="utf-8") as stream:
+        json.dump({"commitCheck": 'test "$(cat x.txt)" = x2 && echo "a  b" > "of one"'}, stream)
+    found = build(work, "setting")
+    check("the setting: bash runs the whole command, with its quotes, for each commit",
+          found == [[shas[0], "FAIL"], [shas[1], "OK"], [shas[2], "FAIL"]], str(found))
+    code, said = build(work, "clone", stops=True, repo="clone")
+    command = re.search(r"python (.* keep <checkout> .*)", said)
+    check("a setting that came after the clone: the script stops and names the command that gives the clone its settings again",
+          code == 1 and command is not None, said)
+    if command:
+        given = command.group(1).replace("<checkout>", "repo")
+        done = run([git_bash(), "-c", f'"{sys.executable.replace(os.sep, "/")}" {given}'], work)
+        check("that command runs", done.returncode == 0, done.stderr)
+        found = build(work, "clone", repo="clone")
+        check("after that command, the script builds every commit of the clone",
+              found == [[shas[0], "FAIL"], [shas[1], "OK"], [shas[2], "FAIL"]], str(found))
 
 
 main()

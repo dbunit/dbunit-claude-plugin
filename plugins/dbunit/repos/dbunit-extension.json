@@ -1,6 +1,13 @@
 {
   "repository": "dbunit/dbunit-extension",
   "project": 5,
+  "tipChecks": {
+    "unit": "./mvnw -o -B test",
+    "javadoc": "./mvnw -o -B javadoc:javadoc",
+    "checkstyle": "./mvnw -o -B checkstyle:checkstyle -Dcheckstyle.config.location=checkstyle.xml",
+    "changes-validate": "./mvnw -o -B changes:changes-validate",
+    "oldest-versions": "./mvnw -o -B clean test-compile -Poldest-supported-versions,hsqldb-2-7,oracle-default"
+  },
   "scopeLabels": {
     "db2": "db: db2",
     "h2": "db: h2",

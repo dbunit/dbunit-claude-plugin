@@ -9,7 +9,7 @@ conflict, and the tree at the end of the span equals the last member's original 
 aside).
 
 usage: python -I -X utf8 replay_group.py <clone> <plan.txt>
-env:   SQUASH_CHANGELOG  changelog path (default src/changes/changes.xml)
+The changelog is the one that the settings of the repository name: make_clone.sh gave them to the clone.
 """
 import os
 import subprocess
@@ -18,9 +18,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plan import read_plan  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import changelog  # noqa: E402
+
 clone, planf = os.path.abspath(sys.argv[1]), sys.argv[2]
 ENV = dict(os.environ, GIT_INDEX_FILE=os.path.join(clone, ".git", "replay-index"))
-CX = os.environ.get("SQUASH_CHANGELOG", "src/changes/changes.xml")
+CX = changelog(clone)
 
 
 def git(*a, env=None):
@@ -32,8 +35,10 @@ def git(*a, env=None):
 
 
 def with_cx(tree, src_commit):
+    blob = git("rev-parse", "--verify", "-q", f"{src_commit}:{CX}").stdout.strip()
+    if not blob:
+        return tree  # no changelog there to take
     git("read-tree", tree, env=ENV)
-    blob = git("rev-parse", f"{src_commit}:{CX}").stdout.strip()
     git("update-index", "--cacheinfo", f"100644,{blob},{CX}", env=ENV)
     return git("write-tree", env=ENV).stdout.strip()
 

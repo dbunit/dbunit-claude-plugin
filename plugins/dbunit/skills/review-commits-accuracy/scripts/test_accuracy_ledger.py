@@ -103,7 +103,41 @@ def main(work):
     old = ledger_run(repo, ledger, "status", base)
     expect("a reworded action of the base is reported", "REMOVED OR REWORDED" in old.stdout, old.stdout)
     releases(work)
+    moved(work)
     print("every case behaves")
+
+
+def moved(work):
+    """Checks a repository whose settings name another changes.xml."""
+    repo = os.path.join(work, "moved")
+    os.makedirs(repo)
+    git(repo, "init", "-q")
+    for key, value in (("user.name", "T"), ("user.email", "t@example.invalid"),
+                       ("core.autocrlf", "false"), ("commit.gpgsign", "false")):
+        git(repo, "config", key, value)
+    commit(repo, "build: Start", **{"a.txt": "a\n"})
+    commit(repo, "build: Base", **{"docs/changes.xml": changes(("1", "Old."))})
+    commit(repo, "fix: Add one\n\nRefs: 2", **{"docs/changes.xml": changes(("1", "Old."), ("2", "One."))})
+    write(repo, ".claude/repository.json", '{"changelog": "docs/changes.xml"}')
+    found = ledger_run(repo, os.path.join(work, "moved.tsv"), "status", git(repo, "rev-parse", "HEAD~1"))
+    expect("the actions come from the changes.xml that the setting names",
+           "a1\tUNCHECKED" in found.stdout and "docs/changes.xml:" in found.stdout, found.stdout + found.stderr)
+    found = ledger_run(repo, os.path.join(work, "moved.tsv"), "status", git(repo, "rev-parse", "HEAD~2"))
+    expect("a base from before the changelog needs no note", "a2\tUNCHECKED" in found.stdout and not found.stderr, found.stdout + found.stderr)
+    write(repo, ".claude/repository.json", '{"changelog": "doc/changes.xml"}')
+    found = ledger_run(repo, os.path.join(work, "moved.tsv"), "status", git(repo, "rev-parse", "HEAD~1"))
+    expect("the script says once that the file of the setting is missing, and still lists the commits",
+           "c1\tUNCHECKED" in found.stdout and "a1\t" not in found.stdout
+           and found.stderr.startswith("NOTE: HEAD has no doc/changes.xml, which the changelog setting names") and found.stderr.count("\n") == 1,
+           found.stdout + found.stderr)
+    write(repo, ".claude/repository.json", '{"changelog": "CHANGELOG.md"}')
+    found = ledger_run(repo, os.path.join(work, "moved.tsv"), "status", git(repo, "rev-parse", "HEAD~1"))
+    expect("with another kind of changelog, the list has the commits and no action, and needs no note",
+           "c1\tUNCHECKED" in found.stdout and "a1\t" not in found.stdout and not found.stderr, found.stdout + found.stderr)
+    os.remove(os.path.join(repo, ".claude", "repository.json"))
+    found = ledger_run(repo, os.path.join(work, "moved.tsv"), "status", git(repo, "rev-parse", "HEAD~1"))
+    expect("without the setting, a repository without a changes.xml needs no note", "c1\tUNCHECKED" in found.stdout and not found.stderr,
+           found.stdout + found.stderr)
 
 
 def release_changes(snapshot_description, *snapshot_actions):

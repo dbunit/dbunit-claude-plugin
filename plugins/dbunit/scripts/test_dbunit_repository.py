@@ -49,6 +49,15 @@ def stops(function, *args):
     return False
 
 
+def message(function, *args):
+    """Returns the message with which the function stops the script, or None when it does not."""
+    try:
+        function(*args)
+    except SystemExit as stop:
+        return str(stop)
+    return None
+
+
 def check_settings(repo, start):
     """Reads the settings that a repository has in its own .claude folder, and the release tags that they name."""
     path = os.path.join(repo, ".claude", "repository.json")
@@ -62,6 +71,10 @@ def check_settings(repo, start):
     settings({"repository": "Audits/core", "workflow": "ci.yml"})
     expect("the setting names the repository", repository.github_repo(repo), "Audits/core")
     expect("the setting names the workflow", repository.build_workflow(repo), "ci.yml")
+    settings({"workflow": ".github/workflows/ci.yml"})
+    expect("a path names the workflow too", repository.build_workflow(repo), "ci.yml")
+    settings({"workflow": ["ci.yml"]})
+    expect("a list names no workflow", "workflow setting" in (message(repository.build_workflow, repo) or ""), True)
     for wrong in ("core", "https://github.com/Audits/core", ["Audits", "core"]):
         settings({"repository": wrong})
         expect(f"{wrong} names no repository", stops(repository.github_repo, repo), True)
@@ -94,8 +107,56 @@ def check_settings(repo, start):
         settings(text)
         expect(f"a setting with {case} stops the script", stops(repository.release_tags, repo), True)
     expect("it stops the check of the tags too", stops(repository.version_tags, repo), True)
+    # The plugin has no settings for a product of someone else.
+    git(repo, "remote", "set-url", "origin", "https://github.com/Audits/core.git")
+    check_commands(repo, settings)
+    git(repo, "remote", "set-url", "origin", "https://github.com/dbunit/dbunit-eclipse-plugin.git")
     os.remove(path)
     git(repo, "switch", "-q", "main")
+
+
+def check_commands(repo, settings):
+    """Reads the changelog and the checks from the settings, and what counts without them."""
+    settings({})
+    expect("without the setting, the changelog is that of the Maven Changes Plugin", (repository.changelog(repo), repository.changes_xml(repo)),
+           ("src/changes/changes.xml", "src/changes/changes.xml"))
+    expect("without a Maven wrapper or a setting, no command checks a commit", stops(repository.commit_check, repo), True)
+    expect("without the setting, there are no tip checks to run", stops(repository.tip_checks, repo), True)
+
+    with open(os.path.join(repo, "mvnw"), "w", encoding="utf-8") as stream:
+        stream.write("x\n")
+    expect("with a Maven wrapper, Maven compiles a commit", repository.commit_check(repo), "./mvnw -o -q -DskipTests test-compile")
+    checks = {"unit": 'npm test -- "a b"', "lint": "npm run lint && echo done"}
+    settings({"changelog": "CHANGELOG.md", "commitCheck": "npm run check", "tipChecks": checks,
+              "skipRules": ["final-class"]})
+    expect("the setting names the rules to skip", repository.skipped_rules(repo), ["final-class"])
+    expect("the setting names the changelog, which is then no changes.xml",
+           (repository.changelog(repo), repository.changes_xml(repo)), ("CHANGELOG.md", None))
+    expect("the setting names the command for a commit", repository.commit_check(repo), "npm run check")
+    settings({"changelog": "./docs/changes.xml"})
+    expect("the path of the changelog is the one that Git has", (repository.changelog(repo), repository.changes_xml(repo)),
+           ("docs/changes.xml", "docs/changes.xml"))
+    settings({"changelog": "CHANGELOG.md", "commitCheck": "npm run check", "tipChecks": checks})
+    expect("the setting names the tip checks, in their order", list(repository.tip_checks(repo).items()), list(checks.items()))
+
+    clone = os.path.join(os.path.dirname(repo), "any-name")
+    git(repo, "clone", "-q", "--shared", "--no-checkout", repo, clone)
+    expect("a clone cannot read the settings", stops(repository.commit_check, clone), True)
+    repository.keep(repo, clone)
+    expect("until it gets them", (repository.changelog(clone), repository.commit_check(clone)), ("CHANGELOG.md", "npm run check"))
+    settings({})
+    git(repo, "add", "mvnw")
+    git(repo, "commit", "-q", "-m", "build: Add the wrapper")
+    bare = os.path.join(os.path.dirname(repo), "no-files")
+    git(repo, "clone", "-q", "--shared", "--no-checkout", repo, bare)
+    expect("a clone without files has those of its newest commit", repository.commit_check(bare), "./mvnw -o -q -DskipTests test-compile")
+
+    for name, function, wrong in (("changelog", repository.changelog, ["a"]), ("commitCheck", repository.commit_check, " "),
+                                  ("commitCheck", repository.commit_check, "a\nb"),
+                                  ("tipChecks", repository.tip_checks, ["npm test"]), ("tipChecks", repository.tip_checks, {"a b": "x"}),
+                                  ("tipChecks", repository.tip_checks, {"unit": ""}), ("skipRules", repository.skipped_rules, "final-class"), ("tipChecks", repository.tip_checks, {"unit": "a\nb"})):
+        settings({name: wrong})
+        expect(f"{name} {wrong!r} stops the script", stops(function, repo), True)
 
 
 def check_local_state(repo, start):

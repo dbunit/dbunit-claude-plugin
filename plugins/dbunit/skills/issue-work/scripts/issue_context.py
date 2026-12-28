@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import first_release, github_repo  # noqa: E402
+from dbunit_repository import changes_xml, first_release, github_repo, missing_changes_xml  # noqa: E402
 
 
 def run(args, check=False):
@@ -101,7 +101,8 @@ def main(argv):
         print(f"{rest}\n    {'; '.join(where)}")
 
     section("changes.xml actions at HEAD")
-    changes = git(repo, "show", "HEAD:src/changes/changes.xml")
+    path = changes_xml(repo)
+    changes = git(repo, "show", f"HEAD:{path}") if path else ""
     actions = re.findall(r'(<release version="([^"]+)")|<action [^>]*issue="' + number + r'"[^>]*>\s*(.*?)\s*</action>',
                          changes, re.S)
     release, found = None, False
@@ -112,7 +113,7 @@ def main(argv):
             found = True
             print(f"{release}: {text_[:200]}")
     if not found:
-        print("none")
+        print(missing_changes_xml(repo, "HEAD") or "none")
 
     section("pull requests that mention it")
     found = run(["gh", "pr", "list", "-R", gh_repo, "--state", "all", "--search", f"{number} in:title,body",

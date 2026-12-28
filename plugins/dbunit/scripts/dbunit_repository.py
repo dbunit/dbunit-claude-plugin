@@ -1,26 +1,32 @@
-"""Tells the scripts of the skills which dbUnit repository a checkout is, what its releases are, and how a
-local branch compares with the head of a pull request.
+"""Tells the scripts of the skills which repository a checkout is, what its settings and its releases are, and
+how a local branch compares with the head of a pull request.
 
 A script imports it from the plugin's scripts folder:
 
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
     from dbunit_repository import github_repo  # noqa: E402
 
-A bash script and a skill run it, and it prints one name in each line:
+A bash script and a skill run it, and it prints one name or command in each line:
 
 usage: dbunit_repository.py tags <repo>                the tags that a rewrite must not lose
        dbunit_repository.py base <repo> <head> <main>  the release tag or the commit that a branch grows from
        dbunit_repository.py repository <repo>          the GitHub repository, as <owner>/<name>
+       dbunit_repository.py commit-check <repo>        the command that checks one commit
+       dbunit_repository.py tip-checks <repo>          each check of the finished work, as <step>=<command>
+       dbunit_repository.py keep <repo> <clone>        prints nothing: gives a clone the settings of the repository
 """
 import glob
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
 
 REPOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "repos")
-SETTINGS = os.path.join(".claude", "repository.json")
+SETTINGS = ".claude/repository.json"
+KEPT = "skills.settings"  # in the Git configuration of a clone that keep() gave the settings
+CHANGES_XML = "src/changes/changes.xml"  # where the Maven Changes Plugin has it by default
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 RELEASE_TAG = re.compile(r"((?:[A-Za-z][A-Za-z-]*-)?v?)" + VERSION.pattern)  # dbunit-3.5.4, v3.1.0, or 1.2.0
 # A remote on GitHub: https://github.com/dbunit/dbunit-extension.git, git@github.com:dbunit/dbunit-extension.git, or with a port,
@@ -238,8 +244,11 @@ def script_facts(repo):
     """Returns the settings of the repository, or nothing without any.
 
     They are in its own .claude/repository.json. For a dbUnit repository, the plugin's repos/<name>.json has
-    them, and one that is in both files counts as its own file says.
+    them, and one that is in both files counts as its own file says. A clone has those that keep() gave it.
     """
+    kept = git(repo, "config", "--get", KEPT)
+    if kept:
+        return json.loads(kept)
     facts = {}
     for path in (os.path.join(REPOS, f"{repository_name(repo)}.json"), os.path.join(repo, SETTINGS)):
         if os.path.exists(path):
@@ -254,14 +263,91 @@ def script_facts(repo):
     return facts
 
 
+def keep(repo, clone):
+    """Gives a clone of the repository its settings. The clone cannot read them by itself: it has no files checked
+    out, its origin is a folder of any name, and its older commits can lack the file.
+    """
+    subprocess.run(["git", "-C", clone, "config", KEPT, json.dumps(script_facts(repo))], check=True)
+
+
+def text_setting(repo, name):
+    """Returns a setting that has to be a text, or None without it."""
+    setting = script_facts(repo).get(name)
+    if setting is not None and not (isinstance(setting, str) and setting.strip() and "\n" not in setting):
+        sys.exit(f"the {name} setting {setting!r} is no text of one line")
+    return setting
+
+
+def has_file(repo, path):
+    """Says whether the checkout or its newest commit has the file. A clone can have no files checked out."""
+    return os.path.exists(os.path.join(repo, path)) or bool(git(repo, "ls-tree", "--name-only", "HEAD", "--", path))
+
+
+def changelog(repo):
+    """Returns the path of the changelog, by the changelog setting, else that of the Maven Changes Plugin.
+
+    A repository without a changelog needs no setting: a script that finds no file there has nothing to read.
+    """
+    path = text_setting(repo, "changelog")
+    return posixpath.normpath(path) if path else CHANGES_XML
+
+
+def changes_xml(repo):
+    """Returns the path of the changelog when it is a changes.xml, whose actions a script can read, or None."""
+    path = changelog(repo)
+    return path if path.endswith(".xml") else None
+
+
+def missing_changes_xml(repo, ref):
+    """Returns what to say when the ref lacks the changes.xml that the changelog setting names, or None. A repository
+    without the setting needs no such file.
+    """
+    path = changes_xml(repo)
+    if not path or not text_setting(repo, "changelog") or git(repo, "ls-tree", "--name-only", ref, "--", path):
+        return None
+    return f"{ref} has no {path}, which the changelog setting names"
+
+
+def commit_check(repo):
+    """Returns the command that checks one commit, by the commitCheck setting, else a compile with the Maven wrapper
+    when the repository has one. It stops the script without both.
+    """
+    command = text_setting(repo, "commitCheck") or ("./mvnw -o -q -DskipTests test-compile" if has_file(repo, "mvnw") else None)
+    this = os.path.abspath(__file__).replace(os.sep, "/")
+    again = f'. Set it in the checkout, and then give this clone its settings again: python -I -X utf8 "{this}" keep <checkout> "{repo}"' \
+        if git(repo, "config", "--get", KEPT) else ""
+    return command or sys.exit(f"{repo} has no Maven wrapper: set commitCheck in {SETTINGS} to the command that checks one commit{again}")
+
+
+def tip_checks(repo):
+    """Returns the tipChecks setting, the command of each check of the finished work by its name, in their order.
+    It stops the script without them: no check is no result.
+    """
+    setting = script_facts(repo).get("tipChecks")
+    if not setting:
+        sys.exit(f"{repo} names no checks: pass <step>=<command>, or set tipChecks in {SETTINGS}")
+    if not isinstance(setting, dict) or not all(re.fullmatch(r"[\w.-]+", step) and isinstance(command, str) and command.strip()
+                                                and "\n" not in command for step, command in setting.items()):
+        sys.exit(f"the tipChecks setting {setting!r} has to give each step, a name without spaces, its command in one line")
+    return setting
+
+
+def skipped_rules(repo):
+    """Returns the skipRules setting: the rules of check_rules.py that the repository does not have."""
+    setting = script_facts(repo).get("skipRules", [])
+    if not isinstance(setting, list) or not all(isinstance(rule, str) for rule in setting):
+        sys.exit(f"the skipRules setting {setting!r} has to be a list of rules")
+    return setting
+
+
 def build_workflow(repo):
     """Returns the file name of the workflow that builds every branch, or None when it is not clear.
 
     The workflow setting names it. Without the setting, it is the one build-any-branch*.yml file.
     """
-    setting = script_facts(repo).get("workflow")
+    setting = text_setting(repo, "workflow")
     if setting:
-        return setting
+        return os.path.basename(setting)
     found = glob.glob(os.path.join(glob.escape(repo), ".github", "workflows", "build-any-branch*.yml"))
     return os.path.basename(found[0]) if len(found) == 1 else None
 
@@ -274,6 +360,12 @@ def main(argv):
         print(branch_base(*argv[1:]))
     elif len(argv) == 2 and argv[0] == "repository":
         print(github_repo(argv[1]))
+    elif len(argv) == 2 and argv[0] == "commit-check":
+        print(commit_check(argv[1]))
+    elif len(argv) == 2 and argv[0] == "tip-checks":
+        print("\n".join(f"{step}={command}" for step, command in tip_checks(argv[1]).items()))
+    elif len(argv) == 3 and argv[0] == "keep":
+        keep(*argv[1:])
     else:
         sys.exit(__doc__)
 

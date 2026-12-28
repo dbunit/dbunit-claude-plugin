@@ -113,6 +113,29 @@ def build(work):
     return repo
 
 
+def check_changelog(work):
+    """Checks a repository whose settings name another changes.xml."""
+    repo = create(work, "moved")
+    commit(repo, "chore: Base")
+    git(repo, "tag", "v1.0.0")
+    git(repo, "switch", "-q", "-c", "feature")
+    for folder in ("docs", ".claude"):
+        os.makedirs(os.path.join(repo, folder))
+    with open(os.path.join(repo, "docs", "changes.xml"), "w", encoding="utf-8", newline="\n") as stream:
+        stream.write('<document>\n<release version="1.1.0-SNAPSHOT" date="TBD">\n<action type="fix" issue="4">Fix.</action>\n</release>\n</document>\n')
+    commit(repo, "fix: Record it\n\nRefs: 4")
+    with open(os.path.join(repo, ".claude", "repository.json"), "w", encoding="utf-8") as stream:
+        json.dump({"changelog": "docs/changes.xml"}, stream)
+    printed, issues = collect(repo, "feature", since="v1.0.0")
+    expect("the actions come from the changes.xml that the setting names", issues[4]["changes"], ["1.1.0@feature"])
+    expect("the script says nothing about a main without that file", "changelog setting" in printed, False)
+    with open(os.path.join(repo, ".claude", "repository.json"), "w", encoding="utf-8") as stream:
+        json.dump({"changelog": "doc/changes.xml"}, stream)
+    printed, _ = collect(repo, "feature", since="v1.0.0")
+    expect("without the file that the setting names, the script says so once",
+           printed.count("NOTE: feature has no doc/changes.xml, which the changelog setting names"), 1)
+
+
 def check_repository_without_project(work):
     """Checks a repository with modules, another tag prefix, no project, and labels only for its scopes."""
     repo = create(work, "dbunit-eclipse-plugin")
@@ -149,6 +172,7 @@ def check_repository_without_project(work):
 
 def main(work):
     repo = build(work)
+    check_changelog(work)
 
     _, issues = collect(repo, "feature")
     expect("a branch from main ships in the next minor release", state(issues, 10), ("OPEN", "3.6.0"))

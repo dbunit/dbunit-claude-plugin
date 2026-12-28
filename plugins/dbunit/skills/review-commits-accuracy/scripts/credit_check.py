@@ -36,9 +36,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo  # noqa: E402
+from dbunit_repository import changes_xml, github_repo, missing_changes_xml  # noqa: E402
 
-CHANGES = "src/changes/changes.xml"
 AI_AUTHORS = ("Claude",)
 BOT_DEV = "dependabot"
 PUSH = ("admin", "maintain", "write")
@@ -84,10 +83,10 @@ def refs_by_commit(repo, base, head):
     return result
 
 
-def actions_by_writer(repo, base, head):
+def actions_by_writer(repo, base, head, path):
     """Returns the <action> lines of head: those that base..head wrote, as a map of the line number to
     (commit, line), and the list of the others, which the base has already."""
-    blame = git(repo, "blame", "--porcelain", f"{base}..{head}", "--", CHANGES)
+    blame = git(repo, "blame", "--porcelain", f"{base}..{head}", "--", path)
     written, earlier, commit, line_no = {}, [], None, None
     boundary = set()
     for line in blame.splitlines():
@@ -151,11 +150,17 @@ def main(argv):
         print(__doc__)
         return 2
     repo, base, head = args
+    path = changes_xml(repo)
+    missing = missing_changes_xml(repo, head)
+    if missing:
+        sys.exit(f"{missing}, so the script checked no credit")
+    if not path or not git(repo, "ls-tree", "--name-only", head, "--", path):
+        sys.exit(f"{head} has no changes.xml, so this check does not apply")
     if not offline and gh_repo is None:
         gh_repo = github_repo(repo)
     devs = developers(repo, head)
     refs = refs_by_commit(repo, base, head)
-    actions, earlier = actions_by_writer(repo, base, head)
+    actions, earlier = actions_by_writer(repo, base, head, path)
     earlier_logins, earlier_names = credited_earlier(earlier, devs)
     unknown = {}
     rights = {}
@@ -172,7 +177,7 @@ def main(argv):
         author = login_of(an, ae, devs)
         committer = login_of(cn, ce, devs)
         placed = "" if sha == writer else f", placed by {writer[:9]}"
-        where = f"{CHANGES}:{line_no} issue={attrs.get('issue', '?')} (owner {sha[:9]} {an}{placed})"
+        where = f"{path}:{line_no} issue={attrs.get('issue', '?')} (owner {sha[:9]} {an}{placed})"
         if author is None:
             by_hand = "dev, due-to, and the assignees" if attrs.get("issue") else "dev and due-to"
             print(f"UNKNOWN  {where}: no login for '{an}' <{ae}>; check {by_hand} by hand")

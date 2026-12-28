@@ -62,6 +62,10 @@ replaces the one there.
   "repository": "my-organization/my-product",
   "workflow": "ci.yml",
   "releaseTag": "release-(\\d+)-(\\d+)-(\\d+)",
+  "changelog": "CHANGELOG.md",
+  "commitCheck": "npm ci --prefer-offline && npm run lint",
+  "tipChecks": { "install": "npm ci --prefer-offline", "check": "npm run check" },
+  "skipRules": ["javadoc-missing"],
   "project": 5,
   "scopeLabels": { "parser": "area: parser" }
 }
@@ -88,11 +92,34 @@ stops at a release tag. It can leave another tag on an old commit, and then name
 then go on without a release, and a note says so. From the first release tag on, this setting no longer
 counts, and the note says to take it out.
 
+`changelog`:: The path of the changelog. Without this setting, it is `src/changes/changes.xml`,
+as for the Maven Changes Plugin. A repository without a changelog needs no setting. The checks of
+its entries read only a `changes.xml`. A squash merges the entries of any text file. Where each
+commit adds its entry at the top of the list or at the end of the file, the merge can change their
+order or stop. It says so, and an override then sets the changelog of that commit.
+
+`commitCheck`:: The command that checks one commit, which a squash runs for each commit that it
+changes, so a fast compile is best. The worktree that it runs in has only the files that Git
+tracks, so the command has to install what it needs, such as the npm packages. Without this
+setting, it is a compile with the Maven wrapper, where the repository has one.
+
+`tipChecks`:: The checks of the finished work: a name for each, and its command. They run in this
+order, in a copy of the repository without its `.git` folder. No check runs without this setting.
+
+`skipRules`:: The rules of `dbunit:review-rules` that the repository does not have. The output of
+that skill names each rule.
+
 `project`:: The number of the project board on GitHub.
 
 `scopeLabels`, `nameLabels`:: The issue labels that go with the scope of a commit, and with a
 regular expression for a file name.
-link:../plugins/dbunit/repos/dbunit-extension.json[The file of `dbunit-extension`] has examples.
+
+link:../plugins/dbunit/repos/dbunit-extension.json[The settings of `dbunit-extension`] have an
+example of most of them.
+
+Bash runs the commands of `commitCheck` and `tipChecks` on this computer. The scripts take them from
+the checkout, never from the copy of a pull request, so read a change to this file as carefully as
+one to a build script before checking out a branch of someone else.
 
 [#what-the-skills-do-not-do]
 == What the Skills Leave to You

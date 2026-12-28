@@ -1,10 +1,11 @@
-"""Checks the changed list of build_order.py on throwaway repositories, after a split.
+"""Checks the changed list of build_order.py on throwaway repositories, after a split, and the changelog of the replays.
 
 usage: test_build_order.py <empty work dir>
 
 Prints "every case behaves" and exits 0, or names the failing case and exits 1. It runs
 make_clone.sh with Git's bash, which on Windows is not the bash on the PATH.
 """
+import json
 import os
 import subprocess
 import sys
@@ -59,8 +60,11 @@ def commit(repo, message, files, when):
     return git(repo, "rev-parse", "HEAD")
 
 
-def branch(work, name, commits):
-    """Makes a repository with a base commit and the given commits, and a clone by make_clone.sh."""
+def branch(work, name, commits, settings=None):
+    """Makes a repository with a base commit and the given commits, and a clone by make_clone.sh.
+
+    The settings are only in the checkout: no commit has them.
+    """
     repo = os.path.join(work, name)
     os.makedirs(repo)
     git(repo, "init", "-q")
@@ -68,6 +72,9 @@ def branch(work, name, commits):
     base = commit(repo, "base", {"x.txt": "x0\n", "w.txt": "w0\n"}, 1_700_000_000)
     for i, (message, files) in enumerate(commits, 1):
         commit(repo, message, files, 1_700_000_000 + i * 10_000)
+    if settings:
+        os.makedirs(os.path.join(repo, ".claude"))
+        write(repo, ".claude/repository.json", json.dumps(settings))
     clone = os.path.join(work, f"{name}-clone")
     done = run([git_bash(), os.path.join(HERE, "make_clone.sh"), repo, clone, base, "HEAD"], work)
     if done.returncode:
@@ -119,6 +126,78 @@ def clone_without_orig(work):
     check("without orig: a note says so", "NOTE" in printed, printed)
 
 
+def broken_settings(work):
+    """Settings that the script cannot read leave no clone behind, which would stop the next run."""
+    repo, _ = branch(work, "broken", [("one", {"x.txt": "x1\n"})])
+    clone = os.path.join(work, "broken-again")
+    make = [git_bash(), os.path.join(HERE, "make_clone.sh"), repo, clone, "HEAD~1", "HEAD"]
+    os.makedirs(os.path.join(repo, ".claude"))
+    write(repo, ".claude/repository.json", "{")
+    done = run(make, work)
+    check("settings that are no JSON: make_clone.sh stops and says so", done.returncode == 1 and "is no JSON" in done.stderr, done.stderr)
+    check("settings that are no JSON: it leaves no clone", not os.path.exists(clone), str(os.path.exists(clone)))
+    write(repo, ".claude/repository.json", "{}")
+    done = run(make, work)
+    check("the corrected settings: the same command makes the clone", done.returncode == 0, done.stderr)
+
+
+def changelog(work):
+    """Commits that reword the same line of the changelog conflict only there, and the build merges their words."""
+    line = "# News\n\n* The %s now skips each empty line and each comment, and names the %s.\n"
+    commits = [("one", {"x.txt": "x1\n", "NEWS.md": line % ("reader", "file")}),
+               ("two", {"y.txt": "y2\n", "NEWS.md": line % ("parser", "file")}),
+               ("three", {"z.txt": "z3\n", "NEWS.md": line % ("parser", "row")})]
+    repo, clone = branch(work, "news", commits, {"changelog": "NEWS.md"})
+    write(work, "plan.txt", "G: 1 3\n")
+    printed = script("replay_group.py", clone, "plan.txt", cwd=work)
+    check("the changelog of the settings: its conflict is none of the group",
+          "clean, changelog-only conflicts=" in printed and "equals original=True" in printed, printed)
+    printed = script("replay_all.py", clone, "plan.txt", "land.txt", cwd=work)
+    check("the changelog of the settings: nor of all groups", "final tree equals tip (changelog from tip) = True" in printed, printed)
+    printed, _, built = build(work, clone, "news-built", "G: 1 3 @by=1\n2\n")
+    check("the changelog of the settings: the build merges it", "changelog word-merged" in printed, printed)
+    entries = [git(clone, "show", f"{sha}:NEWS.md") + "\n" for sha in built]
+    check("the changelog of the settings: each commit has its own words", entries == [line % ("reader", "row"), line % ("parser", "row")], str(entries))
+    script("blame_deps.py", repo, git(clone, "rev-parse", "base"), "HEAD", os.path.join(work, "blame.json"), cwd=work)
+    with open(os.path.join(work, "blame.json"), encoding="utf-8") as stream:
+        blame = json.load(stream)
+    last = blame["commits"][blame["order"][2]]
+    check("the changelog of the settings: its lines link no commits", last["cx"] and not last["deps"], str(last))
+    write(work, "groups.txt", "G: 1 3\n")
+    printed = script("check_groups.py", "blame.json", "groups.txt", cwd=work)
+    check("the changelog of the settings: nor is it a file in common", "early=OK" in printed and "same files" not in printed, printed)
+
+    _, clone = branch(work, "no-news", [("one", {"x.txt": "x1\n"}), ("two", {"y.txt": "y2\n"}), ("three", {"z.txt": "z3\n"})])
+    printed = script("replay_group.py", clone, "plan.txt", cwd=work) + script("replay_all.py", clone, "plan.txt", "land.txt", cwd=work)
+    check("no changelog: the replays need none", "clean, " in printed and "= True" in printed, printed)
+
+
+def changelog_entries(work):
+    """New entries at the top of a list change their order, and at the end of the file they stop the merge: an override helps."""
+    head, old, below = "# News\n\n", "* Read the old format.\n", "\n## 1.0.0\n\n* Start.\n"
+    one, two, three = "* Add the first rule.\n", "* Add the second reader.\n", "* Add the third writer.\n"
+    hint = "set the changelog of the step in the overrides file"
+    for name, texts, override in (
+            ("top", (head + one + old + below, head + two + one + old + below, head + three + two + one + old + below), "2 orig 3\n"),
+            ("end", (head + old + below + one, head + old + below + one + two, head + old + below + one + two + three), "1 orig 3\n2 orig 3\n")):
+        commits = [("start", {"NEWS.md": head + old + below})] + [(f"add {i}", {f"{i}.txt": "x\n", "NEWS.md": text}) for i, text in enumerate(texts, 1)]
+        repo, _ = branch(work, f"entries-{name}", commits, {"changelog": "NEWS.md"})
+        clone = os.path.join(work, f"entries-{name}-three")
+        done = run([git_bash(), os.path.join(HERE, "make_clone.sh"), repo, clone, "HEAD~3", "HEAD"], work)
+        check(f"entries at the {name}: the clone is there", done.returncode == 0, done.stderr)
+        git(clone, "config", "user.name", "Jeff Jensen")
+        git(clone, "config", "user.email", "jeff@example.org")
+        write(work, "order.txt", "G: 1 3 @by=1\n2\n")
+        write(work, "overrides.txt", override)
+        steps = [sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "build_order.py"), clone, "order.txt", work, name]
+        done = run(steps, work)
+        check(f"entries at the {name}: the build names the way around the merge",
+              hint in done.stdout + done.stderr and "equals tip: True" not in done.stdout, done.stdout + done.stderr)
+        done = run([*steps, "overrides.txt"], work)
+        check(f"entries at the {name}: with an override, the tree is that of the tip, and there is no hint",
+              "final tree equals tip: True" in done.stdout and hint not in done.stdout, done.stdout + done.stderr)
+
+
 def check(name, condition, detail=""):
     if not condition:
         FAILURES.append(f"{name}: {detail}")
@@ -132,6 +211,9 @@ def main():
     split_after_group(work)
     split_before_group(work)
     clone_without_orig(work)
+    broken_settings(work)
+    changelog(work)
+    changelog_entries(work)
 
 
 main()

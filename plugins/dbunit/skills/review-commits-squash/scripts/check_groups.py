@@ -13,14 +13,12 @@ Blame sees line links only. A moved commit can also need a class, method or impo
 unmoved commit adds; only a compile of every changed commit finds that.
 
 usage: python -I -X utf8 check_groups.py <blame-deps.json> <groups.txt>
-env:   SQUASH_CHANGELOG  changelog path (default src/changes/changes.xml)
 """
 import json
-import os
 import sys
 
-CX = os.environ.get("SQUASH_CHANGELOG", "src/changes/changes.xml")
 d = json.load(open(sys.argv[1], encoding="utf-8"))
+CX = d["changelog"]
 order = d["order"]
 c = d["commits"]
 pos = {s: i + 1 for i, s in enumerate(order)}

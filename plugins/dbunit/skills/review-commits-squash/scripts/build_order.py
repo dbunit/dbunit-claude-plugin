@@ -26,17 +26,21 @@ split history; a clone without orig compares with base..tip, and a NOTE says so.
 compile_changed.sh compiles those.
 
 usage: python -I -X utf8 build_order.py <clone> <order.txt> <msgdir> <outref> [overrides.txt]
-env:   SQUASH_CHANGELOG  changelog path (default src/changes/changes.xml)
+The changelog is the one that the settings of the repository name: make_clone.sh gave them to the clone.
 """
 import os
 import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+from dbunit_repository import changelog  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 clone, orderf, msgdir, outref = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
-CX = os.environ.get("SQUASH_CHANGELOG", "src/changes/changes.xml")
+CX = changelog(clone)
 IDX = os.path.join(clone, ".git", "build-index")
+HINT = "set the changelog of the step in the overrides file, as the top of build_order.py describes"
 OV = {}
 if len(sys.argv) > 5:
     for l in open(sys.argv[5], encoding="utf-8"):
@@ -118,7 +122,7 @@ for name, g, by in steps:
                     files.append(p)
                 m = subprocess.run([sys.executable, "-I", os.path.join(HERE, "word_merge.py"), *files], capture_output=True)
                 if m.returncode != 0:
-                    raise SystemExit(f"changelog word merge failed at {name or n} applying #{n}: {m.stderr.decode()}")
+                    raise SystemExit(f"changelog word merge failed at {name or n} applying #{n}: {m.stderr.decode().strip()}: {HINT}")
                 tree = set_cx(tree, m.stdout)
                 log.append(f"changelog word-merged at {name or n} applying #{n}")
         tmp = out("commit-tree", tree, "-p", cur, "-m", "tmp")
@@ -155,3 +159,5 @@ same = out("rev-parse", f"{cur}^{{tree}}") == out("rev-parse", "tip^{tree}")
 print("\n".join(log))
 print(f"{len(shas)} -> {len(steps)} commits; {outref} = {cur}; final tree equals tip: {same}; "
       f"commits with a new tree: {len(changed)} (in {outref}-changed.txt)")
+if out("diff", "--name-only", cur, "tip") == CX:
+    print(f"only {CX} differs from the tip: {HINT}")
