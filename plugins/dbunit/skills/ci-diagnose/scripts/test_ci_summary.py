@@ -197,6 +197,27 @@ def main(work):
                find_sha(repo, [run_of(1, code)], absent, answers, error), f"No run for {absent[:9]}: {reason}")
     expect("GitHub also compares a commit of the checkout with one that only GitHub has",
            find_sha(repo, [run_of(1, absent)], docs, {f"repos/o/r/compare/{docs}...{absent}": "ahead"}), f"No run for {docs[:9]}: {filters}or {together}")
+
+    def by_short_name(name):
+        """Returns the ids of the runs picked for the first seven characters of a commit, and the note, or what the script says when it stops."""
+
+        def gh(*args):
+            if args[1] != f"repos/o/r/commits/{absent[:7]}":
+                raise RuntimeError(unknown)
+            return absent + "\n"
+
+        find(repo, [run_of(1, absent), run_of(2, docs), run_of(3, code)], "")
+        ci_summary.gh = gh
+        try:
+            picked, note = ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml", "sha": name[:7], "branch": "work"}, repo)
+        except SystemExit as stop:
+            return str(stop)
+        return [run["id"] for run in picked], note
+
+    expect("the short name of a commit that only GitHub has finds its run, not the newest of the branch", by_short_name(absent), ([1], None))
+    expect("so does that of a commit of the checkout", by_short_name(docs), ([2], None))
+    expect("a short name that neither the checkout nor GitHub has stops the script", by_short_name("0" * 40),
+           f"could not find the commit 0000000 in the checkout or on GitHub: {unknown}")
     before = git(repo, "commit-tree", f"{docs}^{{tree}}", "-p", code, "-m", "docs: Say it in another way")
     for case, sha, ran in (("from before a rewrite", before, more), ("after that of the run", docs, code)):
         for has, answers, error, reason in (("has", {f"repos/o/r/commits/{sha}": "Jeff Jensen\ndocs: Change"}, "gh: Not Found (HTTP 404)", late),
