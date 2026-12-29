@@ -46,7 +46,7 @@ claude --plugin-dir <this folder>/plugins/dbunit
     - The prefix is their `DBUNIT_BRANCH_PREFIX` setting, under `"env"` in `.claude/settings.local.json`, with its separator: with `jj-`, a work branch is `jj-<issue>-<topic>`, and a backup is `jj-backup/<branch>-<yyyymmdd>-<reason>`.
     - When it is unset, ask for it before you create the branch, and save the answer there. Suggest the initials of `git config user.name`, or the GitHub login when the name is one word or `git branch -a` shows that someone else's branches start with those initials.
     - Keep the names of existing branches, and of the branches that a script or a workflow names.
-  - Keep a body of work on its branch until it is complete and proven, then land it once, not part by part: on main, its commits can no longer be corrected and squashed.  A small, self-contained fix can follow later as a commit of its own.
+  - Keep a body of work on its branch until it is complete and proven, then land it once, not part by part: on main, its commits can no longer be corrected and squashed.  A small, self-contained fix can follow later as a commit of its own.  Work that is too large for one pull request lands as several, each complete and proven on its own.
   - Before asking to land a branch on main, run the review skills in the order of [What to Run Before a Merge or a Release](docs/skills.adoc#before-a-merge-or-a-release), in the guide of the dbUnit Claude plugin.  This includes branches that change only workflows or documentation.  Run `dbunit:review-code-find` in a new session, not the one that wrote the code.
   - When changing a script, add or update the cases of the `test_*.py` next to it.
 - Writing:
@@ -110,5 +110,9 @@ claude --plugin-dir <this folder>/plugins/dbunit
   - When a commit with a `Refs:` line lands on a working branch, set the assignee of that issue to the commit's author right then, without asking.  Ask before any other change to an issue.
   - Do not push commits unless told to: a push to main updates the plugin for everyone.
   - Do not open pull requests unless told to, as it prematurely uses the very limited code review services; the user knows when it is ready for that.
+  - Keep each pull request within the limits of the free review services that the repository uses, as they skip a larger one.
+    - Sourcery: 2,500 changed lines, added plus removed.  It also reviews only 10,000 lines of each developer in a month, and then skips a pull request of any size.
+    - CodeRabbit: 100 files.
+    - Check with `git diff --shortstat origin/<target>...HEAD` while the branch grows, not only at the end: `<target>` is the branch that the pull request will merge into, mostly `main`.  When the work will pass a limit, propose how to split it.
   - Wait until the code is pushed before replying to PR feedback.
   - When adding or adapting a step of a CI workflow, run the exact command of every changed step locally first.
