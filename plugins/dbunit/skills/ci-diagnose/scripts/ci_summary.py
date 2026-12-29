@@ -231,6 +231,17 @@ def branch_head(gh_repo, branch):
         return "" if "No commit found" in str(error) else None
 
 
+def full_sha(gh_repo, repo, name):
+    """Returns the full name of a commit, as GitHub finds no run for a short one: from the checkout, or from GitHub when the checkout lacks the commit."""
+    local = git(repo, "rev-parse", "--verify", "-q", name + "^{commit}")
+    if local:
+        return local
+    try:
+        return gh("api", f"repos/{gh_repo}/commits/{quote(name)}", "--jq", ".sha").strip()
+    except RuntimeError as error:
+        sys.exit(f"could not find the commit {name} in the checkout or on GitHub: {error}")
+
+
 def is_build(run, repo):
     """Returns whether the run is one of the build: only it has a job per database profile."""
     # GitHub can add the ref to the path, as in .github/workflows/build-any-branch.yml@main.
@@ -256,7 +267,7 @@ def find_runs(opts, repo):
         sha = branch_head(opts["gh_repo"], branch)
         pushed = bool(sha)
     if sha and len(sha) < 40:
-        sha = git(repo, "rev-parse", sha) or sha
+        sha = full_sha(opts["gh_repo"], repo, sha)
     if sha:
         runs = without_skipped(gh_json_lines(f"{base}?head_sha={sha}&per_page=100", f".workflow_runs[] | {fields}"))
         if runs:
