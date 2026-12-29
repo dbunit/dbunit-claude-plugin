@@ -353,8 +353,8 @@ def check_java(rep, repo, head, path, added, new_file):
         check_logger_first(rep, path, lines)
     if new_file:
         base_name = path.rsplit("/", 1)[-1]
-        if re.search(r"(Util|Utils|Helper|Helpers)\.java$", base_name):
-            rep.add("WARN", "util-helper-name", path, "utils/helper class names are not allowed")
+        if re.search(r"(Util|Utils|Helper|Helpers|Support)\.java$", base_name):
+            rep.add("WARN", "util-helper-name", path, "utils/helper/support class names are not allowed")
         if in_test and any(TEST_ANNOTATIONS.match(l) for l in lines) and not re.search(r"(Test|IT|AT)\.java$", base_name):
             rep.add("WARN", "test-class-suffix", path, "test class name does not end with Test, IT or AT")
         if in_test and base_name.endswith("Test.java") and any(

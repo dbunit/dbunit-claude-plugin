@@ -248,6 +248,13 @@ g("-c", "core.autocrlf=false", "commit", "-q", "-m", "release: Prep 1.0\n\nCo-Au
 good = run("good")
 # ---- bad branch
 g("checkout", "-q", "-b", "bad", base)
+w("src/main/java/a/LoaderSupport.java", '''package a;
+
+/** Loads. */
+public class LoaderSupport
+{
+}
+''')
 w("src/main/java/a/BadUtils.java", '''package a;
 
 public final class BadUtils
@@ -478,6 +485,8 @@ if by_timestamp != {name: [("release-timestamp", f"project.build.outputTimestamp
     problems.append(f"fired by the build timestamp of a release: {by_timestamp}")
 if module != expected_module:
     problems.append(f"fired in a module: {module}, expected {expected_module}")
+if bad.get("util-helper-name") != 2:
+    problems.append(f"util-helper-name fired {bad.get('util-helper-name')} times, expected 2 (BadUtils, LoaderSupport)")
 if bad.get("final-class") != 1:
     problems.append(f"final-class fired {bad.get('final-class')} times, expected 1 (BadUtils)")
 if bad.get("eol-crlf-blob") != 2:
