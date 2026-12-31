@@ -29,6 +29,8 @@ The commits name their issues with `Refs: <n>` footer lines, and `src/changes/ch
 
 The release a branch ships in is the next patch of the release branch it was cut from (`3.5.4` for a branch from `releases/3.5.x`), and the next minor release for a branch from main. The work branch of a minor that starts at a patch tag ships in that minor, as its own `changes.xml` says. An issue whose commits ship in several releases has the milestone of the earliest: a fix on main that a branch carries to `3.5.4` belongs in `3.5.4`.
 
+**Without releases.** Where the settings have `"released": false` and no release tag exists, a commit on `origin/main` is delivered and one only on the branch is not, as in the table. The script then expects no milestone, and accepts any.
+
 An issue is **delivered** when at least one commit that references it is in the first three rows: merged to `origin/main`, in a release tag, or on a release branch. Commits that are only on the branch being worked on do not deliver it, even when they are pushed and in an open pull request.
 
 Every issue also has:

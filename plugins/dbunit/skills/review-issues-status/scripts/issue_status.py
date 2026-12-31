@@ -25,6 +25,10 @@ changes.xml when that is a later minor than the release branch's, as on the
 work branch of a minor that starts at a patch tag. An issue whose commits ship
 in several releases has the milestone of the earliest.
 
+Where the released setting is false and no release tag exists, a commit on
+--main is delivered and one only on --branch is not, as above, but the script
+expects no milestone and accepts any.
+
 It then reads each issue from GitHub (unless --offline) and checks:
 
   state, close reason, milestone, assignee and type;
@@ -76,7 +80,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from link_pr import limit_alert  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import (changes_xml, default_branch, github_repo, milestone_version, missing_changes_xml, parse_version, release_tags, root_folder,  # noqa: E402
+from dbunit_repository import (SETTINGS, changes_xml, default_branch, github_repo, milestone_version, missing_changes_xml, parse_version, release_tags, root_folder,  # noqa: E402
                                script_facts, version_text)
 
 REFS = re.compile(r"^Refs:\s*(.+)$", re.MULTILINE)
@@ -159,7 +163,7 @@ def file_labels(repo, sha, facts):
     Java file below the folder of the package, in any module, and else the path of any file in the repository.
     """
     package = root_folder(repo)
-    names = [n for n in git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines() if n]
+    names = [n for n in git(repo, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", sha).splitlines() if n]
     labels = set()
     for name in names:
         java = JAVA_FILE.fullmatch(name)
@@ -241,9 +245,20 @@ def plan_ranges(repo, tags, since_version, main, branch):
     return ranges, version_text(next_minor), version_text(ships_in)
 
 
+def ranges_without_releases(repo, main, branch):
+    """Returns the ranges of a repository without a release. No release gives them a version, and so no milestone."""
+    ranges = [{"bucket": "main", "version": None, "range": main}]
+    if branch and not is_ancestor(repo, branch, main):
+        ranges.append({"bucket": "branch", "version": None, "range": f"{main}..{branch}"})
+    return ranges
+
+
 def released_before(milestone, since_version):
-    """Tells whether a milestone is a release at or before the base, or a legacy title such as v2.6.*."""
-    if not milestone:
+    """Tells whether a milestone is a release at or before the base, or a legacy title such as v2.6.*.
+
+    Without a base, as in a repository without a release, none is.
+    """
+    if not milestone or not since_version:
         return False
     version = milestone_version(milestone)
     if version is None:
@@ -540,11 +555,19 @@ def main():
     else:
         since_version = max((version for version, tag in tags.items()
                              if version[2] == 0 and is_ancestor(args.repo, tag, args.main)), default=None)
-    if not since_version:
-        sys.exit(f"--since {args.since} is not a release tag" if args.since
-                 else f"no x.y.0 release tag is an ancestor of {args.main}")
-    since = tags[since_version]
-    ranges, next_minor, ships_in = plan_ranges(args.repo, tags, since_version, args.main, args.branch)
+    if since_version:
+        since = tags[since_version]
+        ranges, next_minor, ships_in = plan_ranges(args.repo, tags, since_version, args.main, args.branch)
+    elif args.since:
+        sys.exit(f"--since {args.since} is not a release tag")
+    elif tags:
+        sys.exit(f"no x.y.0 release tag is an ancestor of {args.main}")
+    elif facts.get("released") is False:
+        since = next_minor = ships_in = None
+        ranges = ranges_without_releases(args.repo, args.main, args.branch)
+    else:
+        sys.exit(f"no x.y.0 release tag is an ancestor of {args.main}. A repository without a release "
+                 f'says so with "released": false in {SETTINGS}')
 
     issues = {}
     for spec in ranges:
@@ -555,17 +578,18 @@ def main():
 
     missing = missing_changes_xml(args.repo, args.branch)
     if missing:
-        print(f"NOTE: {missing}, so the script knows no action of the branch, and can expect the wrong milestone")
+        print(f"NOTE: {missing}, so the script knows no action of the branch" + (", and can expect the wrong milestone" if since else ""))
     in_scope_versions = {s["version"] for s in ranges}
     for ref, next_release in ((args.main, next_minor), (args.branch, ships_in)):
         for version, numbers in recorded_issues(args.repo, ref).items():
-            coming = version.endswith("-SNAPSHOT") and parse_version(version.removesuffix("-SNAPSHOT"))
+            # Without a release, every version of the changes.xml is still to come, also one that is ready for its tag.
+            coming = (version.endswith("-SNAPSHOT") or not since) and parse_version(version.removesuffix("-SNAPSHOT"))
             release = next_release if coming else version
             if release not in in_scope_versions:
                 continue
             for number in numbers:
                 entry = issues.setdefault(number, {"number": number, "commits": [], "changes": []})
-                mark = f"{release}@{ref}"
+                mark = f"{release or version}@{ref}"
                 if mark not in entry["changes"]:
                     entry["changes"].append(mark)
 
@@ -575,7 +599,7 @@ def main():
 
     for entry in issues.values():
         buckets = {c["bucket"] for c in entry["commits"]}
-        versions = [parse_version(c["version"]) for c in entry["commits"]]
+        versions = [parse_version(c["version"]) for c in entry["commits"] if c["version"]]
         delivered = [c for c in entry["commits"] if c["bucket"] != "branch"]
         if any(bucket.startswith("tag:") for bucket in buckets):
             where = "released"
@@ -641,7 +665,7 @@ def main():
         result["alerts"] = fetch_link_alerts(args.gh_repo, ctx["linkTargets"])
         referenced = set(issues)
         released = {s["version"] for s in ranges if s["bucket"].startswith("tag:")}
-        in_scope = set() if args.issue else released | {next_minor, ships_in}
+        in_scope = set() if args.issue or not since else released | {next_minor, ships_in}
         for title in sorted(in_scope, key=parse_version):
             milestone = milestones.get(titles.get(title, title))
             if not milestone:
@@ -665,9 +689,10 @@ def main():
         json.dump(result, handle, indent=1)
         handle.write("\n")
 
-    print(f"since {since}, next minor {next_minor}")
+    print(f"since {since}, next minor {next_minor}" if since
+          else f"no release, as the released setting is false: a commit on {args.main} is delivered, and the script expects no milestone")
     for spec in ranges:
-        print(f"  {spec['bucket']:<14} {spec['range']}  -> milestone {spec['version']}")
+        print(f"  {spec['bucket']:<14} {spec['range']}" + (f"  -> milestone {spec['version']}" if spec["version"] else ""))
     if "context" in result:
         ctx = result["context"]
         project = ctx["project"]
