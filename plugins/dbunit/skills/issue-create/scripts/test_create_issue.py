@@ -169,21 +169,17 @@ def main(work):
            and "gh api repos/o/r/milestones -f 'title=<title>'" in printed, True)
     names_setting = 'note:      a repository without releases needs no milestone when .claude/repository.json has "released": false'
     _, unused, _ = attempt(*task, github=GitHub(milestones=(), closed=()), repo=unreleased)
-    expect("without a release tag and without any milestone, the script names the released setting, but not when a milestone is closed",
-           [names_setting in text for text in (unused, printed)], [True, False])
+    expect("without a release tag and an open milestone, the script names the released setting", names_setting in unused, True)
     code, _, written = attempt(*task, "--milestone", "1.0.0", "--create", repo=unreleased,
                                github=GitHub(milestones=[{"title": "1.0.0", "number": 1}]))
     expect("with the milestone that the maintainer chose, --create succeeds", (code, "milestone=1" in written[0]), (0, True))
 
     write(os.path.join(unreleased, ".claude", "repository.json"), '{"released": false}')
     code, printed, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=()), repo=unreleased)
-    expect("where the released setting is false and the repository has no milestones, --create needs none, and says so",
+    expect("where the released setting is false and no milestone is open, --create needs none, and says so",
            (code, [call[9:] for call in written], "note:      no milestone, as " in printed), (0, [["-f", "type=Task", "-f", "labels[]=area: dataset"]], True))
     code, printed, written = attempt(*task, "--create", github=GitHub(milestones=[{"title": "1.0.0", "number": 1}], closed=()), repo=unreleased)
     expect("with that setting, the script still asks when a milestone is open", (code, written, "open ones: 1.0.0. Ask" in printed), (1, [], True))
-    code, printed, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=("1.0.0",)), repo=unreleased)
-    expect("with that setting, the script still asks when the only milestone is closed, as the checkout can lack the tag of its release",
-           (code, written, "open ones: none. Ask" in printed and "run git fetch --tags" in printed), (1, [], True))
     git(unreleased, "tag", "nightly")
     code, _, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=()), repo=unreleased)
     expect("with that setting, a tag that is no release changes nothing", (code, len(written)), (0, 1))
@@ -197,6 +193,15 @@ def main(work):
     git(unreleased, "tag", "v1.2.3")
     code, _, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=()), repo=unreleased)
     expect("from the first release tag on, the released setting no longer counts, and --create needs a milestone", (code, written), (1, []))
+
+    behind, origin = create_repository(work, "behind"), os.path.join(work, "origin.git")
+    git(work, "clone", "-q", "--bare", behind, origin)
+    git(behind, "remote", "add", "origin", origin)
+    git(behind, "tag", "-d", "dbunit-3.5.0")
+    code, printed, _ = attempt(*bug, *released, "--no-fetch", repo=behind)
+    expect("--no-fetch goes on with the tags of the checkout", (code, "is in no release tag" in printed), (1, True))
+    code, printed, _ = attempt(*bug, *released, repo=behind)
+    expect("without it, the script fetches the tag of the release first", (code, "is released, first in dbunit-3.5.0" in printed), (0, True))
 
     code, printed, written = attempt("--type", "Bug", *released, "--no-labels", "--create")
     expect("--no-labels takes an issue without labels", (code, [call[9:] for call in written], "labels:    -" in printed),

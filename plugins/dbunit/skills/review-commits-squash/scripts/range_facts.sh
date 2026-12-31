@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prints the facts a squash review needs before it starts, and stops it where a rewrite is not
 # allowed: the commit count, merge commits, authors, release tags inside the range, a head or other
-# commits already on the default branch or on main, commits whose patch is on a release branch, repeated subjects,
+# commits already on the default branch, commits whose patch is on a release branch, repeated subjects,
 # and commits with an empty body.
 # usage: range_facts.sh <repo> <base> <head>
 # Exit code 1 means a STOP line was printed.
@@ -32,8 +32,7 @@ for t in $tags; do
 done
 main=$(python -I -X utf8 "$(dirname "$0")/../../../scripts/dbunit_repository.py" default-branch "$repo") || exit 2
 main=${main#origin/}
-# main too, as origin/HEAD can still name the default branch from before a change to main.
-for r in $(git -C "$repo" for-each-ref --format='%(refname:short)' "refs/remotes/origin/$main" "refs/heads/$main" refs/remotes/origin/main refs/heads/main); do
+for r in $(git -C "$repo" for-each-ref --format='%(refname:short)' "refs/remotes/origin/$main" "refs/heads/$main"); do
   if git -C "$repo" merge-base --is-ancestor "$h" "$r"; then
     echo "  STOP: the head is already on $r"; stop=1
   elif [ "$(git -C "$repo" rev-list --count "$b..$h" "^$r")" != "$(git -C "$repo" rev-list --count "$b..$h")" ]; then

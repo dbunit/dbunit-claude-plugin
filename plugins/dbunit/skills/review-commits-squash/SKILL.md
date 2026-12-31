@@ -29,7 +29,7 @@ The repositories that use this skill differ in their layout, tools, and rules. B
 
 * **Head.** Run `git log --oneline -1` before you start and again before you write hashes. The maintainer may rewrite the branch in the same checkout while you work.
 * **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from the default branch, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <branch>` prints it. Never rewrite the default branch, a release tag, or a released commit, so a fold target must lie inside the range.
-* **Facts.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/range_facts.sh" . <base> <head>`. It stops on merge commits, a release tag inside the range, or a head or other commits already on main. Such commits mean that the base is wrong, as when `origin/HEAD` still names an old default branch. It also lists:
+* **Facts.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/range_facts.sh" . <base> <head>`. It stops on merge commits, a release tag inside the range, or a head or other commits already on main. Such commits mean that the base is wrong. It also lists:
   * the commits per author;
   * commits whose patch is already on a release branch, which stay as they are;
   * other tags inside the range, such as a pre-release, which a rewrite leaves on the old commits: name them, and ask before you apply a group;
@@ -146,7 +146,7 @@ Report the Do set, its commit count before and after, the cross-author rows that
 8. **Clean up.** Remove the clone's worktree and the clone. Keep the backup branches; the maintainer deletes them.
 9. **Report.**
    * Report the new tip from a fresh `git log --oneline -1`.
-   * Say that a push needs `--force-with-lease` and that you have not pushed. On an open pull request, a push marks the review threads outdated, reruns CI, and can make the review bots review the whole pull request again.
+   * Say that a push needs `--force-with-lease --force-if-includes` and that you have not pushed. On an open pull request, a push marks the review threads outdated, reruns CI, and can make the review bots review the whole pull request again.
    * Offer a re-review of the new state. A round can make new groups feasible, for example a group whose blocker was folded.
    * Offer the repository's full checks, such as the database profiles of `dbunit-extension`, which the maintainer usually runs after a rewrite.
 

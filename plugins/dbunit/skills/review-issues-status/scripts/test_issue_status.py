@@ -63,7 +63,7 @@ def collect(repo, branch, *options, since="dbunit-3.5.0", main=("--main", "main"
 def online(work, repo, *options, **answers):
     """Runs the script with canned answers of GitHub, which has nothing but those. Returns what it printed and its result."""
     canned = {"fetch_labels": set(), "open_pull_for": None, "fetch_commit_pulls": {}, "fetch_issues": {}, "fetch_milestones": {},
-              "milestone_issues": [], "fetch_link_alerts": [], **answers}
+              "milestone_issues": [], "fetch_link_alerts": [], "refresh": None, **answers}
     real, arguments, out = {name: getattr(issue_status, name) for name in canned}, sys.argv, os.path.join(work, "online.json")
     sys.argv = ["issue_status.py", repo, out, "--main", "main", *options]
     printed = io.StringIO()
@@ -247,6 +247,27 @@ def check_milestones_with_v(work):
     expect("of two titles for one version, the one without a v counts", found("3.1.0", "COMPLETED", "3.1.0", "v3.1.0", "3.2.0"), ([], [], []))
 
 
+def check_fetch(work):
+    """Checks that the script fetches before it reads anything, unless an option says not to."""
+    arguments, refresh, asked = sys.argv, issue_status.refresh, []
+
+    def record(repo, skip):
+        asked.append((repo, skip))
+        sys.exit("stopped")
+
+    issue_status.refresh = record
+    try:
+        for options in ([], ["--no-fetch"], ["--offline"]):
+            sys.argv = ["issue_status.py", work, "out.json", *options]
+            try:
+                issue_status.main()
+            except SystemExit as stop:
+                expect("the fetch comes first", str(stop), "stopped")
+    finally:
+        sys.argv, issue_status.refresh = arguments, refresh
+    expect("the script fetches, but not with --no-fetch or --offline", asked, [(work, False), (work, True), (work, True)])
+
+
 def check_default_branch(work):
     """Checks a clone whose default branch is not main, without --main."""
     origin = create(work, "master-origin")
@@ -417,6 +438,7 @@ def main(work):
     check_milestones_with_v(work)
     check_default_branch(work)
     check_without_releases(work)
+    check_fetch(work)
     print("every case behaves")
 
 

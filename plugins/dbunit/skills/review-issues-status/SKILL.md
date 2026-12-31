@@ -55,23 +55,22 @@ The `CLAUDE.md` of `dbunit-extension` wants an issue's milestone, project Status
 
 ## 1. Collect and compare
 
-1. Run `git fetch --tags origin`, and then `git fetch origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/releases/*:refs/remotes/origin/releases/*'`, so that the tags, `origin/main` and `origin/releases/*` are current, also in a clone that tracks only another branch. When the default branch has another name, put that in place of `main`.
-2. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/issue_status.py" . <work>/issue-status.json`. Options:
+1. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/issue_status.py" . <work>/issue-status.json`. It fetches every branch and tag first. Options:
    * `--since <tag>` is the base release, by default the newest `x.y.0` release tag on `origin/main`. Its own issues are out of scope; pass an older tag to include them.
    * `--branch <ref>` is the unmerged work, by default `HEAD`. When `HEAD` is on main, there is no branch range. Give a branch name: for a commit hash or a detached `HEAD`, the script prints a `NOTE` and checks neither the branch's pull request nor the Development links of its issues.
-   * `--main <ref>` is by default the branch that `origin/HEAD` names, and else `origin/main`, `--project <n>` to the project of the repository's JSON file, and `--offline` skips GitHub and only collects.
+   * `--main <ref>` is by default the default branch of the repository, `--project <n>` to the project of the repository's JSON file, and `--offline` skips GitHub and only collects.
    * `--issue <n> [<n> ...]` checks only those issues, and prints the commands that fix each (see "When a commit lands").
 
    Where the repository has a project, it needs the `read:project` scope of `gh`; without it GitHub refuses the project query with `INSUFFICIENT_SCOPES`. Ask the user to run `! gh auth refresh -h github.com -s read:project,project` (`project` is for applying Status changes).
 
    It is read-only. It reads every `Refs:` line of the raw commit bodies, because git's trailer parser drops a `Refs:` line that a blank line separates from the other trailers. It fetches the issues, and the merged pull requests of their commits, with batched GraphQL queries, and paginates every list call. For each fixable problem the JSON holds the command that fixes it, under `fixes`.
-3. Read the printed summary. It prints a line only for an issue with a problem or a note, then a count of the issues that match; offline, it prints every collected issue. Each line gives the issue, where its commits are, `+branch` when the branch also references it, `cx` when a `changes.xml` release in scope lists it, its GitHub state and milestone, and its problems or notes. After the issues come the milestone checks:
+2. Read the printed summary. It prints a line only for an issue with a problem or a note, then a count of the issues that match; offline, it prints every collected issue. Each line gives the issue, where its commits are, `+branch` when the branch also references it, `cx` when a `changes.xml` release in scope lists it, its GitHub state and milestone, and its problems or notes. After the issues come the milestone checks:
    * a milestone still open after its release was tagged;
    * an issue closed as completed in a milestone in scope that no commit references;
    * an issue still open in a released milestone.
 
    Last come the `ALERT:` lines: a pull request that an issue must be linked to and that already has ten issues linked by hand, GitHub's limit. On an open pull request, `link_pr.py` still links with `Closes` lines. On a merged pull request a link made on the issue page fails, so the maintainer must unlink another issue first or leave the issue unlinked. Repeat every alert at the top of the report and in the review's Alerts section.
-4. Where the facts page says that the credit check applies, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-commits-accuracy/scripts/credit_check.py" . <base> <branch>`, with the base of the branch's range. It prints an `ASSIGNEE` line, with the `gh issue edit` command that fixes it, for each issue not assigned to the logins its actions credit. Its `CREDIT` lines, a wrong `dev` or `due-to` in `changes.xml`, are for `dbunit:review-commits-accuracy`.
+3. Where the facts page says that the credit check applies, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-commits-accuracy/scripts/credit_check.py" . <base> <branch>`, with the base of the branch's range. It prints an `ASSIGNEE` line, with the `gh issue edit` command that fixes it, for each issue not assigned to the logins its actions credit. Its `CREDIT` lines, a wrong `dev` or `due-to` in `changes.xml`, are for `dbunit:review-commits-accuracy`.
 
 ## 2. Judge each row
 

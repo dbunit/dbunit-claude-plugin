@@ -1,5 +1,5 @@
-"""Tells the scripts of the skills which repository a checkout is, what its settings and its releases are, and
-how a local branch compares with the head of a pull request.
+"""Brings a checkout up to date with GitHub, and tells the scripts of the skills which repository it is, what its settings
+and its releases are, and how a local branch compares with the head of a pull request.
 
 A script imports it from the plugin's scripts folder:
 
@@ -12,7 +12,8 @@ usage: dbunit_repository.py tags <repo>                the tags that a rewrite m
        dbunit_repository.py base <repo> <head> [main]  the release tag or the commit that a branch grows from
        dbunit_repository.py default-branch <repo>      the ref of the default branch, such as origin/main
        dbunit_repository.py repository <repo>          the GitHub repository, as <owner>/<name>
-       dbunit_repository.py facts <repo>               the page with the facts that the skills need
+       dbunit_repository.py facts <repo> [--no-fetch]  the page with the facts that the skills need. It fetches every
+                                                       branch and tag first, as each skill starts with it
        dbunit_repository.py commit-check <repo>        the command that checks one commit
        dbunit_repository.py tip-checks <repo>          each check of the finished work, as <step>=<command>
        dbunit_repository.py keep <repo> <clone>        prints nothing: gives a clone the settings of the repository
@@ -104,6 +105,34 @@ def local_head(repo, pull):
     if pull["isCrossRepository"] and not of_origin(repo, pull) and git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{name}"):
         return ""
     return git(repo, "rev-parse", "--verify", "-q", name)
+
+
+def fetch(repo, *args):
+    """Runs git fetch. Returns what Git says when that fails, or "" when it does not."""
+    os.environ["GIT_TERMINAL_PROMPT"] = "0"  # nobody can type a password here, so Git must not wait for one
+    command = ["git", "-C", repo, "fetch", "--quiet", *args]
+    for _ in range(2):
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if done.returncode != 1:  # 1 is a ref that Git could not set, as when another fetch set it at the same time, and not a failed connection
+            break
+    return (done.stderr.strip() or f"exit code {done.returncode}") if done.returncode else ""
+
+
+def refresh(repo, skip=False):
+    """Brings the checkout up to date with GitHub: every branch, every tag, and which branch is the default one.
+
+    A script that reads them calls this first, so no script has to ask later whether the checkout lacks something. When
+    the fetch fails, it stops the script with a question for the user, and skip is the answer yes. A repository without an
+    origin remote has nothing to fetch.
+    """
+    if skip or not git(repo, "remote", "get-url", "origin"):
+        return
+    # --tags keeps the tags that only the checkout has. As a refspec, refs/tags/* would let --prune delete them.
+    failed = fetch(repo, "--prune", "--tags", "--force", "origin", "+refs/heads/*:refs/remotes/origin/*")
+    if failed:
+        sys.exit(f"Could not fetch the branches and tags of {origin_repository(repo) or os.path.abspath(repo)}, so they can be out of date: {failed}\n"
+                 "Continue anyway? Y/n. Ask the user, and after a yes, run this again with --no-fetch.")
+    git(repo, "remote", "set-head", "origin", "--auto")
 
 
 def was_at(repo, ref, commit):
@@ -247,7 +276,7 @@ def default_branch(repo):
         if ref and git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"):
             return ref
     sys.exit(f"{repo} has no origin/main and no main, and origin/HEAD names no branch that it has, so the script does not know the default branch. "
-             f"Add the origin remote when it is missing, and run git -C \"{repo}\" fetch origin '+refs/heads/*:refs/remotes/origin/*', and then git -C \"{repo}\" remote set-head origin --auto")
+             "Add the origin remote when it is missing")
 
 
 def branch_base(repo, head, main):
@@ -421,7 +450,8 @@ def main(argv):
         print(default_branch(argv[1]))
     elif len(argv) == 2 and argv[0] == "repository":
         print(github_repo(argv[1]))
-    elif len(argv) == 2 and argv[0] == "facts":
+    elif len(argv) in (2, 3) and argv[0] == "facts" and argv[2:] in ([], ["--no-fetch"]):
+        refresh(argv[1], skip=len(argv) == 3)
         print(facts_page(argv[1]) or "none: take the facts from CLAUDE.md and the build files")
     elif len(argv) == 2 and argv[0] == "commit-check":
         print(commit_check(argv[1]))
