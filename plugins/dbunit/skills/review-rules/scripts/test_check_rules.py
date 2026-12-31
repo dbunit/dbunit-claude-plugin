@@ -3,8 +3,8 @@ a commit that follows them all.
 
 usage: test_check_rules.py <empty work dir>
 
-It builds a throwaway git repository in <work dir> with a good and a bad branch, and one with the
-sources in a module, runs check_rules.py on each and prints what is missing or unexpected. Exit 0 means every rule
+It builds a throwaway git repository in <work dir> with a good and a bad branch, one with the
+sources in a module, and one with renamed classes, runs check_rules.py on each and prints what is missing or unexpected. Exit 0 means every rule
 behaved. Run it after every change to check_rules.py, and give a new rule a bad and a good case.
 """
 import json
@@ -361,6 +361,40 @@ w("bundles/m/src/test/java/a/ModTest.java", "package a;\nclass ModTest\n{\n    @
 commit("test: Test the module\n\n* Test it.")
 module = run("module")
 expected_module = {"final-class": 1, "javadoc-missing": 1, "logger-first": 2, "test-method-name": 1, "no-test-change": 1}
+# ---- renamed classes, with and without a change to the content, and classes that only move to another package
+g("checkout", "-q", "-B", "renamed", base)
+MAIN, TEST = "src/main/java/a/", "src/test/java/a/"
+w(MAIN + "Loader.java", "package a;\n\n/** Loads the rows of a table. */\npublic class Loader\n{\n    /** Loads. */\n    public void load()\n    {\n    }\n}\n")
+w(MAIN + "Reader.java", "package a;\n\n/** Reads one line. */\npublic interface Reader\n{\n    /** Reads. */\n    String readLine();\n}\n")
+w(MAIN + "JoinUtils.java", "package a;\n\n/** Joins texts. */\npublic enum JoinUtils\n{\n    COMMA, SPACE, TAB, NONE\n}\n")
+w(TEST + "LoaderTest.java", "package a;\n\nclass LoaderTest\n{\n    @Test\n    void testLoad_Row_Loads()\n    {\n        new Loader().load();\n    }\n}\n")
+w(TEST + "AccountIT.java", "package a;\n\nclass AccountIT\n{\n    private DatabaseEnvironment environment;\n\n    @Test\n    void testInsert_Account_Inserts()\n    {\n        environment.open();\n    }\n}\n")
+w(TEST + "SortChecks.java", "package a;\n\nclass SortChecks\n{\n    @ParameterizedTest\n    void testSort_Mixed_Sorts(final String[] names)\n    {\n        Arrays.sort(names);\n    }\n}\n")
+w(TEST + "Rows.java", "package a;\n\n/** Holds the rows that the tests expect. */\nclass Rows\n{\n    final int count = 2;\n}\n")
+w(TEST + "OrderIT.java", "package a;\n\nclass OrderIT\n{\n    private DatabaseEnvironment environment;\n\n    @Test\n    void testDelete_Order_Deletes()\n    {\n        environment.close();\n    }\n}\n")
+commit("feat: Add the classes\n\n* Add them.")
+renamed_base = g("rev-parse", "HEAD").strip()
+def rename(old, new, **words):
+    os.makedirs(os.path.dirname(os.path.join(repo, new)), exist_ok=True)
+    g("mv", old, new)
+    with open(os.path.join(repo, new), encoding="utf-8", newline="") as f: text = f.read()
+    for before, after in words.items(): text = text.replace(before, after)
+    w(new, text)
+rename(MAIN + "Loader.java", MAIN + "LoaderUtils.java", Loader="LoaderUtils")
+rename(MAIN + "Reader.java", MAIN + "ReaderHelper.java")
+rename(MAIN + "JoinUtils.java", MAIN + "b/JoinUtils.java", **{"package a;": "package a.b;"})
+rename(TEST + "LoaderTest.java", TEST + "LoaderChecks.java", LoaderTest="LoaderChecks")
+rename(TEST + "AccountIT.java", TEST + "AccountTest.java", AccountIT="AccountTest")
+rename(TEST + "SortChecks.java", TEST + "b/SortChecks.java", **{"package a;": "package a.b;"})
+rename(TEST + "Rows.java", TEST + "ExpectedRows.java", Rows="ExpectedRows")
+rename(TEST + "OrderIT.java", TEST + "OrderRowsIT.java", OrderIT="OrderRowsIT")
+commit("refactor: Rename the classes\n\n* Rename them.")
+rename_states = {line[0] for line in g("diff", "--name-status", "-M", renamed_base, "HEAD").splitlines()}
+subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, renamed_base, "HEAD", "--json", os.path.join(root, "renamed.json")], capture_output=True)
+with open(os.path.join(root, "renamed.json"), encoding="utf-8") as f:
+    renamed = {rule: sorted(hit["where"] for hit in found) for rule, found in json.load(f)["hits"].items()}
+expected_renamed = {"util-helper-name": [MAIN + "LoaderUtils.java", MAIN + "ReaderHelper.java"],
+                    "test-class-suffix": [TEST + "LoaderChecks.java"], "test-needs-db-it": [TEST + "AccountTest.java"]}
 # ---- a CLAUDE.md that lists no types, and names its scopes without backticks
 g("checkout", "-q", "-B", "unlisted", base)
 w("CLAUDE.md", "- Commit Messages:\n  - **Scopes:** arch, pom, and more\n")
@@ -483,6 +517,10 @@ states = {"only-in-the-parent": None, "still-the-old-one": f"still {OLD_TIME}", 
 if by_timestamp != {name: [("release-timestamp", f"project.build.outputTimestamp is {state}")] if state else []
                     for name in by_timestamp for state in [states.get(name, "missing")]}:
     problems.append(f"fired by the build timestamp of a release: {by_timestamp}")
+if rename_states != {"R"}:
+    problems.append(f"Git does not list each renamed class as renamed: {rename_states}")
+if renamed != expected_renamed:
+    problems.append(f"fired on the renamed classes: {renamed}, expected {expected_renamed}")
 if module != expected_module:
     problems.append(f"fired in a module: {module}, expected {expected_module}")
 if bad.get("util-helper-name") != 2:

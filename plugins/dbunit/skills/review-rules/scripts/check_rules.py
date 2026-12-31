@@ -4,9 +4,10 @@ usage: check_rules.py <repo> <base> <head> [--json <out file>] [--strict] [--ski
 
 Reads only through git (commit bodies, the base..head diff and head blobs), never the
 working tree, so it works on any ref, a pull request head included, and is not fooled by
-the CRLF working tree. Content rules look at added lines only, so legacy code does not
-drown the signal. Each hit is ERROR (breaks a written rule), WARN (a heuristic: judge it)
-or NOTE (leftover fixup!/amend!/squash! commits; ERROR with --strict, for a merge check).
+the CRLF working tree. Content rules look at added lines only, and the rules for class names
+only at files with a new name, so legacy code does not drown the signal. Each hit is ERROR
+(breaks a written rule), WARN (a heuristic: judge it) or NOTE (leftover fixup!/amend!/squash!
+commits; ERROR with --strict, for a merge check).
 The commit types and scopes are read from CLAUDE.md at <head>, where they are in backticks. Without
 such a list, the output says that it did not check them. The skipRules setting of the repository,
 and --skip for one run, leave out rules, and the output names them. Main and test sources are found in every
@@ -285,6 +286,19 @@ def name_status(repo, base, head):
     return status
 
 
+def newly_named(repo, base, head):
+    """Returns the paths of the added files, and of the renamed ones. A file that only moved to
+    another folder keeps its name, so it is not among them."""
+    out = git(repo, "diff", "--name-status", "--diff-filter=AR", "-M", base, head)
+    paths = []
+    for line in out.splitlines():
+        state, old_path, *new_path = line.split("\t")
+        path = new_path[0] if new_path else old_path
+        if state == "A" or os.path.basename(path) != os.path.basename(old_path):
+            paths.append(path)
+    return paths
+
+
 def guards_identity(lines, index):
     """Returns whether the class declared at lines[index] is a reference wrapper or defines its own
     equals() or hashCode(): a subclass could break that contract, so final is right on it."""
@@ -351,15 +365,19 @@ def check_java(rep, repo, head, path, added, new_file):
     logger_added = any(LOGGER_FIELD.search(t) for _, t in added)
     if new_file or logger_added:
         check_logger_first(rep, path, lines)
-    if new_file:
-        base_name = path.rsplit("/", 1)[-1]
-        if re.search(r"(Util|Utils|Helper|Helpers|Support)\.java$", base_name):
-            rep.add("WARN", "util-helper-name", path, "utils/helper/support class names are not allowed")
-        if in_test and any(TEST_ANNOTATIONS.match(l) for l in lines) and not re.search(r"(Test|IT|AT)\.java$", base_name):
-            rep.add("WARN", "test-class-suffix", path, "test class name does not end with Test, IT or AT")
-        if in_test and base_name.endswith("Test.java") and any(
-                re.search(r"\b(DatabaseEnvironment|AbstractDatabaseIT|AbstractDatabaseTesterIT)\b", l) for l in lines):
-            rep.add("WARN", "test-needs-db-it", path, "uses the database environment: name it ...IT")
+
+
+def check_class_name(rep, repo, head, path):
+    lines = blob_lines(repo, head, path) or []
+    in_test = bool(TEST_PATH.match(path))
+    base_name = path.rsplit("/", 1)[-1]
+    if re.search(r"(Util|Utils|Helper|Helpers|Support)\.java$", base_name):
+        rep.add("WARN", "util-helper-name", path, "utils/helper/support class names are not allowed")
+    if in_test and any(TEST_ANNOTATIONS.match(l) for l in lines) and not re.search(r"(Test|IT|AT)\.java$", base_name):
+        rep.add("WARN", "test-class-suffix", path, "test class name does not end with Test, IT or AT")
+    if in_test and base_name.endswith("Test.java") and any(
+            re.search(r"\b(DatabaseEnvironment|AbstractDatabaseIT|AbstractDatabaseTesterIT)\b", l) for l in lines):
+        rep.add("WARN", "test-needs-db-it", path, "uses the database environment: name it ...IT")
 
 
 def as_message(lines, start, col):
@@ -693,6 +711,9 @@ def main(argv):
             check_java(rep, repo, head, path, added, status.get(path) == "A")
         elif path.startswith("src/site/") and path.endswith(".adoc"):
             check_site(rep, path, added)
+    for path in newly_named(repo, base, head):
+        if path.endswith(".java"):
+            check_class_name(rep, repo, head, path)
     if changelog in status:
         check_changes_xml(rep, repo, base, head, changelog)
     if POM_XML in status:

@@ -54,9 +54,9 @@ For each action the range adds or rewords:
 * Judgement: new log and exception messages say "the", not "you" or "your": "the expected file", not "your expected file". Older text may keep it.
 * `==` rather than `!=` in an `if` that has an `else` [not-equal-with-else, WARN].
 * The Logger, or in an Eclipse plugin the `ILog`, is the first member of the class [logger-first, WARN].
-* No `utils`, `helper`, or `support` classes or packages [util-helper-name, WARN]. The script checks only the names of classes.
+* No `utils`, `helper`, or `support` classes or packages [util-helper-name, WARN]. The script checks only the names of new and renamed classes.
 * No `final` on classes [final-class, WARN, `src/main` only]. Not on value, data, config or stateless classes either; it is right only on a wrapper or proxy whose invariant a subclass would break, such as `TestScopedConnection`, or `UsedTesters.TesterReference`, whose identity `equals()` and `hashCode()` a subclass could break. The script skips a `final` class that extends a `java.lang.ref` reference or defines its own `equals()` or `hashCode()`; judge the rest.
-* Test classes end with `Test` (unit), `IT` (needs a database) or `AT` [test-class-suffix, WARN]; a `...Test` class that uses the database environment should be an `...IT` [test-needs-db-it, WARN].
+* Test classes end with `Test` (unit), `IT` (needs a database) or `AT` [test-class-suffix, WARN]; a `...Test` class that uses the database environment should be an `...IT` [test-needs-db-it, WARN]. The script checks both for new and renamed classes.
 * Judgement: AssertJ, one expected object over field-by-field asserts, constructor injection, immutable state with no setters, single statements over nested calls.
 
 ## Site pages (`src/site`)
