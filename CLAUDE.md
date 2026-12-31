@@ -163,6 +163,6 @@ claude --plugin-dir <this folder>/plugins/dbunit
   - **Scopes:** `ci-diagnose`, `feature-decide`, `feature-plan`, `issue-create`, `issue-work`, `review-address`, `review-code-find`, `review-code-fix`, `review-commits-accuracy`, `review-commits-squash`, `review-considered`, `review-feature-docs`, `review-issues-status`, `review-pr`, `review-rules`, `agents`, `repos`, `ci`
   - The skills, the agents, and the settings are the public API. A change is breaking when it removes or renames one that users of the plugin rely on.
 - GitHub:
-  - This repository has no releases and no project board. Of the fields that a commit with a `Refs:` line sets, only the assignee applies.
+  - This repository has no versions, and so no releases and no milestones: an issue here gets no milestone. It has no project board either. Of the fields that a commit with a `Refs:` line sets, only the assignee applies.
   - A push to main updates the plugin for everyone.
   - When adding or adapting a step of a CI workflow, run the exact command of every changed step locally first.
