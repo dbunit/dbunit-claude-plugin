@@ -55,7 +55,7 @@ To opt out in one repository, set `"dbunit@dbunit": false` under `"enabledPlugin
 
 A cloud session that Anthropic hosts does not add the marketplace, so this file does not give it the plugin.
 
-The plugin has no version number, so each new commit on `main` is an update. With `autoUpdate`, Claude Code fetches it by itself, and the next session uses it. A marketplace added with the command above starts without it: turn on auto-update for `dbunit` under `/plugin`, **Marketplaces**.
+The plugin has no version number on purpose, so each new commit on `main` is an update. With a number, users would get an update only after somebody changes it. With `autoUpdate`, Claude Code fetches each update by itself, and the next session uses it. A marketplace added with the command above starts without it: turn on auto-update for `dbunit` under `/plugin`, **Marketplaces**.
 
 ## What the skills need
 
