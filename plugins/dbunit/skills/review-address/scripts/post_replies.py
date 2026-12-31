@@ -9,9 +9,8 @@ as one conversation comment. Sections with no text are skipped. A line starting 
 note, ignored, only before the section's text begins; inside the text it is part of the reply.
 
 Dry run by default: it prints what it would post and every PROBLEM, and exits 1 while one
-remains. A problem is: the local branch is not the pull request head (the fixes are not pushed, or
-the branch is old and needs an update, and the script says which, as far as Git knows), the pull
-request's branch has no local one (pass --branch with the one that has the fixes, or with
+remains. A problem is: the local branch is not the pull request head (it has commits that are not
+pushed, it lacks some that somebody pushed from elsewhere, or both), the pull request's branch has no local one (pass --branch with the one that has the fixes, or with
 refs/pr/<n> when there is no fix left to push), a reply cites a commit the pushed head does not hold
 (a squash rewrote it), a bare @name that would notify that GitHub user, a signature line, a thread
 id that is not one of the pull request's, or a thread that is already resolved. With --post and no
@@ -24,7 +23,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo, local_head, local_state  # noqa: E402
+from dbunit_repository import difference, fetch_from, github_repo, local_head  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -93,40 +92,16 @@ def main(argv):
                          "headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,state,url"]))
     branch = argv[argv.index("--branch") + 1] if "--branch" in argv else pr["headRefName"]
     ref, head = f"refs/pr/{number}", pr["headRefOid"]
-    # Fetch the commit that GitHub named. refs/pull/<n>/head can lag behind it, and a push can move it.
-    run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", f"+{head}:{ref}"])
+    # The commit that GitHub named, as refs/pull/<n>/head can lag behind it.
+    fetch_from(repo, gh_repo, f"+{head}:{ref}")
     problems = []
     local = run(["git", "-C", repo, "rev-parse", "--verify", "-q", branch], check=False).strip()
-    state = local_state(repo, pr, branch, local) if local else "missing"
-    other_ways = f"pass --branch {ref} when there is no fix left to push, or pass --branch <the branch that has the fixes>"
-    if state != "head" and "--branch" not in argv and not local_head(repo, pr):
+    if local != head and "--branch" not in argv and not local_head(repo, pr):
         problems.append(f"found no local branch for {branch}{' of the fork' if pr['isCrossRepository'] else ''}: "
                         f"pass --branch <the branch that has the fixes>, or --branch {ref} when there is no fix left to push")
-    elif state == "behind":
-        # The branch has no commit to push. Git rejects a push of it, and a forced one takes commits out of the pull request.
-        problems.append(f"local {branch} is {local[:9]}, behind the pull request head {head[:9]}: update it or {other_ways}")
-    elif state == "dropped":
-        problems.append(f"local {branch} is {local[:9]}, which someone moved back here, behind the pull request head {head[:9]}: "
-                        f"push it, which takes --force-with-lease, when the pull request has to lose the commits after it, or "
-                        f"update it or {other_ways}")
-    elif state == "withdrawn":
-        problems.append(f"local {branch} is {local[:9]}, which someone pushed before, and the pull request head {head[:9]} is an "
-                        f"older commit of it: run this again when that push is new, as GitHub can lag; otherwise, someone took the "
-                        f"newer commits out elsewhere, and a push brings them back: push it only when the pull request has to have "
-                        f"them, or update it or {other_ways}")
-    elif state == "replaced":
-        problems.append(f"local {branch} is {local[:9]}, which someone pushed before the pull request head {head[:9]} replaced it: "
-                        f"do not push it again; update it or {other_ways}")
-    elif state == "rewritten":
-        problems.append(f"local {branch} is {local[:9]}, which someone rewrote here from the pull request head {head[:9]}: "
-                        f"push the fixes first, which takes --force-with-lease, or pass --branch")
-    elif state == "diverged":
-        problems.append(f"local {branch} is {local[:9]}, the pull request head is {head[:9]}, and each has commits that the "
-                        f"other lacks: push the fixes first when only the local branch has them (a forced push drops the "
-                        f"commits that only the head has), or {other_ways}")
-    elif state != "head":
-        problems.append(f"local {branch} is {local[:9] or 'missing'}, the pull request head is {head[:9]}: "
-                        f"push the fixes first, or pass --branch")
+    elif local != head:
+        problems.append(f"{difference(repo, branch, local, head) if local else f'local {branch} is missing'}: push the fixes, or update "
+                        f"the branch; or pass --branch {ref} when there is no fix left to push, or --branch <the branch that has the fixes>")
 
     threads = {}
     for line in run(["gh", "api", "graphql", "--paginate", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}",

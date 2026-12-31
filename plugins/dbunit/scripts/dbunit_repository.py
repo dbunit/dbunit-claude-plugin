@@ -1,5 +1,5 @@
-"""Brings a checkout up to date with GitHub, and tells the scripts of the skills which repository it is, what its settings
-and its releases are, and how a local branch compares with the head of a pull request.
+"""Brings a checkout up to date with GitHub, and tells the scripts of the skills which repository it is, and what its
+settings and its releases are.
 
 A script imports it from the plugin's scripts folder:
 
@@ -14,6 +14,8 @@ usage: dbunit_repository.py tags <repo>                the tags that a rewrite m
        dbunit_repository.py repository <repo>          the GitHub repository, as <owner>/<name>
        dbunit_repository.py facts <repo> [--no-fetch]  the page with the facts that the skills need. It fetches every
                                                        branch and tag first, as each skill starts with it
+       dbunit_repository.py pull <repo> <n>            the merge base of a pull request, whose head it fetches as refs/pr/<n>,
+                                                       and whose base branch as refs/pr-base/<n>
        dbunit_repository.py commit-check <repo>        the command that checks one commit
        dbunit_repository.py tip-checks <repo>          each check of the finished work, as <step>=<command>
        dbunit_repository.py keep <repo> <clone>        prints nothing: gives a clone the settings of the repository
@@ -135,43 +137,36 @@ def refresh(repo, skip=False):
     git(repo, "remote", "set-head", "origin", "--auto")
 
 
-def was_at(repo, ref, commit):
-    """Says whether a branch was at the commit before, by its reflog in this clone.
-
-    git reflog does not list the first commit of a branch that a clone made; --fork-point knows it too.
+def fetch_from(repo, gh_repo, *refspecs):
+    """Fetches branches or commits of the repository on GitHub that a script works on, and stops the script when that fails.
+    When origin is another repository, as in the clone of a fork, its address with the name of this one keeps SSH or HTTPS.
     """
-    return git(repo, "merge-base", "--fork-point", ref, commit) == commit
+    url = git(repo, "remote", "get-url", "origin")
+    origin = GITHUB_URL.fullmatch(url)
+    source = url[:origin.start(1)] + gh_repo + url[origin.end(1):] if origin else "origin"
+    failed = fetch(repo, "--no-prune", source, *refspecs)
+    if failed:
+        sys.exit(f"could not fetch {' and '.join(refspecs)} of {gh_repo}: {failed}")
 
 
-def local_state(repo, pull, branch, local):
-    """Returns how the commit of a local branch compares with the head of a pull request:
+def fetch_pull(repo, gh_repo, number, pull):
+    """Fetches the head of a pull request as refs/pr/<n>, and returns its base: the newest commit of the base branch.
 
-    head       it is the head
-    behind     the head has all of its commits
-    dropped    the same, but the branch had more of them before: someone moved it back in this clone
-    ahead      it has all commits of the head, and commits of its own
-    withdrawn  the same, but someone pushed it before: someone took its newest commits out elsewhere, or GitHub lags
-    replaced   someone pushed it before, and then a rewrite of it from elsewhere: only the head is current
-    rewritten  the branch was at the head before, and someone rewrote it in this clone: nobody pushed that
-    diverged   each has commits that the other lacks, and the reflogs do not say which one is current
-
-    The clone needs the commit of the head. This does not fetch the branch of the pull request: once
-    origin/<branch> is up to date, Git no longer rejects a push --force-with-lease of a replaced branch.
+    It takes the head that GitHub names, as refs/pull/<n>/head can lag behind it. The base has a ref of its own, as
+    another fetch at the same time replaces FETCH_HEAD.
     """
-    name, head = pull["headRefName"], pull["headRefOid"]
+    fetch_from(repo, gh_repo, f"+refs/heads/{pull['baseRefName']}:refs/pr-base/{number}", f"+{pull['headRefOid']}:refs/pr/{number}")
+    return git(repo, "rev-parse", f"refs/pr-base/{number}")
+
+
+def difference(repo, name, local, head):
+    """Returns how a local branch differs from the head of its pull request, or "" when it is that head."""
     if local == head:
-        return "head"
-    common = git(repo, "merge-base", local, head)
-    # origin/<branch> is another branch of the same name when origin is not the repository that has the head.
-    pushed = of_origin(repo, pull) and was_at(repo, f"refs/remotes/origin/{name}", local)
-    if common == head:
-        return "withdrawn" if pushed else "ahead"
-    ref = git(repo, "rev-parse", "--symbolic-full-name", branch)  # The branch can be a full name; a hash has no name and no reflog.
-    if common == local:
-        # The newest commit of the head that the branch had, by its reflog; none when it was only at a commit on top of that one.
-        return "dropped" if ref and git(repo, "merge-base", "--fork-point", ref, head) != local else "behind"
-    rewritten = was_at(repo, ref, head)
-    return "diverged" if pushed == rewritten else "replaced" if pushed else "rewritten"
+        return ""
+    ahead, behind = git(repo, "rev-list", "--left-right", "--count", f"{local}...{head}").split()
+    trees = git(repo, "rev-parse", f"{local}^{{tree}}", f"{head}^{{tree}}").split()
+    return (f"local {name} ({local[:9]}) is {ahead} ahead of and {behind} behind the pull request head {head[:9]}"
+            + (", with the same files" if trees[0] == trees[1] else ""))
 
 
 def parse_version(text):
@@ -453,6 +448,14 @@ def main(argv):
     elif len(argv) in (2, 3) and argv[0] == "facts" and argv[2:] in ([], ["--no-fetch"]):
         refresh(argv[1], skip=len(argv) == 3)
         print(facts_page(argv[1]) or "none: take the facts from CLAUDE.md and the build files")
+    elif len(argv) == 3 and argv[0] == "pull":
+        repo, number, gh_repo = argv[1], argv[2].lstrip("#"), github_repo(argv[1])
+        named = subprocess.run(["gh", "pr", "view", number, "-R", gh_repo, "--json", "headRefOid,baseRefName"], capture_output=True, text=True, encoding="utf-8")
+        if named.returncode:
+            sys.exit(f"could not read pull request {number} of {gh_repo}: {named.stderr.strip()}")
+        pull = json.loads(named.stdout)
+        base = fetch_pull(repo, gh_repo, number, pull)
+        print(git(repo, "merge-base", base, f"refs/pr/{number}"))
     elif len(argv) == 2 and argv[0] == "commit-check":
         print(commit_check(argv[1]))
     elif len(argv) == 2 and argv[0] == "tip-checks":

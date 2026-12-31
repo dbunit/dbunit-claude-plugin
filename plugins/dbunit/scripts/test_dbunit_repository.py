@@ -11,7 +11,7 @@ import json
 import os
 import subprocess
 import sys
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -300,66 +300,71 @@ def check_fetch(work):
     git(repo, "remote", "remove", "origin")
     expect("a repository without an origin has nothing to fetch", message(repository.refresh, repo), None)
 
-
-def check_local_state(repo, start):
-    """Compares local branches with the head of a pull request of the repository, or of the fork "them"."""
-    numbers = itertools.count()
-
-    def child(parent):
-        return git(repo, "commit-tree", "-p", parent, "-m", f"fix: Change {next(numbers)}", f"{parent}^{{tree}}")
-
-    def state(local, head, pushed=(), here=(), owner="dbunit", origin="https://github.com/dbunit/r.git", name_of_head="r"):
-        """Uses a new branch: origin had the commits of pushed, one after the other, and this clone those of here."""
-        name = f"branch-{next(numbers)}"
+    # A clone of a fork whose main is old. Git takes the bare repository for the address of the original.
+    git(repo, "config", "fetch.prune", "true")
+    git(repo, "remote", "add", "origin", "https://github.com/them/dbunit-extension.git")
+    git(repo, "update-ref", "refs/remotes/origin/trunk", start)
+    git(repo, "config", f"url.{github}.insteadOf", "https://github.com/dbunit/dbunit-extension.git")
+    head, newest = commit(maintainer), git(maintainer, "commit-tree", "-p", released, "-m", "fix: Change the base", "HEAD^{tree}")
+    git(maintainer, "push", "-q", "origin", f"{head}:refs/pull/7/head", f"{newest}:trunk")
+    git(maintainer, "push", "-q", "origin", f"{start}:refs/pull/8/head")
+    git(repo, "update-ref", "refs/pr/8", start)
+    for number in ("7", "8"):  # refs/pull/8/head is still at an older commit
+        git(repo, "update-ref", f"refs/pr/{number}", mine)
+        base = repository.fetch_pull(repo, "dbunit/dbunit-extension", number, {"baseRefName": "trunk", "headRefOid": head})
+        expect(f"the base and the head of pull request {number} come from its repository, and the head is the one that GitHub names",
+               (base, git(repo, "rev-parse", f"refs/pr/{number}")), (newest, head))
+    fetch_from = repository.fetch_from
+    repository.fetch_from = lambda *args: (fetch_from(*args), git(repo, "fetch", "-q", github, "main"))
+    base = repository.fetch_pull(repo, "dbunit/dbunit-extension", "7", {"baseRefName": "trunk", "headRefOid": head})
+    repository.fetch_from = fetch_from
+    expect("another fetch at the same time does not change the base", base, newest)
+    said = message(repository.fetch_pull, repo, "dbunit/dbunit-extension", "7", {"baseRefName": "none", "headRefOid": head}) or ""
+    expect("a base that GitHub does not have stops the script", "could not fetch +refs/heads/none:refs/pr-base/7 and " in said and "of dbunit/dbunit-extension: " in said, True)
+    fetch, sources = repository.fetch, []
+    repository.fetch = lambda _, *args: sources.append(args[1]) or ""
+    for origin in ("git@github.com:them/dbunit-extension.git", "ssh://git@github.com/them/old-name", github, "https://github.com/them/dbunit-extension.git"):
         git(repo, "remote", "set-url", "origin", origin)
-        for ref, commits in ((f"refs/remotes/origin/{name}", pushed), (f"refs/heads/{name}", (*here, local))):
-            for index, sha in enumerate(commits):
-                # As after a clone, the reflog of origin/<branch> does not start before the first fetch.
-                logged = ["-c", "core.logAllRefUpdates=false"] if ref.startswith("refs/remotes/") and not index else []
-                git(repo, *logged, "update-ref", ref, sha)
-        pull = {"url": "https://github.com/dbunit/r/pull/7", "headRefName": name, "headRefOid": head, "isCrossRepository": (owner, name_of_head) != ("dbunit", "r"),
-                "headRepository": {"name": name_of_head}, "headRepositoryOwner": {"login": owner}}
-        return repository.local_state(repo, pull, name, local)
+        repository.fetch_from(repo, "dbunit/dbunit-extension", head)
+    repository.fetch = fetch
+    expect("another repository than origin has the form of its address, and a folder stays as it is", sources, [
+        "git@github.com:dbunit/dbunit-extension.git", "ssh://git@github.com/dbunit/dbunit-extension", "origin", "https://github.com/dbunit/dbunit-extension.git"])
 
-    old, new, fork, renamed = child(start), child(start), "https://github.com/Them/r.git", "https://github.com/dbunit/before-the-rename.git"
-    for case, actual, wanted in (
-            ("it is the head", state(new, new, pushed=[old, new]), "head"),
-            ("the head has all of its commits", state(start, new, pushed=[start]), "behind"),
-            ("someone dropped its newest commit here", state(start, new, pushed=[start, new], here=[new]), "dropped"),
-            ("the same, and then someone pushed on top of the dropped commit",
-             state(start, child(new), pushed=[start, new], here=[new]), "dropped"),
-            ("someone dropped two commits here, and the head has only the first of them",
-             state(start, child(new), pushed=[start], here=[child(new)]), "dropped"),
-            ("someone updated it to a rewrite, and then someone pushed on top of that",
-             state(new, child(new), pushed=[old, new], here=[old]), "behind"),
-            ("it has all commits of the head", state(child(new), new, pushed=[new], here=[new]), "ahead"),
-            ("someone took its newest commit out elsewhere, and this clone did not fetch that", state(new, start, pushed=[start, new]), "withdrawn"),
-            ("someone took its newest commit out elsewhere, and this clone fetched that", state(new, start, pushed=[new, start]), "withdrawn"),
-            ("a branch of a fork, when the original had its newest commit", state(new, start, pushed=[new], owner="them"), "ahead"),
-            ("someone pushed a rewrite, and this clone did not fetch it", state(old, new, pushed=[old]), "replaced"),
-            ("someone pushed a rewrite, and this clone fetched it", state(old, new, pushed=[old, new]), "replaced"),
-            ("the same, with an origin that is not on GitHub", state(old, new, pushed=[old], origin="../r.git"), "replaced"),
-            ("the same, for the branch of a fork in a clone of that fork",
-             state(old, new, pushed=[old], owner="them", origin=fork), "replaced"),
-            ("the same, with an origin that has an old name of the fork",
-             state(old, new, pushed=[old], owner="them", origin=fork, name_of_head="after-the-rename"), "replaced"),
-            ("the same, for a fork with the owner of the original in a clone of that fork",
-             state(old, new, pushed=[old], origin="https://github.com/DbUnit/fork.git", name_of_head="Fork"), "replaced"),
-            ("the same, with an origin that has an old name of the repository", state(old, new, pushed=[old], origin=renamed), "replaced"),
-            ("someone took its newest commit out elsewhere, with such an origin", state(new, start, pushed=[start, new], origin=renamed), "withdrawn"),
-            ("someone rewrote it here", state(new, old, pushed=[old], here=[old]), "rewritten"),
-            ("someone pushed a rewrite, and it has a commit of its own", state(child(old), new, pushed=[old, new], here=[old]), "diverged"),
-            ("someone rewrote it here, and pushed another commit from elsewhere",
-             state(new, child(old), pushed=[old], here=[old]), "diverged"),
-            ("it was at the head, and is back at a commit that someone pushed before",
-             state(old, new, pushed=[old, new], here=[old, new]), "diverged"),
-            ("this clone never fetched the branch", state(old, new), "diverged"),
-            ("a branch of a fork, when only the original had the commit", state(old, new, pushed=[old], owner="them"), "diverged"),
-            ("the same, when the fork has the owner of the original", state(old, new, pushed=[old], name_of_head="fork"), "diverged"),
-            ("the same, when nobody can tell whose origin it is",
-             state(old, new, pushed=[old], owner="them", origin="../r.git"), "diverged"),
-            ("a branch of the original, when only the fork had the commit", state(old, new, pushed=[old], origin=fork), "diverged")):
-        expect(f"the state of a local branch: {case}", actual, wanted)
+    run = subprocess.run
+    repository.subprocess.run = lambda args, **options: run(args, **options) if args[0] == "git" else \
+        subprocess.CompletedProcess(args, 0, json.dumps({"baseRefName": "trunk", "headRefOid": head}), "")
+    os.makedirs(os.path.join(repo, ".claude"))
+    with open(os.path.join(repo, ".claude", "repository.json"), "w", encoding="utf-8") as stream:
+        stream.write('{"repository": "dbunit/dbunit-extension"}')
+    printed = StringIO()
+    printed.reconfigure = lambda **_: None
+    with redirect_stdout(printed):
+        repository.main(["pull", repo, "#7"])
+    repository.subprocess.run = run
+    expect("the command pull prints the merge base", printed.getvalue().strip(), released)
+    expect("and its refs have the number without the #", git(repo, "for-each-ref", "--format=%(refname)", "refs/pr", "refs/pr-base").splitlines(),
+           ["refs/pr-base/7", "refs/pr-base/8", "refs/pr/7", "refs/pr/8"])
+
+
+def check_difference(repo, start):
+    """Compares local branches with the head of a pull request."""
+    def child(parent, tree=start):
+        return git(repo, "commit-tree", "-p", parent, "-m", f"fix: Change {next(NUMBERS)}", f"{tree}^{{tree}}")
+
+    with open(os.path.join(repo, "new.txt"), "w", encoding="utf-8") as stream:
+        stream.write("new")
+    git(repo, "add", "new.txt")
+    changed = git(repo, "commit-tree", "-p", start, "-m", "fix: Other files", git(repo, "write-tree"))
+    git(repo, "rm", "-q", "-f", "new.txt")
+    head = child(child(start))
+    for case, local, said in (("a branch at the head", head, ""),
+                              ("one with a commit of its own", child(head), "1 ahead of and 0 behind"),
+                              ("one that lacks both commits of the head", start, "0 ahead of and 2 behind"),
+                              ("one that someone squashed", child(start), "1 ahead of and 2 behind"),
+                              ("one with other files", changed, "1 ahead of and 2 behind")):
+        same = "" if local == changed else ", with the same files"
+        expect(f"the difference of {case}", repository.difference(repo, "work", local, head),
+               said and f"local work ({local[:9]}) is {said} the pull request head {head[:9]}{same}")
 
 
 def check_released(work):
@@ -503,7 +508,7 @@ def main(work):
     git(repo, "remote", "set-url", "origin", "https://github.com/them/dbunit-eclipse-plugin.git")
     expect("in a clone of that fork, it is", repository.local_head(repo, of_fork), unreleased)
     check_settings(repo, unreleased)
-    check_local_state(repo, first)
+    check_difference(repo, first)
     check_fetch(work)
     check_released(work)
 
