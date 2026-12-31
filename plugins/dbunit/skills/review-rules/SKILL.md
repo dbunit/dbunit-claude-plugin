@@ -16,8 +16,8 @@ The repositories that use this skill differ in their layout, tools, and rules. B
 
 ## 1. Fix the range
 
-* **Head.** `HEAD`, a branch, or a pull request. For a pull request, run `git fetch --no-prune origin '+<head>:refs/pr/<n>' '+refs/heads/<base>:refs/remotes/origin/<base>'`, with the `headRefOid` and the `baseRefName` that `gh pr view <n> -R <repo> --json headRefOid,baseRefName` prints, and use `refs/pr/<n>`. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" repository .` prints `<repo>`. With an old copy of the base, the range also has commits of the base. When `origin` is a fork, run it in a clone of the original, as the base of the fork can be old too. Do not fetch `refs/pull/<n>/head`: it can lag behind the head. Never check a pull request out in the working checkout.
-* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from the default branch, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <head>` prints it. For a pull request, its base branch.
+* **Head.** `HEAD`, a branch, or a pull request. For a pull request, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" pull . <n>`: it fetches the head, prints the merge base, and leaves the working checkout as it is. Use `refs/pr/<n>` as the head, and the merge base as the base. Never check a pull request out in the working checkout.
+* **Base.** The release tag that the branch grows from, when that tag is newer than the branch's fork point from the default branch, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <head>` prints it.
 * The script reads only through git, so the working tree, its CRLF line endings and uncommitted changes do not matter. Commit first anything that should be checked.
 
 ## 2. Run the script

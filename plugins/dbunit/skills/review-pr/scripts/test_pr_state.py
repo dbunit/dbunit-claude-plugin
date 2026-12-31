@@ -16,11 +16,6 @@ import pr_state  # noqa: E402
 
 os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # no global Git setting, such as a hook or a signing key, reaches the test
 
-OTHER = ("could not count the commits of main that the head lacks: origin is %s, and the pull request is in O/r, "
-         "so the base above can be too old or missing")
-UNCOUNTED = ("could not count the commits of main that the head lacks: could not fetch main from the pull request's repository, "
-             "so the base above can be too old or missing")
-
 
 def git(repo, *args):
     done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")
@@ -109,12 +104,12 @@ def check_main(work, repo):
     git(work, "init", "-q", "--bare", origin)
     git(repo, "remote", "add", "origin", origin)
     git(repo, "push", "-q", "origin", "main", "work:refs/pull/7/head")
-    git(repo, "update-ref", "refs/remotes/origin/main", "main~2")
+    git(repo, "update-ref", "refs/remotes/origin/main", "main~2")  # an old copy of the base, which must not count
 
     pull = {"number": 7, "title": "Change the branch", "url": "https://github.com/o/r/pull/7", "author": {"login": "me"},
             "state": "OPEN", "isDraft": False, "baseRefName": "main", "headRefName": "work",
             "headRefOid": git(repo, "rev-parse", "work"), "headRepository": {"name": "r"}, "headRepositoryOwner": {"login": "o"}, "isCrossRepository": False,
-            "mergeStateStatus": "BEHIND", "mergeable": "MERGEABLE", "reviewDecision": "", "reviews": [], "commits": [],
+            "mergeStateStatus": "BEHIND", "mergeable": "MERGEABLE", "reviewDecision": "", "reviews": [],
             "body": "", "statusCheckRollup": []}
     rule = {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True,
                                                              "required_status_checks": [{"context": "script-tests"}]}}
@@ -144,7 +139,7 @@ def check_main(work, repo):
             code = pr_state.main([repo, "7", "--gh-repo", gh_repo])
         pr_state.run = real
         lines = seen[:] = printed.getvalue().splitlines()
-        return (code, [line for line in lines if line.startswith(("the head ", "could not count "))],
+        return (code, [line for line in lines if line.startswith("the head ")],
                 [line for line in lines if line.startswith("rules of ")])
 
     code, lacking, rules = attempt()
@@ -156,45 +151,14 @@ def check_main(work, repo):
             "required checks: script-tests, up-to-date branch required"])
 
     head, fork = pull["headRefOid"], git(repo, "merge-base", "main", "work")
-    fetched = [f"fetched {head[:9]} as refs/pr/7; base for reviews and checks: {fork[:9]} (origin/main)",
+    fetched = [f"fetched {head[:9]} as refs/pr/7; base for reviews and checks: {fork[:9]} (main)",
                "local work is the pull request head"]
     expect("it names the commit that it fetched", [line for line in seen if line.startswith(("fetched ", "local "))], fetched)
-    with open(os.path.join(repo, "new.txt"), "w", encoding="utf-8") as stream:
-        stream.write("new")
-    git(repo, "add", "new.txt")
-    changed = git(repo, "write-tree")
-    git(repo, "rm", "-q", "-f", "new.txt")
     squashed = git(repo, "commit-tree", "-p", fork, "-m", "fix: Squashed", f"{head}^{{tree}}")
-    other = git(repo, "commit-tree", "-p", fork, "-m", "fix: Other", changed)
-    new = git(repo, "commit-tree", "-p", head, "-m", "fix: New", changed)
-    unknown = "rewritten or new here and not pushed, or from before a rewrite that someone pushed from elsewhere"
-    lacking = "differs from the head: 1 of its commits are not in the head ({}); a review of the head does not cover them"
-    for case, local, before, pushed, line in (
-            ("is behind the head", git(repo, "rev-parse", f"{head}~1"), [], [], "is behind the head, which has all of its commits"),
-            ("is behind the head, and was at it before", git(repo, "rev-parse", f"{head}~1"), [head], [],
-             "is behind the head, as someone moved it back here"),
-            ("has a commit that nobody pushed", new, [], [],
-             lacking.format("new, not pushed")),
-            ("has a commit that someone took out elsewhere", new, [], [new],
-             lacking.format("pushed before: someone took them out elsewhere, or GitHub lags")),
-            ("has another tree, and someone rewrote it here", other, [head], [], lacking.format("rewritten here, not pushed")),
-            ("has another tree, and someone pushed a rewrite of it", other, [], [other],
-             lacking.format("old: someone pushed a rewrite of them")),
-            ("has another tree, and nothing says which one is newer", other, [], [], lacking.format(unknown)),
-            ("has the tree of the head in a commit that nobody pushed", squashed, [head], [],
-             "has the same tree as the head, in other commits (rewritten here, not pushed)"),
-            ("has the tree of the head in a commit from before a rewrite", squashed, [], [squashed],
-             "has the same tree as the head, in other commits (old: someone pushed a rewrite of them)"),
-            ("has the tree of the head in another commit", squashed, [], [],
-             f"has the same tree as the head, in other commits ({unknown})")):
-        for ref, commits in (("refs/heads/work", [*before, local]), ("refs/remotes/origin/work", pushed)):
-            git(repo, "update-ref", "-d", ref)  # removes the reflog too
-            for sha in commits:
-                git(repo, "update-ref", ref, sha)
-        attempt()
-        expect(f"it says that the local branch {case}", [text for text in seen if text.startswith("local ")],
-               [f"local work ({local[:9]}) {line}"])
-    git(repo, "update-ref", "-d", "refs/remotes/origin/work")
+    git(repo, "update-ref", "refs/heads/work", squashed)
+    attempt()
+    expect("it says how the local branch differs from the head", [text for text in seen if text.startswith("local ")],
+           [f"local work ({squashed[:9]}) is 1 ahead of and 1 behind the pull request head {head[:9]}, with the same files"])
     git(repo, "update-ref", "refs/heads/work", head)
     pull.update(headRefName="main", isCrossRepository=True)
     attempt()
@@ -206,33 +170,27 @@ def check_main(work, repo):
     expect("it takes the head that GitHub named, also when refs/pull/7/head is at another commit, and refs/pr/7 at an older one",
            (code, lacking, [line for line in seen if line.startswith(("fetched ", "local "))], git(repo, "rev-parse", "refs/pr/7")),
            (0, ["the head lacks 2 commits of main, so its push run did not build the merge"], fetched, head))
-    read_origin = pr_state.origin_repository
-    for origin_name, counted in (("them/R", OTHER % "them/R"), ("O/fork", OTHER % "O/fork"), ("o/R", "the head lacks 2 commits of main, so its push run did not build the merge")):
-        pr_state.origin_repository = lambda _, name=origin_name: name
-        code, lacking, _ = attempt("O/r")
-        expect(f"it does not count with the base of a fork, with the origin {origin_name}", (code, lacking), (0, [counted]))
-    pr_state.origin_repository = read_origin
-    pull["headRefOid"] = "1" * 40
-    attempt()
-    expect("it says when it could not fetch the head", [line for line in seen if line.startswith(("fetched ", "could not fetch "))],
-           ["could not fetch 111111111, the head of the pull request"])
-    pull["headRefOid"] = head
-
-    git(repo, "update-ref", "refs/remotes/origin/main", "main~2")
-    git(repo, "config", "remote.origin.fetch", "+refs/heads/work:refs/remotes/origin/work")
-    code, lacking, _ = attempt()
-    expect("it updates the base also in a clone that tracks only another branch", (code, lacking),
+    git(repo, "remote", "set-url", "origin", "https://github.com/them/r.git")
+    git(repo, "config", f"url.{origin}.insteadOf", "https://github.com/O/r.git")
+    code, lacking, _ = attempt("O/r")
+    expect("in the clone of a fork, it takes the base of the original", (code, lacking),
            (0, ["the head lacks 2 commits of main, so its push run did not build the merge"]))
+    git(repo, "remote", "set-url", "origin", origin)
 
     git(origin, "update-ref", "refs/heads/main", git(repo, "rev-parse", "main~1"))
     code, lacking, _ = attempt()
     expect("it takes a base whose history someone rewrote", (code, lacking),
            (0, ["the head lacks 1 commit of main, so its push run did not build the merge"]))
 
-    git(origin, "update-ref", "-d", "refs/heads/main")
-    code, lacking, _ = attempt()
-    expect("when it cannot fetch the base, it does not count with the old copy of it", (code, lacking),
-           (0, [UNCOUNTED]))
+    pull["headRefOid"] = "1" * 40
+    try:
+        attempt()
+        said = ""
+    except SystemExit as stop:
+        said = str(stop)
+    pr_state.run = real
+    expect("a head that it cannot fetch stops the script", "could not fetch +refs/heads/main:refs/pr-base/7 and +" + "1" * 40 in said, True)
+    pull["headRefOid"] = head
 
     git(repo, "push", "-q", "origin", "main:refs/heads/next#1")
     pull["baseRefName"] = "next#1"
@@ -268,8 +226,7 @@ def main(work):
            pr_state.behind(repo, "refs/pr/1", "origin/main"), 2)
     expect("the commits of the head itself do not count", pr_state.behind(repo, "refs/pr/2", "origin/main"), 2)
 
-    expect("a base that the checkout lacks stops nothing", pr_state.behind(repo, "refs/pr/1", "origin/gone"), None)
-    for lacking, line in ((None, UNCOUNTED), (0, "the head has every commit of main"),
+    for lacking, line in ((0, "the head has every commit of main"),
                           (1, "the head lacks 1 commit of main, so its push run did not build the merge"),
                           (2, "the head lacks 2 commits of main, so its push run did not build the merge")):
         expect(f"the line for {lacking}", pr_state.behind_line(lacking, "main"), line)

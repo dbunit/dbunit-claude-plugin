@@ -5,8 +5,8 @@ usage: pr_state.py <repo dir> <pr number> [--gh-repo <owner>/<name>] [--json <ou
 Read-only. It fetches the pull request head as refs/pr/<n> (never checking it out), and prints
 the pull request's facts, the merge rules of its base branch, the latest deciding review of
 each reviewer, every unresolved review thread, the issues it closes, its commits with their
-authors, how many commits of the base it lacks, and how the local branch of the same name differs
-from it.
+authors, how many commits of the base it lacks, and how many commits the local branch of the same
+name is ahead of and behind it.
 """
 import json
 import os
@@ -16,7 +16,7 @@ import sys
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo, local_head, local_state, origin_repository  # noqa: E402
+from dbunit_repository import difference, fetch_pull, github_repo, local_head  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -52,22 +52,17 @@ def run(args, check=True):
     return out.stdout.decode("utf-8", "replace")
 
 
-def behind_line(lacking, base, others=""):
-    """Returns what the number of commits that the head lacks means, where None is an unknown number.
-    others says which two repositories origin and the pull request have, when they are not the same."""
-    if lacking is None:
-        why = others or f"could not fetch {base} from the pull request's repository"
-        return f"could not count the commits of {base} that the head lacks: {why}, so the base above can be too old or missing"
+def behind_line(lacking, base):
+    """Returns what the number of commits that the head lacks means."""
     if lacking:
         return (f"the head lacks {lacking} commit{'' if lacking == 1 else 's'} of {base}, "
                 f"so its push run did not build the merge")
     return f"the head has every commit of {base}"
 
 
-def behind(repo, ref, base_ref):
-    """Returns how many commits of the base the pull request's head lacks, or None without the base in the checkout."""
-    count = run(["git", "-C", repo, "rev-list", "--count", f"{ref}..{base_ref}"], check=False).strip()
-    return int(count) if count else None
+def behind(repo, ref, base):
+    """Returns how many commits of the base the pull request's head lacks."""
+    return int(run(["git", "-C", repo, "rev-list", "--count", f"{ref}..{base}"]))
 
 
 def branch_rules(gh_repo, base):
@@ -146,7 +141,7 @@ def main(argv):
     owner, name = gh_repo.split("/")
     pr = json.loads(run(["gh", "pr", "view", number, "-R", gh_repo, "--json",
                          "number,title,author,state,isDraft,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,"
-                         "mergeStateStatus,mergeable,reviewDecision,reviews,commits,body,url,statusCheckRollup"]))
+                         "mergeStateStatus,mergeable,reviewDecision,reviews,body,url,statusCheckRollup"]))
     print(f"{pr['number']}: {pr['title']}")
     print(f"{pr['url']}")
     print(f"author {pr['author']['login']}, {pr['state']}{' draft' if pr['isDraft'] else ''}, "
@@ -155,44 +150,13 @@ def main(argv):
           f"review decision {pr['reviewDecision'] or 'none'}")
 
     ref, head = f"refs/pr/{number}", pr["headRefOid"]
-    # Fetch the commit that the answer above is about. refs/pull/<n>/head can lag behind it, and a push can move it.
-    fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin", f"+{head}:{ref}"],
-                             capture_output=True).returncode == 0
-    base_ref = f"origin/{pr['baseRefName']}"
-    # The name alone updates origin/<base> only in a clone that tracks that branch: name both sides.
-    base_fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin",
-                                   f"+refs/heads/{pr['baseRefName']}:refs/remotes/{base_ref}"],
-                                  capture_output=True).returncode == 0
-    # The base branch of a fork can lack the newest commits of the original. The two can have the same owner.
-    origin = origin_repository(repo)
-    others = f"origin is {origin}, and the pull request is in {gh_repo}" if origin.lower() not in ("", gh_repo.lower()) else ""
-    if fetched:
-        merge_base = run(["git", "-C", repo, "merge-base", base_ref, ref], check=False).strip()
-        print(f"fetched {head[:9]} as {ref}; base for reviews and checks: {merge_base[:9]} ({base_ref})")
-        print(behind_line(behind(repo, ref, base_ref) if base_fetched and not others else None, pr["baseRefName"], others))
-        local = local_head(repo, pr)
-        if local:
-            same_tree = run(["git", "-C", repo, "rev-parse", f"{local}^{{tree}}"]).strip() == \
-                run(["git", "-C", repo, "rev-parse", f"{ref}^{{tree}}"]).strip()
-            state = local_state(repo, pr, pr["headRefName"], local)
-            why = {"ahead": "new, not pushed", "rewritten": "rewritten here, not pushed",
-                   "withdrawn": "pushed before: someone took them out elsewhere, or GitHub lags",
-                   "replaced": "old: someone pushed a rewrite of them",
-                   "diverged": "rewritten or new here and not pushed, or from before a rewrite that someone pushed from elsewhere"}
-            if state == "head":
-                print(f"local {pr['headRefName']} is the pull request head")
-            elif state == "behind":
-                print(f"local {pr['headRefName']} ({local[:9]}) is behind the head, which has all of its commits")
-            elif state == "dropped":
-                print(f"local {pr['headRefName']} ({local[:9]}) is behind the head, as someone moved it back here")
-            elif same_tree:
-                print(f"local {pr['headRefName']} ({local[:9]}) has the same tree as the head, in other commits ({why[state]})")
-            else:
-                ahead = run(["git", "-C", repo, "rev-list", "--count", f"{ref}..{local}"]).strip()
-                print(f"local {pr['headRefName']} ({local[:9]}) differs from the head: {ahead} of its commits are "
-                      f"not in the head ({why[state]}); a review of the head does not cover them")
-    else:
-        print(f"could not fetch {head[:9]}, the head of the pull request")
+    base = fetch_pull(repo, gh_repo, number, pr)
+    merge_base = run(["git", "-C", repo, "merge-base", base, ref]).strip()
+    print(f"fetched {head[:9]} as {ref}; base for reviews and checks: {merge_base[:9]} ({pr['baseRefName']})")
+    print(behind_line(behind(repo, ref, base), pr["baseRefName"]))
+    local = local_head(repo, pr)
+    if local:
+        print(difference(repo, pr["headRefName"], local, head) or f"local {pr['headRefName']} is the pull request head")
 
     protection = json.loads(run(["gh", "api", f"repos/{gh_repo}/branches/{quote(pr['baseRefName'])}/protection"],
                                 check=False) or "{}")
@@ -259,19 +223,16 @@ def main(argv):
         print("  none")
 
     print("\n== commits")
-    if fetched and merge_base:
-        log = run(["git", "-C", repo, "log", "--format=%h%x09%an%x09%s", f"{merge_base}..{ref}"]).splitlines()
-        authors = {}
-        for line in log:
-            author = line.split("\t")[1]
-            authors[author] = authors.get(author, 0) + 1
-        print(f"  {len(log)} commits; authors: " + ", ".join(f"{a} ({n})" for a, n in sorted(authors.items())))
-        for line in log:
-            sha, _, subject = line.split("\t", 2)
-            if subject.startswith(("fixup! ", "amend! ", "squash! ")):
-                print(f"  leftover: {sha} {subject[:80]}")
-    else:
-        print(f"  {len(pr['commits'])} commits (GitHub lists at most 100)")
+    log = run(["git", "-C", repo, "log", "--format=%h%x09%an%x09%s", f"{merge_base}..{ref}"]).splitlines()
+    authors = {}
+    for line in log:
+        author = line.split("\t")[1]
+        authors[author] = authors.get(author, 0) + 1
+    print(f"  {len(log)} commits; authors: " + ", ".join(f"{a} ({n})" for a, n in sorted(authors.items())))
+    for line in log:
+        sha, _, subject = line.split("\t", 2)
+        if subject.startswith(("fixup! ", "amend! ", "squash! ")):
+            print(f"  leftover: {sha} {subject[:80]}")
 
     if "--json" in argv:
         with open(argv[argv.index("--json") + 1], "w", encoding="utf-8") as f:

@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import github_repo, local_head, local_state, origin_repository  # noqa: E402
+from dbunit_repository import difference, fetch_pull, github_repo, local_head  # noqa: E402
 
 THREADS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -115,16 +115,13 @@ def plain(body, limit):
 
 
 def owner_commit(repo, ref, merge_base, path, line):
-    """Returns (sha, author, subject, in pull request) of the commit that last changed the line at the head.
-
-    The last one is None without a merge base, as the script then cannot tell.
-    """
+    """Returns (sha, author, subject, in pull request) of the commit that last changed the line at the head."""
     blame = git(repo, "blame", "--porcelain", "-L", f"{line},{line}", ref, "--", path)
     if not blame:
         return None
     sha = blame.split()[0]
     in_pr = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", merge_base, sha],
-                           capture_output=True).returncode == 0 and sha != merge_base if merge_base else None
+                           capture_output=True).returncode == 0 and sha != merge_base
     info = git(repo, "log", "-1", "--format=%h%x09%an%x09%s", sha).split("\t")
     return info[0], info[1], info[2], in_pr
 
@@ -149,38 +146,14 @@ def main(argv):
     # The lines of the threads are those of the head in the same answer, which can be newer than the one above.
     pr["headRefOid"] = head = [thread.pop("head") for thread in threads][-1] if threads else pr["headRefOid"]
     ref = f"refs/pr/{number}"
-    # Fetch that commit. refs/pull/<n>/head can lag behind it, and a push can move it.
-    git(repo, "fetch", "-q", "--no-prune", "origin", f"+{head}:{ref}", check=True)
-    # The name alone updates origin/<base> only in a clone that tracks that branch: name both sides.
-    base_fetched = subprocess.run(["git", "-C", repo, "fetch", "-q", "--no-prune", "origin",
-                                   f"+refs/heads/{pr['baseRefName']}:refs/remotes/origin/{pr['baseRefName']}"],
-                                  capture_output=True).returncode == 0
-    # The base branch of a fork can lack the newest commits of the original. The two can have the same owner.
-    origin = origin_repository(repo)
-    why = f"origin is {origin}, and the pull request is in {gh_repo}" if origin.lower() not in ("", gh_repo.lower()) else \
-        "" if base_fetched else f"could not fetch {pr['baseRefName']} from the pull request's repository"
-    merge_base = git(repo, "merge-base", f"origin/{pr['baseRefName']}", ref)
-    if why:
-        print(f"NOTE {why}, so the merge base can be too old or "
-              f"missing: a commit that the lines below count to this pull request can be one of {pr['baseRefName']}")
+    base = fetch_pull(repo, gh_repo, number, pr)
+    merge_base = git(repo, "merge-base", base, ref)
     print(f"{pr['number']}: {pr['title']}  ({pr['state']}, author {pr['author']['login']})")
     print(f"head {head[:9]} as {ref}, merge base {merge_base[:9]}")
     local = local_head(repo, pr)
-    notes = {"behind": "behind the head: it lacks commits that the threads below can be about; update it before you read the code",
-             "dropped": "which someone moved back here, behind the head: ask whether the pull request has to lose the commits "
-                        "after it, before you update it or read the code",
-             "replaced": "which someone pushed before the head replaced it: it can lack code that the threads below are about; "
-                         "update it before you read the code",
-             "ahead": "ahead of the head: the threads below are about the head; read the code at the local branch before fixing",
-             "withdrawn": "which someone pushed before, and the head is an older commit of it: unless GitHub lags, someone took "
-                          "the newer commits out elsewhere; ask whether they have to stay out, before you read the code",
-             "rewritten": "which someone rewrote here from the head: the threads below are about the head; "
-                          "read the code at the local branch before fixing",
-             "diverged": "not the head, and each has commits that the other lacks: ask which one has the newest fixes, "
-                         "and read the code there before fixing"}
-    note = notes.get(local_state(repo, pr, pr["headRefName"], local)) if local else None
-    if note:
-        print(f"NOTE local {pr['headRefName']} is {local[:9]}, {note}")
+    differs = difference(repo, pr["headRefName"], local, head) if local else ""
+    if differs:
+        print(f"NOTE {differs}; the threads below are about the head")
 
     shown = [t for t in threads if show_all or not t["isResolved"]]
     print(f"\n== review threads: {len(threads)}, {sum(not t['isResolved'] for t in threads)} unresolved")
@@ -204,8 +177,7 @@ def main(argv):
             owner_info = owner_commit(repo, ref, merge_base, thread["path"], thread["line"])
             if owner_info:
                 sha, author, subject, in_pr = owner_info
-                where = "in this pull request" if in_pr else "on the base, not in this pull request" \
-                    if in_pr is False else "the script cannot tell whether it is in this pull request"
+                where = "in this pull request" if in_pr else "on the base, not in this pull request"
                 print(f"     line last changed by {sha} {author} | {subject[:70]} ({where})")
                 thread["owner"] = {"sha": sha, "author": author, "subject": subject, "in_pr": in_pr}
         for comment in comments:
