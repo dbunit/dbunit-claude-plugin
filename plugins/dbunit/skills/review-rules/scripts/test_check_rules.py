@@ -4,7 +4,7 @@ a commit that follows them all.
 usage: test_check_rules.py <empty work dir>
 
 It builds a throwaway git repository in <work dir> with a good and a bad branch, one with the
-sources in a module, and one with renamed classes, runs check_rules.py on each and prints what is missing or unexpected. Exit 0 means every rule
+sources in a module, one with renamed classes, and one with paths that are not ASCII, runs check_rules.py on each and prints what is missing or unexpected. Exit 0 means every rule
 behaved. Run it after every change to check_rules.py, and give a new rule a bad and a good case.
 """
 import json
@@ -395,6 +395,32 @@ with open(os.path.join(root, "renamed.json"), encoding="utf-8") as f:
     renamed = {rule: sorted(hit["where"] for hit in found) for rule, found in json.load(f)["hits"].items()}
 expected_renamed = {"util-helper-name": [MAIN + "LoaderUtils.java", MAIN + "ReaderHelper.java"],
                     "test-class-suffix": [TEST + "LoaderChecks.java"], "test-needs-db-it": [TEST + "AccountTest.java"]}
+# ---- paths that are not ASCII, which Git quotes with this setting, its default
+g("checkout", "-q", "-B", "non-ascii", base)
+g("config", "core.quotePath", "true")
+w(MAIN + "ö/JoinUtils.java", "package a;\n\n/** Joins texts. */\npublic enum JoinUtils\n{\n    COMMA, SPACE, TAB, NONE\n}\n")
+w(MAIN + "ListUtils.java", "package a;\n\n/** Sorts lists. */\npublic interface ListUtils\n{\n    /** Sorts. */\n    void sort(List<String> names);\n}\n")
+w(MAIN + "ö/Loader.java", "package a;\n\n/** Loads the rows of a table. */\npublic class Loader\n{\n    /** Loads. */\n    public void load()\n    {\n    }\n}\n")
+commit("feat: Add the classes\n\n* Add them.")
+non_ascii_base = g("rev-parse", "HEAD").strip()
+rename(MAIN + "ö/JoinUtils.java", MAIN + "b/JoinUtils.java")
+rename(MAIN + "ListUtils.java", MAIN + "ö/ListUtils.java")
+rename(MAIN + "ö/Loader.java", MAIN + "ö/LoaderUtils.java")
+commit("refactor: Rename the classes\n\n* Rename them.")
+w(MAIN + "ö/Rows.java", "package a;\n\npublic final class Rows\n{\n}\n")
+commit("fix: Change a class without its test\n\n* Change it.")
+w(MAIN + "Table.java", "package a;\n\n/** A table. */\npublic class Table\n{\n}\n")
+w(TEST + "ö/TableTest.java", "package a;\n")
+commit("fix: Change a class with its test\n\n* Change both.")
+w("docs/größe.txt", "one\r\ntwo\r\n")
+w("src/site/asciidoc/größe.adoc", "link:/root.html[x]\n")
+commit("docs: Describe the size\n\n* Describe it.")
+subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, non_ascii_base, "HEAD", "--json", os.path.join(root, "non-ascii.json")], capture_output=True)
+with open(os.path.join(root, "non-ascii.json"), encoding="utf-8") as f:
+    non_ascii = {rule: [re.sub("^[0-9a-f]{9} ", "", hit["where"]) for hit in found] for rule, found in json.load(f)["hits"].items()}
+expected_non_ascii = {"util-helper-name": [MAIN + "ö/LoaderUtils.java"], "final-class": [MAIN + "ö/Rows.java:3"],
+                      "javadoc-missing": [MAIN + "ö/Rows.java:3"], "no-test-change": ["fix: Change a class without its test"],
+                      "eol-crlf-blob": ["docs/größe.txt"], "site-root-link": ["src/site/asciidoc/größe.adoc:1"]}
 # ---- a CLAUDE.md that lists no types, and names its scopes without backticks
 g("checkout", "-q", "-B", "unlisted", base)
 w("CLAUDE.md", "- Commit Messages:\n  - **Scopes:** arch, pom, and more\n")
@@ -521,6 +547,8 @@ if rename_states != {"R"}:
     problems.append(f"Git does not list each renamed class as renamed: {rename_states}")
 if renamed != expected_renamed:
     problems.append(f"fired on the renamed classes: {renamed}, expected {expected_renamed}")
+if non_ascii != expected_non_ascii:
+    problems.append(f"fired on the paths that are not ASCII: {non_ascii}, expected {expected_non_ascii}")
 if module != expected_module:
     problems.append(f"fired in a module: {module}, expected {expected_module}")
 if bad.get("util-helper-name") != 2:
