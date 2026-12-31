@@ -75,7 +75,9 @@ class Report:
 
 
 def git(repo, *args, binary=False):
-    out = subprocess.run(["git", "-C", repo, *args], capture_output=True, check=True).stdout
+    # by default, Git quotes a path that is not ASCII, and no file has the quoted name
+    command = ["git", "-c", "core.quotePath=false", "-C", repo, *args]
+    out = subprocess.run(command, capture_output=True, check=True).stdout
     return out if binary else out.decode("utf-8", "replace")
 
 
