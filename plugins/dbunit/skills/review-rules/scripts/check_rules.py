@@ -267,7 +267,7 @@ def added_lines(diff_text):
     line_no = 0
     for line in diff_text.split("\n"):
         if line.startswith("+++ "):
-            path = None if line[4:] == "/dev/null" else line[6:]
+            path = None if line[4:] == "/dev/null" else line[6:].removesuffix("\t")
             continue
         if line.startswith("@@ "):
             m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
@@ -658,7 +658,7 @@ def check_eol(rep, repo, head, paths):
 
 def check_commit_links(rep, repo, sha, info, path, head_issues):
     """Compares the issues of a commit with those of the changes.xml at the path. Without one at the head, head_issues is None."""
-    files = git(repo, "show", "--format=", "--name-only", sha).split()
+    files = git(repo, "show", "--format=", "--name-only", sha).splitlines()
     diff = git(repo, "show", "--format=", "-U0", sha, "--", path) if path in files else ""
     added_issues = set(re.findall(r'^\+.*<action [^>]*issue="(\d+)"', diff, re.M))
     moved_issues = set(re.findall(r'^-.*<action [^>]*issue="(\d+)"', diff, re.M))

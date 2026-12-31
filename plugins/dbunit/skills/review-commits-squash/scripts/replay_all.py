@@ -25,7 +25,7 @@ CX = changelog(clone)
 
 
 def git(*a, env=None):
-    r = subprocess.run(["git", "-C", clone, *a], capture_output=True, text=True,
+    r = subprocess.run(["git", "-C", clone, "-c", "core.quotePath=false", *a], capture_output=True, text=True,
                        encoding="utf-8", errors="replace", env=env)
     if r.returncode not in (0, 1):
         raise SystemExit(f"git {a} failed: {r.stderr}")

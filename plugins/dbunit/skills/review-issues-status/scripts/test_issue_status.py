@@ -98,7 +98,7 @@ def create(work, name):
     git(repo, "init", "-q", "-b", "main")
     git(repo, "remote", "add", "origin", f"https://github.com/dbunit/{name}.git")
     for key, value in (("user.name", "Jeff Jensen"), ("user.email", "jeff@example.org"),
-                       ("core.autocrlf", "false"), ("commit.gpgsign", "false"), ("tag.gpgsign", "false")):
+                       ("core.autocrlf", "false"), ("commit.gpgsign", "false"), ("tag.gpgsign", "false"), ("core.quotePath", "true")):
         git(repo, "config", key, value)
     return repo
 
@@ -201,6 +201,7 @@ def check_other_paths(work):
     commit(repo, "feat: Read a rule\n\nRefs: 4", folder="modules/a/src/main/java/io/audits/rule/")
     commit(repo, "feat: Draw a rule\n\nRefs: 5", folder="web/rule/")
     commit(repo, "feat: Read more\n\nRefs: 6", folder="modules/a/src/main/java/io/others/rule/")  # as long as io/audits/
+    commit(repo, "feat: Read the size\n\nRefs: 7", folder="größe/")
     path = os.path.join(repo, ".claude", "repository.json")
     os.makedirs(os.path.dirname(path))
 
@@ -208,14 +209,14 @@ def check_other_paths(work):
         with open(path, "w", encoding="utf-8") as stream:
             json.dump(settings, stream)
         _, issues = collect(repo, "feature", since="v1.0.0")
-        return [issues[number]["labelsAllowed"] for number in (4, 5, 6)]
+        return [issues[number]["labelsAllowed"] for number in (4, 5, 6, 7)]
 
     expect("the labels of the paths below the root package", labels(rootPackage="io.audits", pathLabels=[["rule/", "area: rule"], ["r", "area: r"]]),
-           [["area: rule"], [], []])
-    expect("the labels of the paths in the repository", labels(pathLabels=[["web/", "area: web"], ["modules/a/src/main/java/io/others/", "area: other"]]),
-           [[], ["area: web"], ["area: other"]])
+           [["area: rule"], [], [], []])
+    expect("the labels of the paths in the repository", labels(pathLabels=[["web/", "area: web"], ["modules/a/src/main/java/io/others/", "area: other"], ["größe/", "area: size"]]),
+           [[], ["area: web"], ["area: other"], ["area: size"]])
 
-    printed, _ = online(work, repo, "--since", "v1.0.0", "--branch", "feature", fetch_labels={"area: web"})
+    printed, _ = online(work, repo, "--since", "v1.0.0", "--branch", "feature", fetch_labels={"area: web", "area: size"})
     expect("the script names the labels of the settings that GitHub does not have",
            [line for line in printed.splitlines() if line.startswith("NOTE:")],
            ["NOTE: the settings name labels that dbunit/core does not have, so no issue misses them: area: other"])

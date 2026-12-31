@@ -2,14 +2,14 @@ import subprocess, sys, re
 # usage: flatdiff.py <repo> <from> <to> <outprefix> <pathspec...>
 repo, a, b, out = sys.argv[1:5]
 paths = sys.argv[5:]
-raw = subprocess.run(["git", "-C", repo, "diff", "-U0", "-M40%", a, b, "--"] + paths,
+raw = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "diff", "-U0", "-M40%", a, b, "--"] + paths,
                      capture_output=True).stdout.decode("utf-8", "replace")
 added, removed = [], []
 path = None
 newl = oldl = 0
 for line in raw.splitlines():
     if line.startswith("+++ "):
-        path = line[6:] if line.startswith("+++ b/") else None
+        path = line[6:].removesuffix("\t") if line.startswith("+++ b/") else None
         continue
     if line.startswith("--- "):
         continue

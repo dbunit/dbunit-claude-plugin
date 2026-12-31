@@ -4,8 +4,9 @@ a commit that follows them all.
 usage: test_check_rules.py <empty work dir>
 
 It builds a throwaway git repository in <work dir> with a good and a bad branch, one with the
-sources in a module, one with renamed classes, and one with paths that are not ASCII, runs check_rules.py on each and prints what is missing or unexpected. Exit 0 means every rule
-behaved. Run it after every change to check_rules.py, and give a new rule a bad and a good case.
+sources in a module, one with renamed classes, one with paths that are not ASCII, and one with
+paths that have a space, runs check_rules.py on each and prints what is missing or unexpected.
+Exit 0 means every rule behaved. Run it after every change to check_rules.py, and give a new rule a bad and a good case.
 """
 import json
 import os
@@ -415,12 +416,30 @@ commit("fix: Change a class with its test\n\n* Change both.")
 w("docs/größe.txt", "one\r\ntwo\r\n")
 w("src/site/asciidoc/größe.adoc", "link:/root.html[x]\n")
 commit("docs: Describe the size\n\n* Describe it.")
-subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, non_ascii_base, "HEAD", "--json", os.path.join(root, "non-ascii.json")], capture_output=True)
-with open(os.path.join(root, "non-ascii.json"), encoding="utf-8") as f:
-    non_ascii = {rule: [re.sub("^[0-9a-f]{9} ", "", hit["where"]) for hit in found] for rule, found in json.load(f)["hits"].items()}
+def places(start, name):
+    """Maps each rule that fires on the commits after the start to the places it names, without the hash of a commit."""
+    out = os.path.join(root, f"{name}.json")
+    subprocess.run([sys.executable, "-I", "-X", "utf8", checker, repo, start, "HEAD", "--json", out], capture_output=True)
+    with open(out, encoding="utf-8") as f:
+        return {rule: [re.sub("^[0-9a-f]{9} ", "", hit["where"]) for hit in found] for rule, found in json.load(f)["hits"].items()}
+non_ascii = places(non_ascii_base, "non-ascii")
 expected_non_ascii = {"util-helper-name": [MAIN + "ö/LoaderUtils.java"], "final-class": [MAIN + "ö/Rows.java:3"],
                       "javadoc-missing": [MAIN + "ö/Rows.java:3"], "no-test-change": ["fix: Change a class without its test"],
                       "eol-crlf-blob": ["docs/größe.txt"], "site-root-link": ["src/site/asciidoc/größe.adoc:1"]}
+# ---- paths that have a space, after which Git writes a tab in a diff
+g("checkout", "-q", "-B", "space", base)
+w("release notes/changes.xml", CX % (ACT % ("1", "Old one.")))
+commit("docs: Add another changelog\n\n* Add it.")
+space_base = g("rev-parse", "HEAD").strip()
+w("release notes/changes.xml", CX % (ACT % ("1", "Old one.") + ACT % ("2", "New two.")))
+w(MAIN + "my rows/Rows.java", "package a;\n\npublic final class Rows\n{\n}\n")
+w("src/site/asciidoc/two words.adoc", "link:/root.html[x]\n")
+commit("docs: Describe the rows\n\n* Describe them.")
+w(".claude/repository.json", '{"changelog": "release notes/changes.xml"}')
+space = places(space_base, "space")
+shutil.rmtree(os.path.join(repo, ".claude"))
+expected_space = {"final-class": [MAIN + "my rows/Rows.java:3"], "javadoc-missing": [MAIN + "my rows/Rows.java:3"],
+                  "site-root-link": ["src/site/asciidoc/two words.adoc:1"], "changes-xml-without-refs": ["docs: Describe the rows"]}
 # ---- a CLAUDE.md that lists no types, and names its scopes without backticks
 g("checkout", "-q", "-B", "unlisted", base)
 w("CLAUDE.md", "- Commit Messages:\n  - **Scopes:** arch, pom, and more\n")
@@ -549,6 +568,8 @@ if renamed != expected_renamed:
     problems.append(f"fired on the renamed classes: {renamed}, expected {expected_renamed}")
 if non_ascii != expected_non_ascii:
     problems.append(f"fired on the paths that are not ASCII: {non_ascii}, expected {expected_non_ascii}")
+if space != expected_space:
+    problems.append(f"fired on the paths that have a space: {space}, expected {expected_space}")
 if module != expected_module:
     problems.append(f"fired in a module: {module}, expected {expected_module}")
 if bad.get("util-helper-name") != 2:

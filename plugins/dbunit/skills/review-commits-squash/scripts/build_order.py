@@ -50,7 +50,7 @@ if len(sys.argv) > 5:
 
 
 def git(*a, env=None, inp=None):
-    r = subprocess.run(["git", "-C", clone, *a], capture_output=True, env=env, input=inp)
+    r = subprocess.run(["git", "-C", clone, "-c", "core.quotePath=false", *a], capture_output=True, env=env, input=inp)
     if r.returncode not in (0, 1):
         raise SystemExit(f"git {a} failed: {r.stderr.decode()}")
     return r

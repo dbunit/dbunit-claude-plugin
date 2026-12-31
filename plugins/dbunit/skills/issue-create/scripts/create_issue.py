@@ -87,7 +87,7 @@ def check_body(body, issue_type, repo, problems, notes):
     prose = strip_code(body)
     for name in sorted(set(re.findall(r"(?<![\w.@/])@([A-Za-z][\w-]*)", prose))):
         problems.append(f"bare @{name} outside backticks notifies a GitHub user; put it in backticks")
-    tracked = run(["git", "-C", repo, "ls-files"]).splitlines()
+    tracked = run(["git", "-C", repo, "-c", "core.quotePath=false", "ls-files"]).splitlines()
     names = {os.path.basename(p) for p in tracked}
     for path in sorted(set(re.findall(r"[\w./-]+\.(?:java|adoc|xml|md|py|sh|yml|yaml|json|properties)\b", body))):
         if path.startswith(("http", "www.")) or "://" in path:

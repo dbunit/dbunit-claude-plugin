@@ -142,7 +142,7 @@ Do the review in this session. Start one of this plugin's read-only helper agent
 * `dbunit:grep` finds every use of a name, and its near misses;
 * `dbunit:docs` quotes the official API reference for a named version.
 
-They have no shell, so give them a `git archive` snapshot and their inputs as files: `git diff --name-status` of the range, the `scripts/flatdiff.py` lists, and the questions. Start them in the background, then probe while they work.
+They have no shell, so give them a `git archive` snapshot and their inputs as files: `git -c core.quotePath=false diff --name-status` of the range, the `scripts/flatdiff.py` lists, and the questions. Start them in the background, then probe while they work.
 
 Keep each to two or three narrow questions; a long list makes them slow. Ask `dbunit:grep` for fragment families, not only exact names: its near-miss section is where stale wording turns up. Ask `dbunit:docs` to compare docs sentences with the code's behavior; that is where it finds real errors.
 

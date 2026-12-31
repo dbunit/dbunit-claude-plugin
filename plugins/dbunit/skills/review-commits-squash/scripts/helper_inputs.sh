@@ -19,6 +19,6 @@ for s in $(git -C "$repo" rev-list --reverse "$base..$head"); do
   n=$((n+1))
   git -C "$repo" log -1 --format="$n%x09%h%x09%an%x09%ad%x09%s" --date=short "$s" >> "$dir/commits.txt"
   { echo "=== $n $s"; git -C "$repo" log -1 --format=%B "$s"; } >> "$dir/messages.txt"
-  { echo "=== $n $s $(git -C "$repo" log -1 --format=%s "$s")"; git -C "$repo" show --name-status --format= -M "$s"; } >> "$dir/name-status.txt"
+  { echo "=== $n $s $(git -C "$repo" log -1 --format=%s "$s")"; git -C "$repo" -c core.quotePath=false show --name-status --format= -M "$s"; } >> "$dir/name-status.txt"
 done
 echo "$n commits; snapshot of $(git -C "$repo" rev-parse --short "$head") in $dir/snap"
