@@ -34,12 +34,9 @@ The script prints:
 Read the `NOTE` line when there is one. A build workflow can ignore pushes that change only some files, such as docs, so the newest commit may have no run of its own. The script then shows the newest run of the branch, and the note says what differs between the two commits:
 * only files that the workflow ignores, such as docs: the run tested the same code, so it counts for the newest commit too;
 * code: the run tested other code, such as before a commit or a rewrite that is not pushed, so do not rely on it;
-* a `paths-ignore` with a pattern that the script could not read: list the files that differ (`git diff --name-only --no-renames <run sha> <newest sha>`). The run tested the same code only when the workflow ignores each of them at both commits;
-* a commit that the checkout lacks: fetch it when GitHub has it, then compare the trees of the two commits that the note names (`git diff --name-only --no-renames <run sha> <newest sha>`). The checkout can be on another branch, so do not compare with `HEAD`.
+* a `paths-ignore` with a pattern that the script could not read: list the files that differ (`git diff --name-only --no-renames <run sha> <newest sha>`). The run tested the same code only when the workflow ignores each of them at both commits.
 
-When the note says that GitHub did not say whether it has the commit, run the script again, as one of its reasons can then drop out.
-
-With `--branch`, the note can also say that the repository has no such branch. When someone deleted it, the run is its last one. When a fork has it, pass `--pr <n>` instead, which takes the newest commit of the pull request. When the note says that the script could not read the newest commit, run the script again. When it still says so, do not rely on the run for the state of the branch, as a newer commit can lack a run.
+With `--branch`, the note can also say that the repository has no such branch. When someone deleted it, the run is its last one. When a fork has it, pass `--pr <n>` instead, which takes the newest commit of the pull request.
 
 When the run it shows was cancelled, no complete run tested the code. Where the workflow can start by hand, offer that, and run `gh workflow run <workflow> --ref <branch> -R <repo>` only when the user asks. Elsewhere, offer to re-run the cancelled run (`gh run rerun <id> -R <repo>`).
 
