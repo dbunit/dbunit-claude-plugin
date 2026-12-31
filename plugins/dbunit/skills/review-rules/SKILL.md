@@ -30,7 +30,7 @@ It leaves out the rules of the repository's `skipRules` setting, and names them 
 
 Add `--strict` for a merge check: leftover `fixup!`, `amend!` and `squash!` commits are then ERROR, not NOTE. It exits 1 when there is an ERROR.
 
-It checks commit messages commit by commit, and file content on the lines the range adds, so older code does not drown the signal. When the range takes the pom to a release version, it also checks that the build timestamp changed. The diff ignores a CR at the end of a line, so a file committed with CRLF line endings shows only its real changes; the `eol-crlf-blob` rule still reports it when git would not leave the blob as it is (see the checklist).
+It checks commit messages commit by commit, file content on the lines the range adds, and the names of the classes that the range adds or renames, so older code does not drown the signal. A class that only moves to another folder keeps its name, so the script does not check that name. When the range takes the pom to a release version, it also checks that the build timestamp changed. The diff ignores a CR at the end of a line, so a file committed with CRLF line endings shows only its real changes; the `eol-crlf-blob` rule still reports it when git would not leave the blob as it is (see the checklist).
 
 After a change to `check_rules.py`, run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/test_check_rules.py" <empty work dir>`. It must print that every rule behaves. A new rule needs a breaking case and a passing case in it.
 
