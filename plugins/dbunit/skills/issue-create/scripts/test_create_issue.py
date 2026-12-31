@@ -81,7 +81,7 @@ def create_repository(work, name="repo", released=True):
     os.makedirs(repo)
     git(repo, "init", "-q", "-b", "main")
     for key, value in (("user.name", "Test"), ("user.email", "test@example.org"), ("core.autocrlf", "false"),
-                       ("commit.gpgsign", "false"), ("tag.gpgsign", "false")):
+                       ("commit.gpgsign", "false"), ("tag.gpgsign", "false"), ("core.quotePath", "true")):
         git(repo, "config", key, value)
     for name in ("Old.java", "New.java"):
         write(os.path.join(repo, name), "class A {\n}\n")
@@ -242,7 +242,10 @@ def main(work):
     expect("the script does not list an issue about something else", "Document the writer" in printed, False)
 
     write(os.path.join(repo, "src", "changes", "changes.xml"), '<action issue="8" type="fix">REUSE ME</action>\n')
-    _, printed, _ = attempt(*bug, *released, body=BUG + "See Gone.java.\n")
+    write(os.path.join(repo, "Größe.java"), "class B {\n}\n")
+    git(repo, "add", "Größe.java")
+    git(repo, "commit", "-q", "-m", "feat: Add a class")
+    _, printed, _ = attempt(*bug, *released, body=BUG + "See Gone.java and Größe.java.\n")
     expect("the script names a reserved issue number", "changes.xml reserves issue 8" in printed, True)
     write(os.path.join(repo, "docs", "changes.xml"), '<action issue="9" type="fix">REUSE ME</action>\n')
     settings = os.path.join(repo, ".claude", "repository.json")
@@ -255,7 +258,7 @@ def main(work):
            ["which the changelog setting names" in text for text in (missing, named)], [True, False])
     os.remove(settings)
     expect("the script names a file that is not committed", "'Gone.java' is not a committed file" in printed, True)
-    expect("the script does not name a committed file", "'Old.java' is not" in printed, False)
+    expect("the script does not name a committed file, whatever its name", [name for name in ("Old", "Größe") if f"'{name}.java' is not" in printed], [])
 
     print("every case behaves")
 

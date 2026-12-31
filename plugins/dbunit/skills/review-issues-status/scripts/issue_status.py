@@ -109,7 +109,7 @@ WORKING = ("In progress", "In review")
 
 
 def git(repo, *args, check=True):
-    result = subprocess.run(["git", "-C", repo, *args], capture_output=True,
+    result = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", *args], capture_output=True,
                             text=True, encoding="utf-8", errors="replace")
     if check and result.returncode != 0:
         sys.exit(f"git {' '.join(args)} failed: {result.stderr.strip()}")

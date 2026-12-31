@@ -25,7 +25,7 @@ CX = changelog(REPO)
 
 
 def git(*a):
-    return subprocess.run(["git", "-C", REPO, *a], capture_output=True, text=True,
+    return subprocess.run(["git", "-C", REPO, "-c", "core.quotePath=false", *a], capture_output=True, text=True,
                           encoding="utf-8", errors="replace").stdout
 
 
@@ -49,7 +49,7 @@ for i, s in enumerate(shas):
     ranges = defaultdict(list)
     for line in git("diff", "-U0", "--no-renames", f"{s}^", s).splitlines():
         if line.startswith("--- "):
-            p = line[4:]
+            p = line[4:].removesuffix("\t")
             cur = None if p == "/dev/null" else p[2:]
         elif line.startswith("@@") and cur:
             m = hunk.match(line)

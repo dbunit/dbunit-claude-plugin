@@ -1,4 +1,5 @@
-"""Checks the changed list of build_order.py on throwaway repositories, after a split, and the changelog of the replays.
+"""Checks the changed list of build_order.py on throwaway repositories, after a split, the changelog of the replays,
+the links of blame_deps.py, and the names that helper_inputs.sh lists.
 
 usage: test_build_order.py <empty work dir>
 
@@ -69,6 +70,7 @@ def branch(work, name, commits, settings=None):
     os.makedirs(repo)
     git(repo, "init", "-q")
     git(repo, "config", "core.autocrlf", "false")
+    git(repo, "config", "core.quotePath", "true")
     base = commit(repo, "base", {"x.txt": "x0\n", "w.txt": "w0\n"}, 1_700_000_000)
     for i, (message, files) in enumerate(commits, 1):
         commit(repo, message, files, 1_700_000_000 + i * 10_000)
@@ -82,6 +84,7 @@ def branch(work, name, commits, settings=None):
     # build_order.py commits in the clone as whoever runs it, and a CI runner has no git identity.
     git(clone, "config", "user.name", "Jeff Jensen")
     git(clone, "config", "user.email", "jeff@example.org")
+    git(clone, "config", "core.quotePath", "true")
     return repo, clone
 
 
@@ -141,35 +144,60 @@ def broken_settings(work):
     check("the corrected settings: the same command makes the clone", done.returncode == 0, done.stderr)
 
 
-def changelog(work):
+def changelog(work, folder, news):
     """Commits that reword the same line of the changelog conflict only there, and the build merges their words."""
     line = "# News\n\n* The %s now skips each empty line and each comment, and names the %s.\n"
-    commits = [("one", {"x.txt": "x1\n", "NEWS.md": line % ("reader", "file")}),
-               ("two", {"y.txt": "y2\n", "NEWS.md": line % ("parser", "file")}),
-               ("three", {"z.txt": "z3\n", "NEWS.md": line % ("parser", "row")})]
-    repo, clone = branch(work, "news", commits, {"changelog": "NEWS.md"})
+    commits = [("one", {"x.txt": "x1\n", news: line % ("reader", "file")}),
+               ("two", {"y.txt": "y2\n", news: line % ("parser", "file")}),
+               ("three", {"z.txt": "z3\n", news: line % ("parser", "row")})]
+    repo, clone = branch(work, folder, commits, {"changelog": news})
     write(work, "plan.txt", "G: 1 3\n")
     printed = script("replay_group.py", clone, "plan.txt", cwd=work)
-    check("the changelog of the settings: its conflict is none of the group",
+    check(f"the changelog {news} of the settings: its conflict is none of the group",
           "clean, changelog-only conflicts=" in printed and "equals original=True" in printed, printed)
     printed = script("replay_all.py", clone, "plan.txt", "land.txt", cwd=work)
-    check("the changelog of the settings: nor of all groups", "final tree equals tip (changelog from tip) = True" in printed, printed)
-    printed, _, built = build(work, clone, "news-built", "G: 1 3 @by=1\n2\n")
-    check("the changelog of the settings: the build merges it", "changelog word-merged" in printed, printed)
-    entries = [git(clone, "show", f"{sha}:NEWS.md") + "\n" for sha in built]
-    check("the changelog of the settings: each commit has its own words", entries == [line % ("reader", "row"), line % ("parser", "row")], str(entries))
+    check(f"the changelog {news} of the settings: nor of all groups", "final tree equals tip (changelog from tip) = True" in printed, printed)
+    printed, _, built = build(work, clone, f"{folder}-built", "G: 1 3 @by=1\n2\n")
+    check(f"the changelog {news} of the settings: the build merges it", "changelog word-merged" in printed, printed)
+    entries = [git(clone, "show", f"{sha}:{news}") + "\n" for sha in built]
+    check(f"the changelog {news} of the settings: each commit has its own words", entries == [line % ("reader", "row"), line % ("parser", "row")], str(entries))
     script("blame_deps.py", repo, git(clone, "rev-parse", "base"), "HEAD", os.path.join(work, "blame.json"), cwd=work)
     with open(os.path.join(work, "blame.json"), encoding="utf-8") as stream:
         blame = json.load(stream)
     last = blame["commits"][blame["order"][2]]
-    check("the changelog of the settings: its lines link no commits", last["cx"] and not last["deps"], str(last))
+    check(f"the changelog {news} of the settings: its lines link no commits", last["cx"] and not last["deps"], str(last))
     write(work, "groups.txt", "G: 1 3\n")
     printed = script("check_groups.py", "blame.json", "groups.txt", cwd=work)
-    check("the changelog of the settings: nor is it a file in common", "early=OK" in printed and "same files" not in printed, printed)
+    check(f"the changelog {news} of the settings: nor is it a file in common", "early=OK" in printed and "same files" not in printed, printed)
 
+
+def no_changelog(work):
+    """The replays need no changelog."""
+    write(work, "plan.txt", "G: 1 3\n")
     _, clone = branch(work, "no-news", [("one", {"x.txt": "x1\n"}), ("two", {"y.txt": "y2\n"}), ("three", {"z.txt": "z3\n"})])
     printed = script("replay_group.py", clone, "plan.txt", cwd=work) + script("replay_all.py", clone, "plan.txt", "land.txt", cwd=work)
     check("no changelog: the replays need none", "clean, " in printed and "= True" in printed, printed)
+
+
+def linked_files(work):
+    """A commit that changes the line of another one depends on it, whatever the name of the file, and the helper agents read that name."""
+    names = ("plain.txt", "größe.txt", "two words.txt")
+    commits = [("add", {name: "one\n" for name in names})] + [(f"change {name}", {name: "two\n"}) for name in names]
+    repo, clone = branch(work, "names", commits)
+    script("blame_deps.py", repo, git(clone, "rev-parse", "base"), "HEAD", os.path.join(work, "names.json"), cwd=work)
+    with open(os.path.join(work, "names.json"), encoding="utf-8") as stream:
+        blame = json.load(stream)
+    first, *others = blame["order"]
+    for name, sha in zip(names, others, strict=True):
+        found = blame["commits"][sha]
+        check(f"a change of {name}: its file and its link", (found["files"], found["deps"]) == ([name], {first[:9]: 1}), str(found))
+    helpers = os.path.join(work, "helpers")
+    done = run([git_bash(), os.path.join(HERE, "helper_inputs.sh").replace(os.sep, "/"), repo.replace(os.sep, "/"),
+                git(clone, "rev-parse", "base"), "HEAD", helpers.replace(os.sep, "/")], work)
+    check("the lists for the helper agents: the script writes them", done.returncode == 0, done.stderr)
+    with open(os.path.join(helpers, "name-status.txt"), encoding="utf-8") as stream:
+        listed = [line for line in stream.read().splitlines() if line.startswith("M\t")]
+    check("the lists for the helper agents: each name as the snapshot has it", listed == [f"M\t{name}" for name in names], str(listed))
 
 
 def changelog_entries(work):
@@ -212,7 +240,10 @@ def main():
     split_before_group(work)
     clone_without_orig(work)
     broken_settings(work)
-    changelog(work)
+    changelog(work, "news", "NEWS.md")
+    changelog(work, "news-not-ascii", "NÉWS.md")
+    no_changelog(work)
+    linked_files(work)
     changelog_entries(work)
 
 
