@@ -2,8 +2,8 @@
 
 usage: test_ci_summary.py <empty work dir>
 
-Prints "every case behaves" and exits 0, or names the failing case and exits 1. The runs are
-canned, so it needs no GitHub access.
+Prints "every case behaves" and exits 0, or names the failing case and exits 1. The runs are canned, and
+a bare repository takes the place of GitHub, so it needs no GitHub access.
 """
 import contextlib
 import io
@@ -62,6 +62,15 @@ def find(repo, runs, sha):
     return [run["id"] for run in picked], note or ""
 
 
+def stop_of(function, *args):
+    """Returns the message with which the function stops the script, or None when it does not."""
+    try:
+        function(*args)
+    except SystemExit as stop:
+        return str(stop)
+    return None
+
+
 def find_branch(repo, runs, head, error=None):
     """Returns the ids of the runs picked for the branch alone, and the note. An error is the answer in place of a head."""
 
@@ -107,14 +116,15 @@ def summarise(repo, work, run, job="compile-and-unit-test", conclusion="success"
     ci_summary.gh_json_lines = lambda *args: [{"id": 1, "name": job, "status": "completed", "conclusion": conclusion}]
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        ci_summary.main([repo, "--run", str(run["id"]), "--out", os.path.join(work, "logs")])
+        ci_summary.main([repo, "--run", str(run["id"]), "--gh-repo", "o/r", "--out", os.path.join(work, "logs")])
     return printed.getvalue()
 
 
 def main(work):
-    repo = os.path.join(work, "repo")
+    repo, github = os.path.join(work, "repo"), os.path.join(work, "github.git")
     os.makedirs(repo)
     git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", f"url.{github}.insteadOf", "https://github.com/o/r.git")
     git(repo, "remote", "add", "origin", "https://github.com/dbunit/dbunit-extension.git")
     for key, value in (("user.name", "Jeff Jensen"), ("user.email", "jeff@example.org"),
                        ("core.autocrlf", "false"), ("commit.gpgsign", "false")):
@@ -133,6 +143,7 @@ def main(work):
     code = commit(repo, "src/main/java/A.java")
     docs = commit(repo, "src/site/site.xml", "README.md", "docs/designs/a.adoc")
     more = commit(repo, "src/main/java/B.java", "README.md")
+    git(work, "clone", "-q", "--bare", repo, github)
 
     skipped = run_of(2, code, "pull_request", "skipped")
     expect("the push run stands for the skipped pull request run",
@@ -169,6 +180,9 @@ def main(work):
     note = find_head(repo, [dict(run_of(1, code), head_branch="main")])
     expect("the newest commit of the checkout can lack a push", ": GitHub does not have the commit, so it is not pushed. " in note, True)
 
+    note = find(repo, [run_of(1, code, workflow="lint-workflows.yml")], docs)[1]
+    expect("for another workflow, the note only names the two commits", note,
+           f"No run of w.yml for {docs[:9]}. Showing the newest run of work, for {code[:9]}. Compare the two commits: the run did not check what changed between them.")
     note = find(repo, [run_of(1, more)], docs)[1]
     expect("a commit before the one with the run can have come with the same push",
            "another filter of it left the push out, or a newer commit came with the same push, which starts a run only for its newest commit. " in note, True)
@@ -176,27 +190,54 @@ def main(work):
     filters = "the workflow ignores pushes that change only some files (src/site/**, **/*.adoc, **/*.md), another filter of it left the push out, "
     skips = "its message has {}, so GitHub starts no run for a push of it. "
     together = "a newer commit came with the same push, which starts a run only for its newest commit."
-    late, unsure = filters + "the run did not start yet, or " + together, " GitHub did not say whether it has the commit, so any of these reasons is possible."
-    unknown = "gh: No commit found for SHA: x (HTTP 422)"
-    absent, message = "e" * 40, {f"repos/o/r/commits/{'e' * 40}": "Jeff Jensen\ndocs: Record an update"}
+    late = filters + "the run did not start yet, or " + together
+    unknown, absent = "gh: No commit found for SHA: x (HTTP 422)", "e" * 40
 
-    def compared(sha, answer):
-        return {f"repos/o/r/compare/{sha}...{code}": answer}
+    elsewhere = os.path.join(work, "elsewhere")
+    git(work, "clone", "-q", github, elsewhere)
+    git(elsewhere, "config", "core.autocrlf", "false")
+    as_bot = ("-c", "user.name=github-actions[bot]", "-c", "user.email=bot@example.org", "-c", "commit.gpgsign=false")
+    git(elsewhere, "reset", "-q", "--hard", code)
 
-    for case, answers, error, reason in (
-            ("when GitHub has the commit in the history of that of the run", message | compared(absent, "ahead"), "", filters + "or " + together),
-            ("when GitHub has it the other way round", message | compared(absent, "behind"), "", late),
-            ("from before a rewrite of the branch", message | compared(absent, "diverged"), "", late),
-            ("without a common ancestor", message, "gh: No common ancestor between x and y. (HTTP 404)", late),
-            ("when it is the newest of the branch", message | {"repos/o/r/commits/heads/work": absent}, "", filters + "or the run did not start yet."),
-            ("that GitHub does not have", {}, unknown, "GitHub does not have the commit, so it is not pushed."),
-            ("when GitHub gives only its message", message, "gh: Server Error (HTTP 502)", late),
-            ("when GitHub does not answer", {}, "gh: Server Error (HTTP 502)",
-             filters + "the run did not start yet, the commit is not pushed, or " + together + unsure)):
-        expect(f"the note gives the reasons that fit a commit that is not in the checkout, {case}",
-               find_sha(repo, [run_of(1, code)], absent, answers, error), f"No run for {absent[:9]}: {reason}")
-    expect("GitHub also compares a commit of the checkout with one that only GitHub has",
-           find_sha(repo, [run_of(1, absent)], docs, {f"repos/o/r/compare/{docs}...{absent}": "ahead"}), f"No run for {docs[:9]}: {filters}or {together}")
+    def push(message, tip="HEAD"):
+        """Pushes a commit from elsewhere, so that only GitHub has it."""
+        git(elsewhere, "reset", "-q", "--hard", tip)
+        with open(os.path.join(elsewhere, "README.md"), "a", encoding="utf-8", newline="\n") as stream:
+            stream.write(message + "\n")
+        git(elsewhere, "add", "-A")
+        git(elsewhere, *as_bot, "commit", "-q", "-m", message)
+        sha = git(elsewhere, "rev-parse", "HEAD")
+        git(elsewhere, "push", "-q", "origin", f"{sha}:refs/heads/{sha}")
+        return sha
+
+    older, newer = push("docs: Change a word"), push("docs: Change another word")
+    rewritten, skipping = push("docs: Change both words", code), push("docs: Record an update [skip ci]")
+    expect("the checkout lacks the commits from elsewhere",
+           [sha for sha in (older, newer, rewritten, skipping) if subprocess.run(["git", "-C", repo, "cat-file", "-e", sha], capture_output=True).returncode == 0], [])
+    bot = "another workflow pushed it with a token that starts no run, "
+    for case, sha, ran, newest, reason in (
+            ("in the history of that of the run", older, newer, newer, filters + bot + "or " + together),
+            ("after that of the run", newer, older, rewritten, filters + bot + "the run did not start yet, or " + together),
+            ("from before a rewrite of the branch", newer, rewritten, rewritten, filters + bot + "the run did not start yet, or " + together),
+            ("that is the newest of the branch", rewritten, newer, rewritten, filters + bot + "or the run did not start yet."),
+            ("whose message skips the run", skipping, newer, skipping, skips.format("[skip ci]").strip())):
+        answers = {f"repos/o/r/commits/{sha}": sha, "repos/o/r/commits/heads/work": newest}
+        expect(f"the note gives the reasons that fit a commit that only GitHub has, {case}",
+               find_sha(repo, [run_of(1, ran)], sha, answers), f"No run for {sha[:9]}: {reason}")
+        expect(f"it fetched both commits, so it can compare them, for a commit {case}",
+               ci_summary.coverage(repo, ran, sha, "build-any-branch.yml").startswith("Only files that the workflow ignores differ"), True)
+    expect("a commit that GitHub does not have is not pushed", find_sha(repo, [run_of(1, code)], docs, {}, unknown),
+           f"No run for {docs[:9]}: GitHub does not have the commit, so it is not pushed.")
+    expect("when GitHub does not answer, the script stops", stop_of(find_sha, repo, [run_of(1, code)], docs, {}),
+           f"could not read {docs} of o/r: gh: Server Error (HTTP 502)")
+    blob = git(repo, "rev-parse", f"{docs}:README.md")
+    names = subprocess.run(["git", "-C", repo, "mktree", "-z"], input=b"100644 blob " + blob.encode() + b"\tGr\xf6\xdfe.java\0", capture_output=True).stdout.decode().strip()
+    latin = git(repo, "commit-tree", names, "-m", "feat: Add a name that is not UTF-8")
+    expect("a name that is not UTF-8 does not stop the script", "the run did not test" in ci_summary.coverage(repo, docs, latin, "build-any-branch.yml"), True)
+    said = stop_of(ci_summary.coverage, repo, absent, docs, "build-any-branch.yml") or ""
+    expect("two commits that Git cannot compare do not count as the same code", said.startswith(f"could not compare {absent[:9]} with {docs[:9]}: "), True)
+    said = stop_of(find, repo, [run_of(1, absent)], docs) or ""
+    expect("so it does when it cannot fetch the commit of the run", said.startswith(f"could not fetch {absent} and {docs} of o/r: "), True)
 
     def by_short_name(name):
         """Returns the ids of the runs picked for the first seven characters of a commit, and the note, or what the script says when it stops."""
@@ -217,10 +258,10 @@ def main(work):
     expect("the short name of a commit that only GitHub has finds its run, not the newest of the branch", by_short_name(absent), ([1], None))
     expect("so does that of a commit of the checkout", by_short_name(docs), ([2], None))
     expect("a short name that neither the checkout nor GitHub has stops the script", by_short_name("0" * 40),
-           f"could not find the commit 0000000 in the checkout or on GitHub: {unknown}")
+           "could not find the commit 0000000 in the checkout or on GitHub")
     before = git(repo, "commit-tree", f"{docs}^{{tree}}", "-p", code, "-m", "docs: Say it in another way")
     for case, sha, ran in (("from before a rewrite", before, more), ("after that of the run", docs, code)):
-        for has, answers, error, reason in (("has", {f"repos/o/r/commits/{sha}": "Jeff Jensen\ndocs: Change"}, "gh: Not Found (HTTP 404)", late),
+        for has, answers, error, reason in (("has", {f"repos/o/r/commits/{sha}": sha, "repos/o/r/commits/heads/work": absent}, "", late),
                                             ("does not have", {}, unknown, "GitHub does not have the commit, so it is not pushed.")):
             expect(f"the note gives the reasons that fit a commit of the checkout, {case}, that GitHub {has}",
                    find_sha(repo, [run_of(1, ran)], sha, answers, error), f"No run for {sha[:9]}: {reason}")
@@ -239,10 +280,8 @@ def main(work):
     gone = find_branch(repo, [run_of(1, code)], None, "gh: No commit found for SHA: heads/work (HTTP 422)")
     expect("a branch that the repository does not have shows its newest run, and says so", gone,
            ([1], f"o/r has no branch work: someone deleted it, or a fork has it. Showing the newest run of work, for {code[:9]}."))
-    unread = find_branch(repo, [run_of(1, code)], None, "gh: Server Error (HTTP 502)")
-    expect("a branch whose newest commit the script could not read is not called gone", unread,
-           ([1], "Could not read the newest commit of work on GitHub, so newer commits can lack a run. "
-                 f"Showing the newest run of work, for {code[:9]}."))
+    expect("a branch whose newest commit the script could not read is not called gone",
+           stop_of(find_branch, repo, [run_of(1, code)], None, "gh: Server Error (HTTP 502)"), "could not read heads/work of o/r: gh: Server Error (HTTP 502)")
 
     asked = []
     ci_summary.gh = lambda *args: asked.append(args[1]) or code + "\n"
@@ -250,24 +289,6 @@ def main(work):
     ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml", "branch": "fix/a#b"}, repo)
     expect("a # in the name of a branch does not cut off the URL", [path for path in asked if "head_sha" not in path],
            ["repos/o/r/commits/heads/fix/a%23b", "repos/o/r/actions/workflows/w.yml/runs?branch=fix/a%23b&per_page=20"])
-
-    _, note = find(repo, [run_of(1, "0" * 40)], docs)
-    expect("the note says when a commit is not in the checkout", "lacks one of the two commits" in note, True)
-    newest = "f" * 40
-    answers = {"repos/o/r/commits/heads/work": newest, f"repos/o/r/commits/{newest}": "github-actions[bot]\ndocs: Record an update [skip ci]\n"}
-
-    def gh(*args):
-        if args[1] not in answers:
-            raise RuntimeError("gh: Server Error (HTTP 502)")
-        return answers[args[1]]
-
-    for case, reason in (("takes the message of a commit that is not in the checkout from GitHub", skips.format("[skip ci]")),
-                         ("gives the general reasons when GitHub does not give the message", filters + "or the run did not start yet. ")):
-        find(repo, [run_of(1, code)], "")
-        ci_summary.gh = gh
-        _, note = ci_summary.find_runs({"gh_repo": "o/r", "workflow": "w.yml", "branch": "work"}, repo)
-        expect(f"the note {case}", note.split("Showing")[0], f"No run for {newest[:9]}: {reason}")
-        answers.pop(f"repos/o/r/commits/{newest}", None)
 
     ids, note = find(repo, [run_of(1, code, "workflow_dispatch", workflow="check-site.yml")], docs)
     expect("another workflow falls back to the newest run of the branch too", ids, [1])
@@ -283,6 +304,8 @@ def main(work):
     expect("it names the branch too, which finds the run before a last push of only docs",
            f"--sha {docs[:9]} --branch work" in printed, True)
     expect("a run that lacks a profile's job is told", "MISSING" in summarise(repo, work, run_of(1, code)), True)
+    expect("also when only GitHub has the commit of the run, which has the list of the profiles",
+           "MISSING" in summarise(repo, work, run_of(1, push("docs: Change a last word"))), True)
     printed = summarise(repo, work, run_of(1, code, "pull_request", "action_required"))
     expect("a run that waits for an approval ran no job", "NOT RUN" in printed and "approves" in printed, True)
     expect("and misses no profile", "MISSING" in printed, False)
@@ -516,7 +539,7 @@ def main(work):
         if "annotations" in path else [{"id": 1, "name": "build", "status": "completed", "conclusion": "cancelled"}]
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        ci_summary.main([repo, "--run", "1", "--out", os.path.join(work, "logs")])
+        ci_summary.main([repo, "--run", "1", "--gh-repo", "o/r", "--out", os.path.join(work, "logs")])
     expect("a job that no machine took is not a cancelled one", "cause: runner" in printed.getvalue(), True)
 
     print("every case behaves")

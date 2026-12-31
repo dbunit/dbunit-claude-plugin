@@ -12,6 +12,7 @@ pull request run of a branch of the repository, as the push run built the branch
 has no other run, as when the workflow ignores pushes that change only docs, it falls back to the
 newest run of the branch and says whether that run tested the same code, by the paths-ignore patterns
 that the workflow has at both commits. For a workflow other than the build, it only names the two commits.
+It fetches the commits of the runs from GitHub first.
 
 It prints one line per job, the cause of each failed job with the failing tests and the evidence
 lines, and the Oracle license high water mark, which shows a connection leak in the ITs even on a
@@ -28,7 +29,7 @@ import tempfile
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import build_workflow, github_repo  # noqa: E402
+from dbunit_repository import build_workflow, fetch_from, github_repo  # noqa: E402
 
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
@@ -108,10 +109,9 @@ def below(text, key):
 
 def ignored_paths(repo, workflow, sha):
     """Returns the paths-ignore patterns for pushes that a workflow has at a commit: a push that changes only such files
-    starts no run. For a commit that the checkout lacks, they are those of its HEAD. It gives None when the script
-    cannot read all of them, as a part of a pattern can cover more files than the pattern does."""
-    commit = git(repo, "rev-parse", "--verify", "-q", sha + "^{commit}") or "HEAD"
-    text = re.sub(r"\r\n?", "\n", git(repo, "show", f"{commit}:.github/workflows/{workflow}")) + "\n"
+    starts no run. It gives None when the script cannot read all of them, as a part of a pattern can cover more files
+    than the pattern does."""
+    text = re.sub(r"\r\n?", "\n", git(repo, "show", f"{sha}:.github/workflows/{workflow}")) + "\n"
     text = re.sub(r"(?m)(?:^|(?<=[ \t]))#.*$", "", text)  # without the comments
     events = below(text, "on")
     push = below(events, "push")
@@ -161,13 +161,11 @@ def matches(pattern, path):
 def coverage(repo, run_sha, sha, workflow):
     """Returns a sentence that says whether the run of one commit tested the code of another. A file that differs does not
     matter only when the workflow ignores it at both commits, so a commit cannot excuse its own changes."""
-    diff = subprocess.run(["git", "-C", repo, "diff", "--name-only", "--no-renames", "-z", run_sha, sha],
-                          capture_output=True)
-    if diff.returncode != 0:
-        return ("The local checkout lacks one of the two commits: when GitHub has it, fetch it, and compare their "
-                "trees before trusting the run.")
+    diff = subprocess.run(["git", "-C", repo, "diff", "--name-only", "--no-renames", "-z", run_sha, sha], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if diff.returncode:
+        sys.exit(f"could not compare {run_sha[:9]} with {sha[:9]}: {diff.stderr.strip()}")
     filters = [ignored_paths(repo, workflow, commit) for commit in (run_sha, sha)]
-    verdicts = {p: [is_ignored(ignored, p) for ignored in filters] for p in diff.stdout.decode("utf-8", "replace").split("\0") if p}
+    verdicts = {p: [is_ignored(ignored, p) for ignored in filters] for p in diff.stdout.split("\0") if p}
     code = [p for p, verdict in verdicts.items() if False in verdict]
     unsure = [p for p, verdict in verdicts.items() if None in verdict]
     if not code and not unsure:
@@ -180,29 +178,18 @@ def coverage(repo, run_sha, sha, workflow):
     return f"{files} between the two, such as {code[0]}, so the run did not test {sha[:9]}."
 
 
-def github_message(gh_repo, sha):
-    """Returns the author and the message of a commit on GitHub, "" when GitHub does not have the commit, or None when GitHub did not say."""
+def on_github(gh_repo, name):
+    """Returns the full name of a commit on GitHub, or of the newest one of a branch for heads/<branch>. It is "" when GitHub does not have it."""
     try:
-        return gh("api", f"repos/{gh_repo}/commits/{sha}", "--jq", '.commit.author.name + "\n" + .commit.message').strip()
+        return gh("api", f"repos/{gh_repo}/commits/{quote(name)}", "--jq", ".sha").strip()
     except RuntimeError as error:
-        return "" if "No commit found" in str(error) else None
+        return "" if "No commit found" in str(error) else sys.exit(f"could not read {name} of {gh_repo}: {error}")
 
 
-def github_compare(gh_repo, sha, run_sha):
-    """Returns what the commit of a run is to another commit on GitHub, as the checkout can lack them: "ahead", "behind", or "diverged".
-    It is "" when GitHub did not compare them."""
-    try:
-        return gh("api", f"repos/{gh_repo}/compare/{sha}...{run_sha}", "--jq", ".status").strip()
-    except RuntimeError:
-        return ""
-
-
-def no_run_reason(gh_repo, repo, sha, run_sha, ignored, newest):
-    """Returns why the build can lack a run for the commit: the one reason that its message or GitHub gives, or all that are possible.
-    newest says that it is the newest commit of the branch on GitHub, so none came after it in its push."""
-    local = git(repo, "log", "-1", "--format=%an%n%B", sha)
-    remote = local if newest and local else github_message(gh_repo, sha)
-    author, _, message = (local or remote or "").partition("\n")
+def no_run_reason(repo, sha, run_sha, ignored, newest):
+    """Returns why the build can lack a run for a commit of GitHub: the one reason that its message gives, or all that are possible.
+    newest says that it is the newest commit of the branch, so none came after it in its push."""
+    author, _, message = git(repo, "log", "-1", "--format=%an%n%B", sha).partition("\n")
     skips = SKIPS_RUNS.search(message)
     if skips:
         return f"its message has {skips.group()}, so GitHub starts no run for a push of it"
@@ -210,36 +197,12 @@ def no_run_reason(gh_repo, repo, sha, run_sha, ignored, newest):
         if ignored else ["a filter of the workflow left the push out"]
     if author == "github-actions[bot]":
         reasons.append("another workflow pushed it with a token that starts no run")
-    if remote == "":
-        return "GitHub does not have the commit, so it is not pushed"
-    unsure = remote is None and not newest
-    base = git(repo, "merge-base", sha, run_sha)  # empty when the checkout lacks one of the two
-    newer = base == sha or not newest and base != run_sha and github_compare(gh_repo, sha, run_sha) == "ahead"
-    if not newer:  # else the run is for a newer commit, so that of this one would be there too
-        reasons += ["the run did not start yet"] + (["the commit is not pushed"] if unsure else [])
+    newer = git(repo, "merge-base", sha, run_sha) == sha  # The run is for a newer commit, so that of this one would be there too.
+    if not newer:
+        reasons.append("the run did not start yet")
     if newer or not newest:
         reasons.append("a newer commit came with the same push, which starts a run only for its newest commit")
-    return ", ".join(reasons[:-1]) + (", or " if len(reasons) > 2 else " or ") + reasons[-1] + (
-        ". GitHub did not say whether it has the commit, so any of these reasons is possible" if unsure and not newer else "")
-
-
-def branch_head(gh_repo, branch):
-    """Returns the newest commit of the branch, "" when the repository has no such branch, or None when GitHub did not say."""
-    try:
-        return gh("api", f"repos/{gh_repo}/commits/heads/{quote(branch)}", "--jq", ".sha").strip()
-    except RuntimeError as error:
-        return "" if "No commit found" in str(error) else None
-
-
-def full_sha(gh_repo, repo, name):
-    """Returns the full name of a commit, as GitHub finds no run for a short one: from the checkout, or from GitHub when the checkout lacks the commit."""
-    local = git(repo, "rev-parse", "--verify", "-q", name + "^{commit}")
-    if local:
-        return local
-    try:
-        return gh("api", f"repos/{gh_repo}/commits/{quote(name)}", "--jq", ".sha").strip()
-    except RuntimeError as error:
-        sys.exit(f"could not find the commit {name} in the checkout or on GitHub: {error}")
+    return ", ".join(reasons[:-1]) + (", or " if len(reasons) > 2 else " or ") + reasons[-1]
 
 
 def is_build(run, repo):
@@ -249,6 +212,21 @@ def is_build(run, repo):
     return name == build if build else name.startswith("build-any-branch")
 
 
+def fallback_note(opts, repo, sha, branch, run):
+    """Returns what the newest run of a branch says about a commit without a run, where the commit is "" when the branch is gone."""
+    run_sha, newest = run["head_sha"], f"Showing the newest run of {branch}, for {run['head_sha'][:9]}."
+    if not sha:
+        return f"{opts['gh_repo']} has no branch {branch}: someone deleted it, or a fork has it. {newest}"
+    if not is_build(run, repo):
+        return f"No run of {opts['workflow']} for {sha[:9]}. {newest} Compare the two commits: the run did not check what changed between them."
+    pushed = on_github(opts["gh_repo"], sha)
+    fetch_from(repo, opts["gh_repo"], run_sha, *([sha] if pushed else []))
+    workflow = os.path.basename(run["path"].split("@")[0])
+    last = bool(opts.get("pr")) or on_github(opts["gh_repo"], f"heads/{branch}") == sha
+    reason = no_run_reason(repo, sha, run_sha, ignored_paths(repo, workflow, sha), last) if pushed else "GitHub does not have the commit, so it is not pushed"
+    return f"No run for {sha[:9]}: {reason}. {newest} {coverage(repo, run_sha, sha, workflow)}"
+
+
 def find_runs(opts, repo):
     base = f"repos/{opts['gh_repo']}/actions/workflows/{opts['workflow']}/runs"
     fields = "{id, path, head_sha, head_branch, event, status, conclusion, created_at, html_url}"
@@ -256,18 +234,17 @@ def find_runs(opts, repo):
         run = json.loads(gh("api", f"repos/{opts['gh_repo']}/actions/runs/{opts['run']}"))
         return [run], None
     sha, branch = opts.get("sha"), opts.get("branch")
-    pushed = bool(opts.get("pr"))  # when GitHub itself names the commit
     if opts.get("pr"):
         pr = json.loads(gh("pr", "view", opts["pr"], "-R", opts["gh_repo"], "--json", "headRefOid,headRefName"))
         sha, branch = pr["headRefOid"], pr["headRefName"]
-    if not sha and not branch:
+    elif not sha and not branch:
         sha = git(repo, "rev-parse", "HEAD")
         branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
-    if branch and not sha:
-        sha = branch_head(opts["gh_repo"], branch)
-        pushed = bool(sha)
-    if sha and len(sha) < 40:
-        sha = full_sha(opts["gh_repo"], repo, sha)
+    elif not sha:
+        sha = on_github(opts["gh_repo"], f"heads/{branch}")
+    else:  # GitHub finds no run for a short name
+        sha = git(repo, "rev-parse", "--verify", "-q", sha + "^{commit}") or on_github(opts["gh_repo"], sha) \
+            or sys.exit(f"could not find the commit {sha} in the checkout or on GitHub")
     if sha:
         runs = without_skipped(gh_json_lines(f"{base}?head_sha={sha}&per_page=100", f".workflow_runs[] | {fields}"))
         if runs:
@@ -277,21 +254,7 @@ def find_runs(opts, repo):
         if runs:
             runs.sort(key=lambda r: r["created_at"], reverse=True)
             latest = [r for r in runs if r["head_sha"] == runs[0]["head_sha"]]
-            newest = f"Showing the newest run of {branch}, for {latest[0]['head_sha'][:9]}. "
-            lost = f"{opts['gh_repo']} has no branch {branch}: someone deleted it, or a fork has it. " if sha == "" else \
-                f"Could not read the newest commit of {branch} on GitHub, so newer commits can lack a run. "
-            note = lost + newest.strip()
-            if sha:
-                if is_build(latest[0], repo):
-                    workflow = os.path.basename(latest[0]["path"].split("@")[0])
-                    ignored = ignored_paths(repo, workflow, sha)
-                    last = pushed or branch_head(opts["gh_repo"], branch) == sha
-                    note = (f"No run for {sha[:9]}: {no_run_reason(opts['gh_repo'], repo, sha, latest[0]['head_sha'], ignored, last)}. " + newest
-                            + coverage(repo, latest[0]["head_sha"], sha, workflow))
-                else:
-                    note = (f"No run of {opts['workflow']} for {sha[:9]}. " + newest
-                            + "Compare the two commits: the run did not check what changed between them.")
-            return latest, note
+            return latest, fallback_note(opts, repo, sha, branch, latest[0])
     return [], f"No run found for {sha or branch}."
 
 
@@ -354,10 +317,7 @@ def high_water_mark(lines):
 
 
 def expected_profiles(repo, sha):
-    text = git(repo, "show", f"{sha}:database-profiles.txt") if sha else ""
-    if not text and os.path.exists(os.path.join(repo, "database-profiles.txt")):
-        with open(os.path.join(repo, "database-profiles.txt"), encoding="utf-8") as f:
-            text = f.read()
+    text = git(repo, "show", f"{sha}:database-profiles.txt")
     return [p.strip() for p in text.replace("\r", "").splitlines() if p.strip()]
 
 
@@ -381,6 +341,7 @@ def main(argv):
         print("NOTE: " + note)
     if not runs:
         return 1
+    fetch_from(repo, opts["gh_repo"], *{run["head_sha"] for run in runs})
     os.makedirs(opts["out"], exist_ok=True)
     summary = []
     for run in runs:
