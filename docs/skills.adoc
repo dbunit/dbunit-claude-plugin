@@ -108,7 +108,8 @@ stops at a release tag. It can leave another tag on an old commit, and then name
 Where it has other tags, such as a nightly, the scripts then go on without a release, and a note
 says so. From the first release tag on, this setting no longer counts, and the note says to take it
 out. Until then, `dbunit:issue-create` creates an issue without a milestone when the repository has
-none, open or closed.
+none, open or closed, and `dbunit:review-issues-status` counts all of the default branch as
+delivered. Without this setting, that skill stops in a repository without a release tag.
 
 `changelog`:: The path of the changelog. Without this setting, it is `src/changes/changes.xml`,
 as for the Maven Changes Plugin. A repository without a changelog needs no setting. The checks of
@@ -407,7 +408,8 @@ the differences. Also checks single issues when their commit lands on a branch.
 assignee of an issue whose commit lands.
 |A base release or a branch, and after the review, the rows to apply, by issue number or
 milestone.
-|The newest `X.Y.0` release as the base, and the current branch.
+|The newest `X.Y.0` release as the base, and the current branch. Without any release, and with
+`released` set to `false`, all of the default branch counts as delivered, without a milestone.
 |"check the issue status before the release"
 |===
 

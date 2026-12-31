@@ -51,7 +51,7 @@ def commit(repo, message, release=None, action=None, folder=""):
 
 def collect(repo, branch, *options, since="dbunit-3.5.0", main=("--main", "main")):
     out = os.path.join(os.path.dirname(repo), "out.json")
-    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, out, "--since", since,
+    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, out, *(("--since", since) if since else ()),
                 *main, "--branch", branch, "--offline", *options], repo)
     if done.returncode:
         sys.exit(f"issue_status.py failed on {branch}: {done.stderr or done.stdout}")
@@ -266,6 +266,91 @@ def check_default_branch(work):
            [state(issues, number) for number in (3, 4)], [("CLOSED", "1.1.0"), ("OPEN", "1.1.0")])
 
 
+def configure(repo, settings):
+    """Writes the settings of a repository, without a commit."""
+    path = os.path.join(repo, ".claude", "repository.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as stream:
+        stream.write(settings)
+
+
+def check_without_releases(work):
+    """Checks a product whose settings say that it has no release."""
+    repo = create(work, "unreleased")
+    commit(repo, "chore: Base", "1.0.0-SNAPSHOT", "6")
+    git(repo, "tag", "nightly")
+    commit(repo, "fix: Earlier on main\n\nRefs: 4")
+    commit(repo, "fix: On main\n\nRefs: 5")
+    git(repo, "switch", "-q", "-c", "feature")
+    commit(repo, "feat: On a branch\n\nRefs: 7")
+    commit(repo, "fix: Follow up\n\nRefs: 5")
+
+    def stops(settings):
+        configure(repo, settings)
+        done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, os.path.join(work, "stop.json"), "--main", "main", "--branch", "feature", "--offline"], repo)
+        return done.returncode, done.stderr
+
+    git(repo, "tag", "-d", "nightly")
+    code, error = stops("{}")
+    expect("without a release and the released setting, the script stops, and names the setting",
+           (code, "no x.y.0 release tag is an ancestor of main" in error, '"released": false' in error), (1, True, True))
+    git(repo, "tag", "nightly", "main")
+    expect("where the released setting is false, the script goes on", stops('{"released": false}')[0], 0)
+
+    printed, issues = collect(repo, "feature", since=None)
+    expect("an issue on main is delivered, one only on the branch is open, and neither needs a milestone",
+           [state(issues, number) for number in (5, 7)], [("CLOSED", None), ("OPEN", None)])
+    expect("the script says where the commits are", [(issues[number]["where"], issues[number]["alsoOnBranch"]) for number in (4, 5, 7)], [("main", False), ("main", True), ("branch", False)])
+    expect("the changes.xml of the coming release counts", issues[6]["changes"], ["1.0.0-SNAPSHOT@main", "1.0.0-SNAPSHOT@feature"])
+    expect("the script says that it expects no milestone", printed.splitlines()[0], "no release, as the released setting is false: a commit on main is delivered, and the script expects no milestone")
+    expect("the summary names no milestone", "milestone None" in printed, False)
+
+    def now(number, state, reason, milestone, issue_type):
+        return {"number": number, "kind": "issue", "id": "I", "url": "u", "title": "t", "state": state, "stateReason": reason, "milestone": milestone,
+                "assignees": ["jeffjensen"], "type": issue_type, "labels": [], "branches": ["feature"], "pullRequests": [], "projectItems": []}
+
+    def found(*answers):
+        _, result = online(work, repo, "--branch", "feature", "--issue", "5", "7", fetch_issues={answer["number"]: answer for answer in answers})
+        return [entry["problems"] for entry in result["issues"]], result["milestones"]
+
+    expect("an issue without a milestone and one with any milestone have no problem",
+           found(now(5, "CLOSED", "COMPLETED", None, "Bug"), now(7, "OPEN", None, "1.0.0", "Feature")), ([[], []], []))
+    expect("a wrong state is a problem, also for a closed issue with a milestone",
+           found(now(5, "OPEN", None, None, "Bug"), now(7, "CLOSED", "COMPLETED", "1.0.0", "Feature")),
+           ([["state OPEN, expected CLOSED"], ["state CLOSED, expected OPEN"]], []))
+    expect("a milestone that is no version is no earlier release",
+           found(now(5, "CLOSED", "NOT_PLANNED", "Backlog", "Bug"), now(7, "OPEN", None, None, "Feature"))[0], [["closed as NOT_PLANNED, expected COMPLETED"], []])
+    done = run([sys.executable, "-I", "-X", "utf8", SCRIPT, repo, os.path.join(work, "stop.json"), "--main", "main", "--since", "v1.0.0", "--offline"], repo)
+    expect("--since still needs a release tag", (done.returncode, "--since v1.0.0 is not a release tag" in done.stderr), (1, True))
+    printed, result = online(work, repo, "--branch", "feature", fetch_issues={5: now(5, "CLOSED", "COMPLETED", None, "Bug"), 7: now(7, "OPEN", None, None, "Feature")})
+    expect("the script looks for no milestone", (result["milestones"], "2 of 4 issues match" in printed), ([], True))
+
+    ready = create(work, "first-release")
+    commit(ready, "chore: Prepare the first release", "1.0.0", "6")
+    configure(ready, '{"released": false}')
+    _, issues = collect(ready, "main", since=None)
+    expect("the changes.xml of the first release counts without -SNAPSHOT too", {number: entry["changes"] for number, entry in issues.items()}, {6: ["1.0.0@main"]})
+
+    parser = create(work, "first-commit")
+    commit(parser, "feat: Add the parser\n\nRefs: 3", folder="src/parser/")
+    configure(parser, '{"released": false, "pathLabels": [["src/parser/", "area: parser"]]}')
+    _, issues = collect(parser, "main", since=None)
+    expect("the files of the first commit of the repository support a label", "area: parser" in issues[3]["labelsAllowed"], True)
+
+    trunk = create(work, "trunk")
+    git(trunk, "switch", "-q", "-c", "trunk")
+    commit(trunk, "chore: Base")
+    configure(trunk, '{"released": false, "changelog": "doc/changes.xml"}')
+    printed, _ = collect(trunk, "trunk", since=None, main=("--main", "trunk"))
+    expect("the messages name the default branch, and expect no milestone", printed.splitlines()[:2],
+           ["NOTE: trunk has no doc/changes.xml, which the changelog setting names, so the script knows no action of the branch",
+            "no release, as the released setting is false: a commit on trunk is delivered, and the script expects no milestone"])
+
+    git(repo, "tag", "v1.2.3", "main")
+    code, error = stops('{"released": false}')
+    expect("from the first release tag on, the released setting no longer counts", (code, "no x.y.0 release tag is an ancestor of main" in error), (1, True))
+
+
 def main(work):
     repo = build(work)
     check_changelog(work)
@@ -331,6 +416,7 @@ def main(work):
     check_other_paths(work)
     check_milestones_with_v(work)
     check_default_branch(work)
+    check_without_releases(work)
     print("every case behaves")
 
 
