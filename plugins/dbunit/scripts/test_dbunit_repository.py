@@ -2,7 +2,8 @@
 
 usage: test_dbunit_repository.py <empty work dir>
 
-Prints "every case behaves" and exits 0, or names the failing case and exits 1. It needs no GitHub access.
+Prints "every case behaves" and exits 0, or names the failing case and exits 1. It needs no GitHub access: a bare
+repository takes the place of GitHub.
 """
 import glob
 import itertools
@@ -206,10 +207,8 @@ def check_default_branch(work):
     git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     expect("without origin/main, it is main", repository.default_branch(repo), "main")
     git(repo, "branch", "-m", "main", "master")
-    commands = f"run git -C \"{repo}\" fetch origin '+refs/heads/*:refs/remotes/origin/*', and then git -C \"{repo}\" remote set-head origin --auto"
     for said in (message(repository.default_branch, repo) or "", base()):
-        expect("without any of them, the script stops and names the commands that set origin/HEAD", commands in said, True)
-        expect("and says what is missing", f"{repo} has no origin/main and no main, and origin/HEAD names no branch that it has" in said and "Add the origin remote" in said, True)
+        expect("without any of them, the script stops and says what is missing", f"{repo} has no origin/main and no main, and origin/HEAD names no branch that it has" in said and "Add the origin remote" in said, True)
 
 
 def check_facts_page(repo, settings, path):
@@ -230,6 +229,76 @@ def check_facts_page(repo, settings, path):
     expect("a page that is not there stops the script", stops(repository.facts_page, repo), True)
     for name in (path, os.path.join(repo, ".claude", "repository.md"), os.path.join(repo, "skills.adoc")):
         os.remove(name)
+
+
+def check_fetch(work):
+    """Brings a clone up to date that lacks everything that Git leaves out by default, and asks when it cannot."""
+    folder = os.path.join(work, "fetch")
+    github, maintainer, repo = (os.path.join(folder, name) for name in ("github.git", "maintainer", "repo"))
+    os.makedirs(maintainer)
+    git(folder, "init", "-q", "--bare", "-b", "main", github)
+    git(maintainer, "init", "-q", "-b", "main")
+    settings = (("user.name", "Jeff Jensen"), ("user.email", "jeff@example.org"), ("commit.gpgsign", "false"), ("tag.gpgsign", "false"))
+    for key, value in settings:
+        git(maintainer, "config", key, value)
+    git(maintainer, "remote", "add", "origin", github)
+    start = commit(maintainer, "nightly")
+    git(maintainer, "push", "-q", "origin", "main", "main:refs/heads/gone", "nightly")
+    git(folder, "clone", "-q", "--no-tags", "--single-branch", github, repo)
+    for key, value in settings:
+        git(repo, "config", key, value)
+    git(repo, "update-ref", "refs/remotes/origin/gone", start)
+    git(repo, "tag", "mine")
+    git(repo, "tag", "nightly", commit(repo))
+    mine = git(repo, "rev-parse", "HEAD")
+
+    released = commit(maintainer, "dbunit-3.5.0")
+    git(maintainer, "tag", "-f", "nightly")
+    git(maintainer, "push", "-q", "-f", "origin", "main:trunk", "main:releases/3.5.x", ":gone", "nightly", "dbunit-3.5.0")
+    git(github, "symbolic-ref", "HEAD", "refs/heads/trunk")
+
+    def refs():
+        listed = git(repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes", "refs/tags").splitlines()
+        return {name.removeprefix("refs/"): {start: "start", released: "released", mine: "mine"}[sha] for name, sha in (line.split() for line in listed)}
+
+    os.environ.pop("GIT_TERMINAL_PROMPT", None)
+    before = refs()
+    expect("the clone lacks the release", "tags/dbunit-3.5.0" in before, False)
+    git(repo, "remote", "set-url", "origin", os.path.join(folder, "unreachable.git"))
+    said = message(repository.refresh, repo) or ""
+    expect("without GitHub, the script stops, says why, and asks", [text in said for text in (
+        "Could not fetch the branches and tags of ", "unreachable.git", "Continue anyway? Y/n", "run this again with --no-fetch")], [True] * 4)
+    git(repo, "remote", "set-url", "origin", "git@github.com:o/r.git")
+    git(repo, "config", "core.sshCommand", r"printf 'nicht verf\374gbar' >&2; false")
+    expect("a message that is not UTF-8 is a reason too", "nicht verf\ufffdgbar" in (message(repository.refresh, repo) or ""), True)
+    expect("Git does not wait for a password", os.environ.pop("GIT_TERMINAL_PROMPT", None), "0")
+    expect("after a yes, it goes on", message(repository.refresh, repo, True), None)
+    expect("and the checkout is as it was", refs(), before)
+
+    def facts(*options):
+        done = subprocess.run([sys.executable, "-I", "-X", "utf8", repository.__file__, "facts", repo, *options], capture_output=True, text=True, encoding="utf-8")
+        return done.returncode, "Continue anyway?" in done.stderr, done.stdout.startswith("none: ")
+
+    expect("the command that each skill starts with asks too", facts(), (1, True, False))
+    expect("and takes the yes", facts("--no-fetch"), (0, False, True))
+    git(repo, "remote", "set-url", "origin", github)
+    expect("with GitHub, it needs no answer", facts(), (0, False, True))
+    expect("it fetches every branch and every tag, and drops only the branch that GitHub no longer has", refs(), {
+        "remotes/origin/HEAD": "released", "remotes/origin/main": "start", "remotes/origin/trunk": "released", "remotes/origin/releases/3.5.x": "released",
+        "tags/dbunit-3.5.0": "released", "tags/nightly": "released", "tags/mine": "start"})
+    expect("the default branch is the one of GitHub", repository.default_branch(repo), "origin/trunk")
+    expect("the local branch stays", (git(repo, "rev-parse", "main"), git(repo, "status", "--porcelain")), (mine, ""))
+    run = subprocess.run
+    for name, codes, stopped, left in (("another fetch at the same time does not stop the script", (1, 0), False, []),
+                                       ("a ref that stays locked stops the script after the second try", (1, 1, 0), True, [0]),
+                                       ("the script does not try a failed connection again", (128, 0), True, [0])):
+        answers = list(codes)
+        repository.subprocess.run = lambda args, **options: \
+            subprocess.CompletedProcess(args, answers.pop(0), "", "said by Git") if "fetch" in args else run(args, **options)
+        expect(name, (stops(repository.refresh, repo), answers), (stopped, left))
+    repository.subprocess.run = run
+    git(repo, "remote", "remove", "origin")
+    expect("a repository without an origin has nothing to fetch", message(repository.refresh, repo), None)
 
 
 def check_local_state(repo, start):
@@ -435,6 +504,7 @@ def main(work):
     expect("in a clone of that fork, it is", repository.local_head(repo, of_fork), unreleased)
     check_settings(repo, unreleased)
     check_local_state(repo, first)
+    check_fetch(work)
     check_released(work)
 
     expect("a version", repository.parse_version("3.5.12"), (3, 5, 12))

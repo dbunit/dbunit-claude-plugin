@@ -3,7 +3,10 @@
 Usage: python -I -X utf8 issue_status.py <repo dir> <out.json>
            [--since <tag>] [--main <ref>] [--branch <ref>]
            [--issue <n> [<n> ...]]
-           [--gh-repo <owner/name>] [--project <number>] [--offline]
+           [--gh-repo <owner/name>] [--project <number>] [--no-fetch] [--offline]
+
+It fetches every branch and tag first. When that fails, it asks, and --no-fetch
+goes on without. --offline leaves out GitHub altogether.
 
 Reads every "Refs: <n>" line of the raw commit bodies (not git's trailer
 parser, which drops a Refs line that a blank line separates from the other
@@ -80,7 +83,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from link_pr import limit_alert  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import (SETTINGS, changes_xml, default_branch, github_repo, milestone_version, missing_changes_xml, parse_version, release_tags, root_folder,  # noqa: E402
+from dbunit_repository import (SETTINGS, changes_xml, default_branch, github_repo, milestone_version, missing_changes_xml, parse_version, refresh, release_tags, root_folder,  # noqa: E402
                                script_facts, version_text)
 
 REFS = re.compile(r"^Refs:\s*(.+)$", re.MULTILINE)
@@ -541,8 +544,10 @@ def main():
     parser.add_argument("--gh-repo")
     parser.add_argument("--project", type=int)
     parser.add_argument("--issue", type=int, nargs="+", default=[])
+    parser.add_argument("--no-fetch", action="store_true")
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
+    refresh(args.repo, args.no_fetch or args.offline)
     args.main = args.main or default_branch(args.repo)
 
     facts = script_facts(args.repo)

@@ -16,6 +16,9 @@ for role in ("AUTHOR", "COMMITTER"):
     os.environ.update({f"GIT_{role}_NAME": "Jeff Jensen", f"GIT_{role}_EMAIL": "jeff@example.org", f"GIT_{role}_DATE": "1700000000 +0000"})
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "scripts"))
+import dbunit_repository as repository  # noqa: E402
+
 FAILURES = []
 
 
@@ -117,9 +120,9 @@ def main(work):
     git(renamed, "switch", "-q", "-c", "main")
     for i in (1, 2):
         git(renamed, "commit", "-q", "--allow-empty", "-m", f"feat: Add {i}")
-    git(clone, "fetch", "-q")
+    repository.refresh(clone)
     git(clone, "switch", "-q", "--no-track", "-c", "work", "origin/main")
-    expect("commits that are on main stop the review, also when origin/HEAD still names the default branch from before",
+    expect("commits that are on main stop the review, also after the default branch got that name on GitHub",
            script("range_facts.sh", clone, "HEAD~1", "work"), (1, ["STOP: the head is already on origin/main"]))
     git(clone, "commit", "-q", "--allow-empty", "-m", "feat: Add mine")
     expect("so do such commits below the own ones of a branch", script("range_facts.sh", clone, "HEAD~2", "work"),
