@@ -167,9 +167,45 @@ def main(work):
     expect("the script asks for a title, and names the command that creates a milestone",
            "PROBLEM:   no milestone, as no release tag gives the next one; open ones: none. " in printed
            and "gh api repos/o/r/milestones -f 'title=<title>'" in printed, True)
+    names_setting = 'note:      a repository without releases needs no milestone when .claude/repository.json has "released": false'
+    _, unused, _ = attempt(*task, github=GitHub(milestones=(), closed=()), repo=unreleased)
+    expect("without a release tag and without any milestone, the script names the released setting, but not when a milestone is closed",
+           [names_setting in text for text in (unused, printed)], [True, False])
     code, _, written = attempt(*task, "--milestone", "1.0.0", "--create", repo=unreleased,
                                github=GitHub(milestones=[{"title": "1.0.0", "number": 1}]))
     expect("with the milestone that the maintainer chose, --create succeeds", (code, "milestone=1" in written[0]), (0, True))
+
+    write(os.path.join(unreleased, ".claude", "repository.json"), '{"released": false}')
+    code, printed, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=()), repo=unreleased)
+    expect("where the released setting is false and the repository has no milestones, --create needs none, and says so",
+           (code, [call[9:] for call in written], "note:      no milestone, as " in printed), (0, [["-f", "type=Task", "-f", "labels[]=area: dataset"]], True))
+    code, printed, written = attempt(*task, "--create", github=GitHub(milestones=[{"title": "1.0.0", "number": 1}], closed=()), repo=unreleased)
+    expect("with that setting, the script still asks when a milestone is open", (code, written, "open ones: 1.0.0. Ask" in printed), (1, [], True))
+    code, printed, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=("1.0.0",)), repo=unreleased)
+    expect("with that setting, the script still asks when the only milestone is closed, as the checkout can lack the tag of its release",
+           (code, written, "open ones: none. Ask" in printed and "run git fetch --tags" in printed), (1, [], True))
+    git(unreleased, "tag", "nightly")
+    code, _, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=()), repo=unreleased)
+    expect("with that setting, a tag that is no release changes nothing", (code, len(written)), (0, 1))
+    git(unreleased, "tag", "-d", "nightly")
+    code, printed, written = attempt(*task, "--milestone", "1.0.0", "--create", github=GitHub(milestones=(), closed=()), repo=unreleased)
+    expect("with that setting, --create still refuses a milestone that does not exist", (code, written, "no open milestone '1.0.0'" in printed), (1, [], True))
+    write(os.path.join(unreleased, ".claude", "repository.json"), '{"released": true}')
+    code, _, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=()), repo=unreleased)
+    expect("where the released setting is true, --create still needs a milestone", (code, written), (1, []))
+    write(os.path.join(unreleased, ".claude", "repository.json"), '{"released": false}')
+    git(unreleased, "tag", "v1.2.3")
+    code, _, written = attempt(*task, "--create", github=GitHub(milestones=(), closed=()), repo=unreleased)
+    expect("from the first release tag on, the released setting no longer counts, and --create needs a milestone", (code, written), (1, []))
+
+    code, printed, written = attempt("--type", "Bug", *released, "--no-labels", "--create")
+    expect("--no-labels takes an issue without labels", (code, [call[9:] for call in written], "labels:    -" in printed),
+           (0, [["-f", "type=Bug", "-F", "milestone=36"]], True))
+    code, _, written = attempt("--like", "5", *released, "--no-labels", "--create")
+    expect("with --no-labels, --like copies the type and the assignee, but no label", (code, [call[9:] for call in written]),
+           (0, [["-f", "type=Bug", "-F", "milestone=36", "-f", "assignees[]=somebody"]]))
+    code, printed, written = attempt(*bug, *released, "--no-labels", "--create")
+    expect("--create refuses --no-labels together with --label", (code, written, "PROBLEM:   --no-labels and --label" in printed), (1, [], True))
 
     code, _, written = attempt(*bug, "--lines", "New.java:1", "--lines", "Old.java:1", "--create")
     expect("one released line is enough", (code, len(written)), (0, 1))

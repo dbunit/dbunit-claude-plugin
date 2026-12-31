@@ -1,7 +1,7 @@
 """Prepares a GitHub issue, checks it, and creates it only when asked.
 
 usage: create_issue.py <repo dir> --title <title> --body-file <file> [--type Bug|Feature|Task]
-                       [--label <label>]... [--assignee <login>] [--like <issue number>]
+                       [--label <label>]... [--no-labels] [--assignee <login>] [--like <issue number>]
                        [--milestone <title>] [--lines <path>:<from>-<to>]...
                        [--no-release-check] [--create] [--gh-repo <owner>/<name>]
 
@@ -9,9 +9,11 @@ Without --create it changes nothing: it prints the checks, possible duplicates a
 command it would run. The issue belongs to the repository that the settings of the checkout
 name, or else to that of the origin remote, unless --gh-repo names another. --like copies the labels (except from-sourceforge, which marks migrated
 issues), the type and the assignees of a sibling issue;
---label adds to its labels, and --type and --assignee replace its type and assignees. The milestone defaults to the next minor release (the newest
+--label adds to its labels, and --type and --assignee replace its type and assignees. An issue without
+labels needs --no-labels, with which --like copies none. The milestone defaults to the next minor release (the newest
 x.y.0 release tag plus one minor), never the changes.xml SNAPSHOT version; when it is not
-open, the script says that it is closed, or names the command that creates one, and does not run it. A Bug needs
+open, the script says that it is closed, or names the command that creates one, and does not run it. An issue
+goes without a milestone only where the released setting is false, no release tag exists, and the repository has no milestones, open or closed. A Bug needs
 --lines for the code it is about, so that the script can check that the code is released: an
 issue is for users of a release, so a defect only in unreleased code gets none. With
 --no-release-check, it still says which commits own the lines, and takes the issue. It refuses
@@ -25,7 +27,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
-from dbunit_repository import changes_xml, first_release, github_repo, milestone_version, missing_changes_xml, next_minor  # noqa: E402
+from dbunit_repository import SETTINGS, changes_xml, first_release, github_repo, milestone_version, missing_changes_xml, next_minor, release_tags, script_facts  # noqa: E402
 
 BUG_SECTIONS = ["## Problem", "## Steps to reproduce", "## Actual result", "## Expected result"]
 STOP_WORDS = {"the", "and", "for", "with", "from", "that", "this", "when", "into", "does", "not", "its",
@@ -48,14 +50,14 @@ def gh_json(*args):
 
 def parse(argv):
     opts = {"labels": [], "assignees": [], "lines": [], "create": False, "no_release_check": False,
-            "gh_repo": None}
+            "no_labels": False, "gh_repo": None}
     if not argv or argv[0].startswith("--"):
         return None
     opts["repo"] = argv[0]
     i = 1
     while i < len(argv):
         arg = argv[i]
-        if arg in ("--create", "--no-release-check"):
+        if arg in ("--create", "--no-release-check", "--no-labels"):
             opts[arg[2:].replace("-", "_")] = True
             i += 1
             continue
@@ -161,6 +163,11 @@ def titled(titles, wanted):
     return wanted if wanted in titles else next((title for title in titles if version and milestone_version(title) == version), None)
 
 
+def goes_without_releases(repo):
+    """Returns whether the released setting is false and still counts, as no release tag exists."""
+    return script_facts(repo).get("released") is False and not release_tags(repo)
+
+
 def main(argv):
     opts = parse(argv)
     if not opts or "title" not in opts or "body_file" not in opts:
@@ -174,7 +181,7 @@ def main(argv):
     labels, assignees, issue_type = list(opts["labels"]), list(opts["assignees"]), opts.get("type")
     if opts.get("like"):
         sib = gh_json("issue", "view", opts["like"], "-R", gh_repo, "--json", "labels,assignees,issueType,title")
-        copied = [l["name"] for l in sib["labels"] if l["name"] not in NOT_COPIED]
+        copied = [] if opts["no_labels"] else [l["name"] for l in sib["labels"] if l["name"] not in NOT_COPIED]
         labels = copied + [l for l in labels if l not in copied]
         assignees = assignees or [a["login"] for a in sib["assignees"]]
         issue_type = issue_type or (sib.get("issueType") or {}).get("name")
@@ -202,18 +209,22 @@ def main(argv):
     for label in labels:
         if label not in repo_labels:
             problems.append(f"label '{label}' does not exist in {gh_repo}")
-    if not labels:
-        problems.append("no labels: give --label or --like")
+    if labels and opts["no_labels"]:
+        problems.append("--no-labels and --label exclude each other: give one of them")
+    elif not labels and not opts["no_labels"]:
+        problems.append("no labels: give --label or --like, or --no-labels when no label of the repository fits")
 
     milestone_title = opts.get("milestone") or next_minor(repo)
     milestones = gh_json("api", f"repos/{gh_repo}/milestones?state=open&per_page=100")
     open_title = titled([m["title"] for m in milestones], milestone_title)
     milestone = next((m for m in milestones if m["title"] == open_title), None)
     milestone_title = open_title or milestone_title
-    if not milestone:
+    closed = [] if milestone else run(["gh", "api", "--paginate", f"repos/{gh_repo}/milestones?state=closed&per_page=100",
+                                       "--jq", ".[].title"]).splitlines()
+    if not milestone_title and not milestones and not closed and goes_without_releases(repo):
+        notes.append("no milestone, as the released setting is false and the repository has no milestones")
+    elif not milestone:
         open_ones = f"open ones: {', '.join(m['title'] for m in milestones) or 'none'}"
-        closed = run(["gh", "api", "--paginate", f"repos/{gh_repo}/milestones?state=closed&per_page=100",
-                      "--jq", ".[].title"]).splitlines()
         milestone_title = titled(closed, milestone_title) or milestone_title
         if milestone_title in closed:
             problems.append(f"the milestone '{milestone_title}' is closed; {open_ones}. When its release is out, the checkout "
@@ -222,8 +233,12 @@ def main(argv):
             missing = f"no open milestone '{milestone_title}'" if milestone_title else \
                 "no milestone, as no release tag gives the next one"
             create = shlex.join(["gh", "api", f"repos/{gh_repo}/milestones", "-f", f"title={milestone_title or '<title>'}"])
+            tags = ". When a release is out, the checkout can lack its tag: run git fetch --tags, and try again" \
+                if closed and not milestone_title else ""
+            if not (milestone_title or milestones or closed or release_tags(repo)):
+                notes.append(f'a repository without releases needs no milestone when {SETTINGS} has "released": false')
             problems.append(f"{missing}; {open_ones}. Ask the maintainer which one to use, or whether to create one: "
-                            f"{create}. Then pass it with --milestone")
+                            f"{create}. Then pass it with --milestone{tags}")
 
     permissions = gh_json("api", f"repos/{gh_repo}", "--jq", ".permissions")
     if not permissions.get("triage"):

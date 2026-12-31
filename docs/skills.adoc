@@ -104,9 +104,11 @@ The scripts do not guess what another tag is. When a repository has tags, and no
 release, they stop and name this setting. A repository without any tag has no release. A squash
 stops at a release tag. It can leave another tag on an old commit, and then names it.
 
-`released`:: `false` for a repository that has tags, such as a nightly, but no release yet. The scripts
-then go on without a release, and a note says so. From the first release tag on, this setting no longer
-counts, and the note says to take it out.
+`released`:: `false` for a repository without a release, whether it has none yet or never will.
+Where it has other tags, such as a nightly, the scripts then go on without a release, and a note
+says so. From the first release tag on, this setting no longer counts, and the note says to take it
+out. Until then, `dbunit:issue-create` creates an issue without a milestone when the repository has
+none, open or closed.
 
 `changelog`:: The path of the changelog. Without this setting, it is `src/changes/changes.xml`,
 as for the Maven Changes Plugin. A repository without a changelog needs no setting. The checks of
@@ -225,12 +227,14 @@ pull request into `main` that names it with a closing keyword.
 |`dbunit:issue-create`
 |Prepares a GitHub issue the way link:https://dbunit.github.io/dbunit-extension/github/issues.html[Issues] describes: checks that a
 bug is in released code, searches for duplicates, writes the body, takes labels, type, and
-assignee from a similar issue, and sets the milestone.
+assignee from a similar issue, and sets the milestone. An issue goes without a label only when no
+label of the repository fits.
 |Shows a dry run, and creates the issue only after you approve it.
 |The problem or feature, and optionally a similar issue to copy from, an assignee, and a
 milestone.
 |The milestone is the next minor release. When it does not exist, the skill asks whether to
-create it. Where the repository has a project board, the Status is Backlog, or In progress
+create it. A repository without releases can do without one: see `released` under
+<<repository-settings>>. Where the repository has a project board, the Status is Backlog, or In progress
 when the work starts right away.
 |"create an issue for the flaky export test"
 
