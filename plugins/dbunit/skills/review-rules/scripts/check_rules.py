@@ -664,7 +664,7 @@ def check_eol(rep, repo, head, paths):
 def check_commit_links(rep, repo, sha, info, path, head_issues):
     """Compares the issues of a commit with those of the changes.xml at the path. Without one at the head, head_issues is None."""
     files = git(repo, "show", "--format=", "--name-only", sha).splitlines()
-    diff = git(repo, "show", "--format=", "-U0", sha, "--", path) if path in files else ""
+    diff = git(repo, "show", "--format=", "-U0", "--no-color", sha, "--", path) if path in files else ""
     added_issues = set(re.findall(r'^\+.*<action [^>]*issue="(\d+)"', diff, re.M))
     moved_issues = set(re.findall(r'^-.*<action [^>]*issue="(\d+)"', diff, re.M))
     added_issues -= moved_issues
@@ -712,7 +712,8 @@ def main(argv):
         if info:
             check_commit_links(rep, repo, sha, info, changelog, head_issues)
     status = name_status(repo, base, head)
-    diff = git(repo, "diff", "-U0", "--no-color", "--ignore-cr-at-eol", "-M", base, head)
+    # git diff would follow the settings of the person who runs this, such as diff.noprefix and diff.external
+    diff = git(repo, "diff-tree", "-p", "-U0", "--ignore-cr-at-eol", "-M", base, head)
     for path, added in added_lines(diff).items():
         if path.endswith(".java"):
             check_java(rep, repo, head, path, added, status.get(path) == "A")
