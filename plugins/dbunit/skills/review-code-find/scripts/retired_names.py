@@ -2,9 +2,12 @@ import subprocess, re, sys, os
 # usage: retired_names.py <repo> <base> <snapshot_dir> <out_file>
 repo, base, snap, out = sys.argv[1:5]
 
-raw = subprocess.run(
+done = subprocess.run(
     ["git", "-C", repo, "log", "-p", "-M", "-U0", "--no-color", "--format=COMMIT %h %s", base + "..HEAD", "--", ":(glob)**/src/main/**"],
-    capture_output=True).stdout.decode("utf-8", "replace")
+    capture_output=True)
+if done.returncode:
+    sys.exit(f"git log failed: {done.stderr.decode('utf-8', 'replace').strip()}")
+raw = done.stdout.decode("utf-8", "replace")
 
 type_decl = re.compile(r"^-\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public|protected|private|abstract|static|final|sealed|\s)*\s*(?:class|interface|enum|@interface|record)\s+(\w+)")
 method_decl = re.compile(r"^-\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public|protected|private|static|final|abstract|synchronized|default|\s)+[\w<>\[\],.? ]+\s+(\w+)\s*\(")

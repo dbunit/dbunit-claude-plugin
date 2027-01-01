@@ -3,8 +3,11 @@ import subprocess, sys, re
 repo, a, b, out = sys.argv[1:5]
 paths = sys.argv[5:]
 # git diff would follow the settings of the person who runs this, such as diff.noprefix and diff.external
-raw = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "diff-tree", "-p", "-U0", "-M40%", a, b, "--"] + paths,
-                     capture_output=True).stdout.decode("utf-8", "replace")
+done = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "diff-tree", "-p", "-U0", "-M40%", a, b, "--"] + paths,
+                      capture_output=True)
+if done.returncode:
+    sys.exit(f"git diff-tree failed: {done.stderr.decode('utf-8', 'replace').strip()}")
+raw = done.stdout.decode("utf-8", "replace")
 added, removed = [], []
 path = old_path = None
 newl = oldl = 0

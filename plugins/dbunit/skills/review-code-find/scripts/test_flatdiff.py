@@ -1,4 +1,5 @@
-"""Checks the lines that flatdiff.py lists, and the name and the line number of each, on a throwaway repository.
+"""Checks the lines that flatdiff.py lists, and the name and the line number of each, on a throwaway repository, and that
+flatdiff.py and retired_names.py stop when Git fails.
 
 usage: test_flatdiff.py <empty work dir>
 
@@ -69,6 +70,10 @@ def main(work):
     flatdiff(work, repo)
     expect("the removed lines of a deleted and of a renamed file, each with its old name", sorted(listed(work, "removed")),
            ["größe.txt:4:four", "plain.txt:1:one", "plain.txt:2:2", "plain.txt:3:three", "plain.txt:4:four"])
+    for name, args in (("flatdiff.py", [repo, "no-such-tag", "HEAD", os.path.join(work, "wrong")]), ("retired_names.py", [repo, "no-such-tag", repo, os.path.join(work, "wrong")])):
+        done = subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(HERE, name), *args], capture_output=True, text=True, encoding="utf-8")
+        written = [file for file in os.listdir(work) if file.startswith("wrong")]
+        expect(f"{name} with a base that Git does not know: it stops, names the base, and writes nothing", (done.returncode, "no-such-tag" in done.stderr, written), (1, True, []))
     print("every case behaves")
 
 
