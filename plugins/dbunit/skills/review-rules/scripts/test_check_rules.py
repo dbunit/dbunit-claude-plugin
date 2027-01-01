@@ -399,6 +399,8 @@ expected_renamed = {"util-helper-name": [MAIN + "LoaderUtils.java", MAIN + "Read
 # ---- paths that are not ASCII, which Git quotes with this setting, its default
 g("checkout", "-q", "-B", "non-ascii", base)
 g("config", "core.quotePath", "true")
+for key, value in (("diff.noprefix", "true"), ("diff.external", "echo"), ("color.ui", "always")):  # they change what git diff prints
+    g("config", key, value)
 w(MAIN + "ö/JoinUtils.java", "package a;\n\n/** Joins texts. */\npublic enum JoinUtils\n{\n    COMMA, SPACE, TAB, NONE\n}\n")
 w(MAIN + "ListUtils.java", "package a;\n\n/** Sorts lists. */\npublic interface ListUtils\n{\n    /** Sorts. */\n    void sort(List<String> names);\n}\n")
 w(MAIN + "ö/Loader.java", "package a;\n\n/** Loads the rows of a table. */\npublic class Loader\n{\n    /** Loads. */\n    public void load()\n    {\n    }\n}\n")

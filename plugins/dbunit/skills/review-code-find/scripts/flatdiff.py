@@ -2,7 +2,8 @@ import subprocess, sys, re
 # usage: flatdiff.py <repo> <from> <to> <outprefix> <pathspec...>
 repo, a, b, out = sys.argv[1:5]
 paths = sys.argv[5:]
-raw = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "diff", "-U0", "-M40%", a, b, "--"] + paths,
+# git diff would follow the settings of the person who runs this, such as diff.noprefix and diff.external
+raw = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "diff-tree", "-p", "-U0", "-M40%", a, b, "--"] + paths,
                      capture_output=True).stdout.decode("utf-8", "replace")
 added, removed = [], []
 path = old_path = None

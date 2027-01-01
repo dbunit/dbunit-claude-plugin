@@ -67,10 +67,13 @@ def branch(work, name, commits, settings=None):
     The settings are only in the checkout: no commit has them.
     """
     repo = os.path.join(work, name)
-    os.makedirs(repo)
+    os.makedirs(repo, exist_ok=True)
     git(repo, "init", "-q")
     git(repo, "config", "core.autocrlf", "false")
     git(repo, "config", "core.quotePath", "true")
+    for key, value in (("diff.noprefix", "true"), ("diff.external", "echo"), ("color.ui", "always"),
+                       ("grep.lineNumber", "true"), ("grep.column", "true")):  # they change what git diff and git grep print
+        git(repo, "config", key, value)
     base = commit(repo, "base", {"x.txt": "x0\n", "w.txt": "w0\n"}, 1_700_000_000)
     for i, (message, files) in enumerate(commits, 1):
         commit(repo, message, files, 1_700_000_000 + i * 10_000)
@@ -214,6 +217,16 @@ def removed_comment(work):
     check("a removed comment of SQL: every link of the commit", deps == {first: 2, second: 1}, str(deps))
 
 
+def short_lived_method(work):
+    """A method that one commit adds and the next one removes is churn, but not one that the next commit only changes."""
+    path = "src/main/java/Rows.java"
+    os.makedirs(os.path.join(work, "method", os.path.dirname(path)))
+    repo, clone = branch(work, "method", [("add", {path: "    public int countRows() {\n    public int sumRows() {\n"}),
+                                          ("remove", {path: "    public int sumRows(boolean all) {\n"})])
+    printed = script("added_removed.py", repo, git(clone, "rev-parse", "base"), "HEAD", cwd=work)
+    check("a method that the next commit removes: added_removed.py names only it", [line.split(":")[0] for line in printed.splitlines()] == ["countRows", "1 identifiers"], printed)
+
+
 def changelog_entries(work):
     """New entries at the top of a list change their order, and at the end of the file they stop the merge: an override helps."""
     head, old, below = "# News\n\n", "* Read the old format.\n", "\n## 1.0.0\n\n* Start.\n"
@@ -259,6 +272,7 @@ def main():
     no_changelog(work)
     linked_files(work)
     removed_comment(work)
+    short_lived_method(work)
     changelog_entries(work)
 
 

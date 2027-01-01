@@ -49,7 +49,8 @@ def main(work):
     os.makedirs(repo)
     run(["git", "init", "-q"], repo)
     for key, value in (("user.name", "Test"), ("user.email", "test@example.org"), ("core.autocrlf", "false"),
-                       ("commit.gpgsign", "false"), ("core.quotePath", "true")):
+                       ("commit.gpgsign", "false"), ("core.quotePath", "true"),
+                       ("diff.noprefix", "true"), ("diff.external", "echo"), ("color.ui", "always")):
         run(["git", "config", key, value], repo)
     commit(repo, "chore: Base", "one\ntwo\nthree\n")
     commit(repo, "docs: Change a line and add one", "one\n2\nthree\nfour\n")

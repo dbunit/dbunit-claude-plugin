@@ -48,7 +48,8 @@ for i, s in enumerate(shas):
     cur = None
     in_hunk = False  # there, "--- x" is the removed line "-- x"
     ranges = defaultdict(list)
-    for line in git("diff", "-U0", "--no-renames", f"{s}^", s).splitlines():
+    # git diff would follow the settings of the person who runs this, such as diff.noprefix and diff.external
+    for line in git("diff-tree", "-p", "-U0", "--no-renames", f"{s}^", s).splitlines():
         if line.startswith("diff --git "):
             in_hunk = False
         elif line.startswith("--- ") and not in_hunk:

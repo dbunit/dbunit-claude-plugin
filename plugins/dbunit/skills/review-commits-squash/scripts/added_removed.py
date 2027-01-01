@@ -28,7 +28,7 @@ KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "new", "throw", "
 added = collections.defaultdict(list)
 removed = collections.defaultdict(list)
 for i, s in enumerate(shas):
-    for line in git("show", "--format=", "-U0", "--no-renames", s, "--", SRC).splitlines():
+    for line in git("show", "--format=", "-U0", "--no-color", "--no-renames", s, "--", SRC).splitlines():
         if line[:1] not in "+-" or line[:3] in ("+++", "---"):
             continue
         m = DECL.match(line[1:])
@@ -38,7 +38,7 @@ for i, s in enumerate(shas):
         if name in KEYWORDS:
             continue
         (added if line[0] == "+" else removed)[name].append(i)
-tipwords = set(git("grep", "-hoE", r"\b\w+\b", HEAD, "--", SRC).split())
+tipwords = set(git("grep", "--no-color", "--no-line-number", "--no-column", "-hoE", r"\b\w+\b", HEAD, "--", SRC).split())
 rows = []
 for name, ai in added.items():
     if name in tipwords:
