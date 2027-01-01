@@ -12,7 +12,7 @@ added, removed = [], []
 path = old_path = None
 newl = oldl = 0
 in_hunk = False  # there, "--- x" is the removed line "-- x", and "+++ x" the added line "++ x"
-for line in raw.splitlines():
+for line in raw.split("\n"):  # splitlines() would also split at a form feed, or at U+0085
     if line.startswith("diff --git "):
         in_hunk = False
         continue

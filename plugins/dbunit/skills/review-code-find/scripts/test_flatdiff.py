@@ -36,7 +36,7 @@ def flatdiff(work, repo):
 
 def listed(work, kind):
     with open(os.path.join(work, f"flat-{kind}.txt"), encoding="utf-8") as stream:
-        return stream.read().splitlines()
+        return stream.read().removesuffix("\n").split("\n")
 
 
 def expect(name, actual, wanted):
@@ -64,6 +64,9 @@ def main(work):
     flatdiff(work, repo)
     expect("the added lines, of which one looks like the name of a file", listed(work, "added"), ["table.sql:1:++ new", "table.sql:2:1", "table.sql:4:3"])
     expect("the removed lines, of which one looks like the name of a file", listed(work, "removed"), ["table.sql:1:-- old", "table.sql:2:one", "table.sql:4:three"])
+    commit(repo, "docs: Add a page break", "one\x0c+1\ntwo\n", ["page.txt"])
+    flatdiff(work, repo)
+    expect("the added lines, of which one has a form feed", listed(work, "added"), ["page.txt:1:one\x0c+1", "page.txt:2:two"])
     run(["git", "rm", "-q", "plain.txt"], repo)
     run(["git", "mv", "größe.txt", "size.txt"], repo)
     commit(repo, "docs: Delete a file, and rename one", "one\n2\nthree\n", ["size.txt"])
