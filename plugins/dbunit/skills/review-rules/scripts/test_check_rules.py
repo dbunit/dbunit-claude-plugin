@@ -433,13 +433,13 @@ commit("docs: Add another changelog\n\n* Add it.")
 space_base = g("rev-parse", "HEAD").strip()
 w("release notes/changes.xml", CX % (ACT % ("1", "Old one.") + ACT % ("2", "New two.")))
 w(MAIN + "my rows/Rows.java", "package a;\n\npublic final class Rows\n{\n}\n")
-w("src/site/asciidoc/two words.adoc", "link:/root.html[x]\n")
+w("src/site/asciidoc/two words.adoc", "++++\n<br>\n++++\n++ x\nlink:/root.html[x]\n")  # in a diff, ++ x looks like the name of a file
 commit("docs: Describe the rows\n\n* Describe them.")
 w(".claude/repository.json", '{"changelog": "release notes/changes.xml"}')
 space = places(space_base, "space")
 shutil.rmtree(os.path.join(repo, ".claude"))
 expected_space = {"final-class": [MAIN + "my rows/Rows.java:3"], "javadoc-missing": [MAIN + "my rows/Rows.java:3"],
-                  "site-root-link": ["src/site/asciidoc/two words.adoc:1"], "changes-xml-without-refs": ["docs: Describe the rows"]}
+                  "site-root-link": ["src/site/asciidoc/two words.adoc:5"], "changes-xml-without-refs": ["docs: Describe the rows"]}
 # ---- a CLAUDE.md that lists no types, and names its scopes without backticks
 g("checkout", "-q", "-B", "unlisted", base)
 w("CLAUDE.md", "- Commit Messages:\n  - **Scopes:** arch, pom, and more\n")

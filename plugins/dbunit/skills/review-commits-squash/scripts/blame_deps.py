@@ -46,12 +46,16 @@ for i, s in enumerate(shas):
     if i == 0:
         continue  # its parent is the base, so no commit of the range wrote what it changes
     cur = None
+    in_hunk = False  # there, "--- x" is the removed line "-- x"
     ranges = defaultdict(list)
     for line in git("diff", "-U0", "--no-renames", f"{s}^", s).splitlines():
-        if line.startswith("--- "):
+        if line.startswith("diff --git "):
+            in_hunk = False
+        elif line.startswith("--- ") and not in_hunk:
             p = line[4:].removesuffix("\t")
             cur = None if p == "/dev/null" else p[2:]
         elif line.startswith("@@") and cur:
+            in_hunk = True
             m = hunk.match(line)
             start = int(m.group(1))
             n = int(m.group(2) or 1)

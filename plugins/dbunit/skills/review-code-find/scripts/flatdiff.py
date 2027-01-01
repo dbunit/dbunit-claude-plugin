@@ -7,15 +7,19 @@ raw = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "diff", "
 added, removed = [], []
 path = None
 newl = oldl = 0
+in_hunk = False  # there, "--- x" is the removed line "-- x", and "+++ x" the added line "++ x"
 for line in raw.splitlines():
-    if line.startswith("+++ "):
+    if line.startswith("diff --git "):
+        in_hunk = False
+        continue
+    if line.startswith("+++ ") and not in_hunk:
         path = line[6:].removesuffix("\t") if line.startswith("+++ b/") else None
         continue
-    if line.startswith("--- "):
+    if line.startswith("--- ") and not in_hunk:
         continue
     m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
     if m:
-        oldl = int(m.group(1)); newl = int(m.group(2)); continue
+        in_hunk = True; oldl = int(m.group(1)); newl = int(m.group(2)); continue
     if path is None:
         continue
     if line.startswith("+"):
