@@ -25,18 +25,22 @@ CX = changelog(REPO)
 
 
 def git(*a):
-    return subprocess.run(["git", "-C", REPO, "-c", "core.quotePath=false", *a], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace").stdout
+    done = subprocess.run(["git", "-C", REPO, "-c", "core.quotePath=false", *a], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    if done.returncode:
+        sys.exit(f"git {a[0]} failed: {done.stderr.strip()}")
+    return done.stdout
 
 
-shas = git("rev-list", "--reverse", f"{BASE}..{HEAD}").split()
+tip = git("rev-parse", HEAD).strip()  # once, as somebody can move or delete the branch during the run
+shas = git("rev-list", "--reverse", f"{BASE}..{tip}").split()
 short = {s: s[:9] for s in shas}
 inrange = set(shas)
 info = {}
 for s in shas:
     an, subj, body = git("show", "-s", "--format=%an%x00%s%x00%B", s).split("\x00", 2)
     refs = re.findall(r"^Refs:\s*(\d+)", body, re.M)
-    files = [l.split("\t")[-1] for l in git("show", "--name-status", "--format=", "-M", s).splitlines() if l]
+    files = [l.split("\t")[-1] for l in git("show", "--name-status", "--format=", "-M", s).split("\n") if l]  # splitlines() would also split a name at U+2028
     info[s] = {"author": an, "subject": subj, "refs": refs, "files": files,
                "deps": defaultdict(int), "cx": defaultdict(int)}
 
@@ -49,7 +53,8 @@ for i, s in enumerate(shas):
     in_hunk = False  # there, "--- x" is the removed line "-- x"
     ranges = defaultdict(list)
     # git diff would follow the settings of the person who runs this, such as diff.noprefix and diff.external
-    for line in git("diff-tree", "-p", "-U0", "--no-renames", f"{s}^", s).splitlines():
+    # git blame cannot read a submodule, and it counts the lines of the text that a textconv driver makes
+    for line in git("diff-tree", "-p", "-U0", "--no-renames", "--ignore-submodules=all", "--textconv", f"{s}^", s).split("\n"):
         if line.startswith("diff --git "):
             in_hunk = False
         elif line.startswith("--- ") and not in_hunk:
@@ -77,6 +82,6 @@ for i, s in enumerate(shas):
 
 res = {short[s]: {**v, "deps": dict(v["deps"]), "cx": dict(v["cx"])} for s, v in info.items()}
 with open(OUT, "w", encoding="utf-8", newline="\n") as fh:
-    json.dump({"changelog": CX, "base": BASE, "head": git("rev-parse", HEAD).strip(),
+    json.dump({"changelog": CX, "base": BASE, "head": tip,
                "order": [short[s] for s in shas], "commits": res}, fh, indent=1)
 sys.stderr.write(f"\n{len(shas)} commits written to {OUT}\n")

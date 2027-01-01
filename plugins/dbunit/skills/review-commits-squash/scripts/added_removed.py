@@ -17,7 +17,11 @@ SRC = os.environ.get("SQUASH_SRC", ":(glob)**/src/main/java/**")
 
 
 def git(*a):
-    return subprocess.run(["git", "-C", R, *a], capture_output=True).stdout.decode("utf-8", "replace")
+    done = subprocess.run(["git", "-C", R, *a], capture_output=True)
+    found_nothing = a[0] == "grep" and done.returncode == 1
+    if done.returncode and not found_nothing:
+        sys.exit(f"git {a[0]} failed: {done.stderr.decode('utf-8', 'replace').strip()}")
+    return done.stdout.decode("utf-8", "replace")
 
 
 shas = git("rev-list", "--reverse", f"{BASE}..{HEAD}").split()

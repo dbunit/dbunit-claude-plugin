@@ -184,7 +184,7 @@ def no_changelog(work):
 
 def linked_files(work):
     """A commit that changes the line of another one depends on it, whatever the name of the file, and the helper agents read that name."""
-    names = ("plain.txt", "größe.txt", "two words.txt")
+    names = ("plain.txt", "größe.txt", "two words.txt", "line\u2028separator.txt")
     commits = [("add", {name: "one\n" for name in names})] + [(f"change {name}", {name: "two\n"}) for name in names]
     repo, clone = branch(work, "names", commits)
     script("blame_deps.py", repo, git(clone, "rev-parse", "base"), "HEAD", os.path.join(work, "names.json"), cwd=work)
@@ -199,7 +199,7 @@ def linked_files(work):
                 git(clone, "rev-parse", "base"), "HEAD", helpers.replace(os.sep, "/")], work)
     check("the lists for the helper agents: the script writes them", done.returncode == 0, done.stderr)
     with open(os.path.join(helpers, "name-status.txt"), encoding="utf-8") as stream:
-        listed = [line for line in stream.read().splitlines() if line.startswith("M\t")]
+        listed = [line for line in stream.read().split("\n") if line.startswith("M\t")]
     check("the lists for the helper agents: each name as the snapshot has it", listed == [f"M\t{name}" for name in names], str(listed))
 
 
@@ -217,6 +217,20 @@ def removed_comment(work):
     check("a removed comment of SQL: every link of the commit", deps == {first: 2, second: 1}, str(deps))
 
 
+def converted_text(work):
+    """A textconv driver, which here prints only the last line, changes the numbers of the lines, and a change still links its commits."""
+    lines = "one\ntwo\nthree\n"
+    repo, clone = branch(work, "converted", [("add", {"x.long": lines}), ("change", {"x.long": lines.replace("three", "3")})])
+    git(repo, "config", "diff.last.textconv", "tail -n 1")
+    write(repo, ".git/info/attributes", "*.long diff=last\n")
+    script("blame_deps.py", repo, git(clone, "rev-parse", "base"), "HEAD", os.path.join(work, "converted.json"), cwd=work)
+    with open(os.path.join(work, "converted.json"), encoding="utf-8") as stream:
+        blame = json.load(stream)
+    first, last = blame["order"]
+    deps = blame["commits"][last]["deps"]
+    check("a file with a textconv driver: its link", deps == {first: 1}, str(deps))
+
+
 def short_lived_method(work):
     """A method that one commit adds and the next one removes is churn, but not one that the next commit only changes."""
     path = "src/main/java/Rows.java"
@@ -225,6 +239,70 @@ def short_lived_method(work):
                                           ("remove", {path: "    public int sumRows(boolean all) {\n"})])
     printed = script("added_removed.py", repo, git(clone, "rev-parse", "base"), "HEAD", cwd=work)
     check("a method that the next commit removes: added_removed.py names only it", [line.split(":")[0] for line in printed.splitlines()] == ["countRows", "1 identifiers"], printed)
+
+
+def unknown_base(work):
+    """A base that Git does not know stops the two scripts, which otherwise would find nothing."""
+    repo, _ = branch(work, "unknown", [("one", {"x.txt": "x1\n"})])
+    for name, more in (("blame_deps.py", [os.path.join(work, "unknown.json")]), ("added_removed.py", [])):
+        done = run([sys.executable, "-I", "-X", "utf8", os.path.join(HERE, name), repo, "no-such-tag", "HEAD", *more], work)
+        check(f"an unknown base: {name} stops and names it", done.returncode == 1 and "no-such-tag" in done.stderr, f"{done.returncode} {done.stdout}{done.stderr}")
+    printed = script("added_removed.py", repo, "HEAD~1", "HEAD", cwd=work)
+    check("a branch without Java code: added_removed.py finds nothing, and does not stop", printed == "0 identifiers\n", printed)
+
+
+def killed_git(work):
+    """A Git that a signal ends stops added_removed.py, which otherwise would find nothing. Windows has no such signals."""
+    if os.name == "nt":
+        return
+    folder = os.path.join(work, "killed")
+    os.makedirs(folder)
+    write(folder, "git", "#!/bin/sh\nkill -9 $$\n")
+    os.chmod(os.path.join(folder, "git"), 0o755)
+    env = dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"])
+    done = run([sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "added_removed.py"), work, "base", "HEAD"], work, env)
+    check("a Git that a signal ends: added_removed.py stops", done.returncode == 1 and "git rev-list failed" in done.stderr, f"{done.returncode} {done.stdout}{done.stderr}")
+
+
+def submodule(work):
+    """A submodule has no lines to blame, and the files next to it still link their commits."""
+    repo, _ = branch(work, "submodule", [("one", {"x.txt": "x1\n"})])
+    os.makedirs(os.path.join(repo, "library"))  # Git leaves the folder of a submodule empty until somebody fetches it
+    for number, target in ((2, "a" * 40), (3, "b" * 40)):
+        git(repo, "update-index", "--add", "--cacheinfo", f"160000,{target},library")
+        commit(repo, f"update {number}", {"x.txt": f"x{number}\n"}, 1_700_000_000 + number * 10_000)
+    script("blame_deps.py", repo, "HEAD~3", "HEAD", os.path.join(work, "submodule.json"), cwd=work)
+    with open(os.path.join(work, "submodule.json"), encoding="utf-8") as stream:
+        blame = json.load(stream)
+    _, second, last = blame["order"]
+    found = blame["commits"][last]
+    check("an update of a submodule: its name and the link of the other file", (sorted(found["files"]), found["deps"]) == (["library", "x.txt"], {second: 1}), str(found))
+
+
+def failed_blame(work):
+    """A git blame that fails stops blame_deps.py, which otherwise would find no link."""
+    repo, _ = branch(work, "failed", [("one", {"x.txt": "x1\n"}), ("two", {"x.txt": "x2\n"})])
+    git(repo, "config", "blame.ignoreRevsFile", "no-such-file")
+    out = os.path.join(work, "failed.json")
+    done = run([sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "blame_deps.py"), repo, "HEAD~2", "HEAD", out], work)
+    check("a git blame that fails: blame_deps.py stops with its message, and writes no file",
+          done.returncode == 1 and "git blame failed" in done.stderr and not os.path.exists(out), f"{done.returncode} {done.stderr}")
+
+
+def moved_branch(work):
+    """A branch that somebody moves or deletes during the run changes nothing. Here, a textconv driver does it."""
+    for name, change in (("moved", "git update-ref refs/heads/topic HEAD~2"), ("deleted", "git update-ref -d refs/heads/topic")):
+        repo, _ = branch(work, name, [("one", {"x.long": "x1\n"}), ("two", {"x.long": "x2\n"})])
+        tip = git(repo, "rev-parse", "HEAD")
+        git(repo, "branch", "topic")
+        git(repo, "config", "diff.change.textconv", f"{change}; cat")
+        write(repo, ".git/info/attributes", "*.long diff=change\n")
+        script("blame_deps.py", repo, "HEAD~2", "topic", os.path.join(work, f"{name}.json"), cwd=work)
+        left = git(repo, "for-each-ref", "--format=%(objectname)", "refs/heads/topic")
+        check(f"a {name} branch: the test changes it during the run", left != tip, left)
+        with open(os.path.join(work, f"{name}.json"), encoding="utf-8") as stream:
+            blame = json.load(stream)
+        check(f"a {name} branch: its head and its commits are those of the start", (blame["head"], len(blame["order"])) == (tip, 2), f"{blame['head']} {blame['order']}")
 
 
 def changelog_entries(work):
@@ -272,7 +350,13 @@ def main():
     no_changelog(work)
     linked_files(work)
     removed_comment(work)
+    converted_text(work)
     short_lived_method(work)
+    unknown_base(work)
+    killed_git(work)
+    submodule(work)
+    failed_blame(work)
+    moved_branch(work)
     changelog_entries(work)
 
 
