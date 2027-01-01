@@ -125,10 +125,6 @@ claude --plugin-dir <this folder>/plugins/dbunit
     - Ask before any other change to an issue.
   - Do not push commits unless told to.
   - Do not open pull requests unless told to, as it prematurely uses the very limited code review services; the user knows when it is ready for that.
-  - Keep each pull request within the limits of the free review services that the repository uses, as they skip a larger one.
-    - Sourcery: 2,500 changed lines, added plus removed. It also reviews only 10,000 lines of each developer in a month, and then skips a pull request of any size.
-    - CodeRabbit: 100 files.
-    - Check with `git diff --shortstat origin/<target>...HEAD` while the branch grows, not only at the end: `<target>` is the branch that the pull request will merge into, mostly `main`. When the work will pass a limit, propose how to split it.
   - Wait until the code is pushed before replying to PR feedback.
 
 ## Windows
@@ -160,7 +156,7 @@ claude --plugin-dir <this folder>/plugins/dbunit
   - Tip check: the script tests, after every rewrite.
 - Commit Messages:
   - **Commit Types:** `feat:` for what a skill or an agent does, `fix:`, `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `perf:`
-  - **Scopes:** `ci-diagnose`, `feature-decide`, `feature-plan`, `issue-create`, `issue-work`, `review-address`, `review-code-find`, `review-code-fix`, `review-commits-accuracy`, `review-commits-squash`, `review-considered`, `review-feature-docs`, `review-issues-status`, `review-pr`, `review-rules`, `agents`, `repos`, `ci`
+  - **Scopes:** `ci-diagnose`, `feature-decide`, `feature-plan`, `issue-create`, `issue-work`, `pr-create`, `review-address`, `review-code-find`, `review-code-fix`, `review-commits-accuracy`, `review-commits-squash`, `review-considered`, `review-feature-docs`, `review-issues-status`, `review-pr`, `review-rules`, `agents`, `repos`, `ci`
   - The skills, the agents, and the settings are the public API. A change is breaking when it removes or renames one that users of the plugin rely on.
 - GitHub:
   - This repository has no versions, and so no releases and no milestones: an issue here gets no milestone. It has no project board either. Of the fields that a commit with a `Refs:` line sets, only the assignee applies.

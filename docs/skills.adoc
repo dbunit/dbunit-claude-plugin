@@ -169,7 +169,7 @@ one to a build script before checking out a branch of someone else.
 == What the Skills Leave to You
 
 The skills prepare work and stop before the steps that others see. None of them pushes.
-Creating an issue, posting review comments or replies, changing issue status, and
+Creating an issue, opening a pull request, posting review comments or replies, changing issue status, and
 rewriting a branch's history happen only after you ask for or approve them. Where a choice
 changes behavior, the skill explains the options and waits for your decision.
 
@@ -185,8 +185,8 @@ comments that go out under your name.
 * *An issue:* `dbunit:issue-create` files it, and `dbunit:issue-work` fixes it.
 * *A branch review:* `dbunit:review-code-find` writes the plan, you decide, and
   `dbunit:review-code-fix` executes it.
-* *A pull request:* `dbunit:review-pr` judges it, `dbunit:review-address` answers the
-  feedback, and `dbunit:ci-diagnose` explains a red job.
+* *A pull request:* `dbunit:pr-create` opens it, `dbunit:review-pr` judges it,
+  `dbunit:review-address` answers the feedback, and `dbunit:ci-diagnose` explains a red job.
 * *Before a merge or a release:* several skills check the branch in a fixed order. See
   <<before-a-merge-or-a-release,What to Run Before a Merge or a Release>>.
 
@@ -226,6 +226,11 @@ their issues.
 |Explains a red job. In `dbunit-extension`, it shows an Oracle connection leak even on a
 green run.
 
+|The push has a green run
+|`dbunit:pr-create`
+|Writes the title and the description, and makes the merge close the issues. Check the size
+of the branch with it long before this step, while a split is still easy.
+
 |The pull request is open
 |`dbunit:review-address` if there is feedback, then `dbunit:review-pr`
 |Answers the feedback, and then says whether the pull request is ready to merge.
@@ -261,7 +266,7 @@ when the work starts right away.
 |Takes one issue from investigation to a verified local commit: collects its history,
 checks that it is still real, reproduces it, presents the root cause and the options,
 and fixes it test first. Sets the issue's milestone, project Status, and assignee when
-its commit lands.
+its commit lands. Proposes a split when the branch gets too large for the free review services.
 |Waits for your choice before it fixes. Stops before any push or pull request.
 |The issue number.
 |None.
@@ -309,8 +314,8 @@ requirements and design.
 
 |`dbunit:feature-plan`
 |Writes a feature's implementation plan: the change to each component, phases that name
-the requirements they build and the tests that prove them, where each commit goes, and
-the checks of each phase and before the merge.
+the requirements they build and the tests that prove them, which phases land together in one
+pull request, where each commit goes, and the checks of each phase and before the merge.
 |Writes no plan while a decision is open or a requirement has no design. Builds nothing
 and commits nothing.
 |The feature, and its release folder.
@@ -337,7 +342,8 @@ options.
 |`dbunit:review-code-fix`
 |Executes a findings plan: makes a backup branch, implements the options you chose test
 first on the plan's branch, places each change in the right commit, verifies the result,
-and records the status of each finding in the plan.
+and records the status of each finding in the plan. Proposes a split when the branch gets too
+large for the free review services.
 |Never pushes or opens a pull request unless you ask.
 |The plan, and the findings and options to process.
 |None. It asks for a choice that is missing.
@@ -369,6 +375,17 @@ rows still hold.
 [cols="3,5,3,4,3,3", options="header"]
 |===
 |Skill |What It Does |Where It Stops |What You Can Say |Default |Example
+
+|`dbunit:pr-create`
+|Opens a pull request: checks that the branch is pushed, squashed, and small enough for the
+free review services, writes the title and the description, adds the lines that make the merge
+close the issues, and sets the assignee. Also checks the size alone while a branch grows, and
+proposes a split.
+|Shows a dry run, and opens the pull request only after the approval. Never pushes unless asked.
+|The base branch, "draft", an issue that the branch does only in part, and an assignee.
+|The current branch into `main`, with the account of the GitHub CLI as the assignee. No labels and
+no milestone: the issues have them.
+|"open a pull request for this branch"
 
 |`dbunit:review-pr`
 |Reviews a pull request. A readiness check says whether it can merge and lists the

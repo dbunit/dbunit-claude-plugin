@@ -75,6 +75,7 @@ Follow the commit rules of `CLAUDE.md`. They cover message format, fixups, atomi
 * **Fixup targets.** At each rewritten fixup target in the dry-run worktree, compile and run the touched test classes. Do this only at the targets, not at every commit. Compile every commit only when a fixup renames or removes something later commits use, and ask before you do.
 * **Tip checks.** Run `bash "${CLAUDE_SKILL_DIR}/scripts/verify_copy.sh" . <work dir> <name>` in the background. It runs the steps of the repository's `tipChecks` setting on a copy of the commit and the working tree's changes, and writes one status line per step.
 * **Probes.** Rerun the plan's probes on a compiled copy of the fixed tree and append the output to the plan's `probe-results.txt`.
+* **Size.** Run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/pr-create/scripts/branch_size.py" .`, with `--base <branch>` for work that goes to a release branch. When the branch passes a limit or soon will, propose how to split it, as `dbunit:pr-create` describes.
 * **Database checks.** Run those that the facts page gives, when the change calls for them. Their scripts are in `${CLAUDE_SKILL_DIR}/scripts/`. Read the "Tests run:" lines, not only the exit codes.
 
 Run long jobs in the background and wait for the completion notice; polling them across many turns costs tokens.
