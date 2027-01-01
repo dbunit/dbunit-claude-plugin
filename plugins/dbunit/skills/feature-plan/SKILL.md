@@ -37,6 +37,7 @@ Read the feature's checklist (`<feature>-checklist.adoc` next to the decisions d
 * Put renames, moves, and small API first, so that later phases use the final names.
 * Group the steps that share a mechanism or a class, so that one session holds what it needs.
 * One phase per session, ending in verified local commits that the maintainer reviews before the next. Never push.
+* Say which phases land together in one pull request. The free review services skip a large one, so estimate the size of each, and plan several for a large feature, each complete and proven on its own. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/pr-create/scripts/branch_size.py" .` prints the limits, and the building agent checks the size with it after each phase.
 * Name a model for each phase: one that is specified to the letter can go to a smaller model; one that rests on the internals of JUnit, Spring, a driver, Maven, or Eclipse, or on the loading of an optional library, goes to the strongest, as a wrong guess there passes the unit tests and fails later. Whichever model builds a phase, a review of its commits with `dbunit:review-rules` and a read of the diff against the requirement IDs comes before the next.
 * Name the order inside each phase, and say once that the phases rule over any other order the decisions document gives.
 

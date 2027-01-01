@@ -70,6 +70,7 @@ When the commit lands, check the issue's milestone, project Status, and assignee
 * The database checks of the facts page, in the background. Read each profile's `Tests run:` line. For every profile, when the page calls for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . HEAD <work dir> <IT classes>`, which runs in a throwaway copy.
 * The checks that the facts page wants for some changes, such as date or time values.
 * The rules: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <base> HEAD`.
+* The size: `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/pr-create/scripts/branch_size.py" .`, with `--base <branch>` for work that goes to a release branch. When the branch passes a limit or soon will, propose how to split it, as `dbunit:pr-create` describes.
 
 Say what you ran and what you skipped.
 

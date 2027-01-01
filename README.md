@@ -15,6 +15,7 @@ It is a plugin marketplace named `dbunit` with one plugin, also named `dbunit`.
 | `/dbunit:issue-create` | Prepares a GitHub issue, checks it for duplicates and released code, and creates it once you approve. |
 | `/dbunit:issue-work` | Works one issue from the investigation to a verified local commit. |
 | `/dbunit:review-issues-status` | Checks that the state, milestone, labels, and links of each issue fit its commits. |
+| `/dbunit:pr-create` | Checks the size of a branch, writes the title and the description of its pull request, and opens it after the approval. |
 | `/dbunit:review-pr` | Checks whether a pull request is ready to merge, or reviews it in full. |
 | `/dbunit:review-address` | Sorts the review feedback on a pull request, fixes it, and posts the replies after your push. |
 | `/dbunit:ci-diagnose` | Finds out why a GitHub Actions run is red. |
