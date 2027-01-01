@@ -5,7 +5,7 @@ paths = sys.argv[5:]
 raw = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "diff", "-U0", "-M40%", a, b, "--"] + paths,
                      capture_output=True).stdout.decode("utf-8", "replace")
 added, removed = [], []
-path = None
+path = old_path = None
 newl = oldl = 0
 in_hunk = False  # there, "--- x" is the removed line "-- x", and "+++ x" the added line "++ x"
 for line in raw.splitlines():
@@ -16,16 +16,20 @@ for line in raw.splitlines():
         path = line[6:].removesuffix("\t") if line.startswith("+++ b/") else None
         continue
     if line.startswith("--- ") and not in_hunk:
+        old_path = line[6:].removesuffix("\t") if line.startswith("--- a/") else None
         continue
     m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
     if m:
-        in_hunk = True; oldl = int(m.group(1)); newl = int(m.group(2)); continue
-    if path is None:
+        in_hunk = True
+        oldl = int(m.group(1))
+        newl = int(m.group(2))
+        continue
+    if not in_hunk:
         continue
     if line.startswith("+"):
         added.append(f"{path}:{newl}:{line[1:].rstrip(chr(13))}"); newl += 1
     elif line.startswith("-"):
-        removed.append(f"{path}:{oldl}:{line[1:].rstrip(chr(13))}"); oldl += 1
+        removed.append(f"{old_path}:{oldl}:{line[1:].rstrip(chr(13))}"); oldl += 1
 with open(out + "-added.txt", "w", encoding="utf-8") as f:
     f.write("\n".join(added) + "\n")
 with open(out + "-removed.txt", "w", encoding="utf-8") as f:

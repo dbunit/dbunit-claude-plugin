@@ -62,6 +62,12 @@ def main(work):
     flatdiff(work, repo)
     expect("the added lines, of which one looks like the name of a file", listed(work, "added"), ["table.sql:1:++ new", "table.sql:2:1", "table.sql:4:3"])
     expect("the removed lines, of which one looks like the name of a file", listed(work, "removed"), ["table.sql:1:-- old", "table.sql:2:one", "table.sql:4:three"])
+    run(["git", "rm", "-q", "plain.txt"], repo)
+    run(["git", "mv", "größe.txt", "size.txt"], repo)
+    commit(repo, "docs: Delete a file, and rename one", "one\n2\nthree\n", ["size.txt"])
+    flatdiff(work, repo)
+    expect("the removed lines of a deleted and of a renamed file, each with its old name", sorted(listed(work, "removed")),
+           ["größe.txt:4:four", "plain.txt:1:one", "plain.txt:2:2", "plain.txt:3:three", "plain.txt:4:four"])
     print("every case behaves")
 
 
