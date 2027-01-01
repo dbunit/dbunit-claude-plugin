@@ -21,12 +21,16 @@ def run(args, cwd):
     return done.stdout
 
 
-def commit(repo, message, text):
-    for name in NAMES:
+def commit(repo, message, text, names=NAMES):
+    for name in names:
         with open(os.path.join(repo, name), "w", encoding="utf-8", newline="\n") as stream:
             stream.write(text)
     run(["git", "add", "-A"], repo)
     run(["git", "commit", "-q", "-m", message], repo)
+
+
+def flatdiff(work, repo):
+    run([sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "flatdiff.py"), repo, "HEAD~1", "HEAD", os.path.join(work, "flat")], work)
 
 
 def listed(work, kind):
@@ -49,11 +53,15 @@ def main(work):
         run(["git", "config", key, value], repo)
     commit(repo, "chore: Base", "one\ntwo\nthree\n")
     commit(repo, "docs: Change a line and add one", "one\n2\nthree\nfour\n")
-    script = os.path.join(HERE, "flatdiff.py")
-    run([sys.executable, "-I", "-X", "utf8", script, repo, "HEAD~1", "HEAD", os.path.join(work, "flat")], work)
+    flatdiff(work, repo)
     expect("the added lines of each file, whatever its name", sorted(listed(work, "added")),
            [f"{name}:{line}" for name in NAMES for line in ("2:2", "4:four")])
     expect("the removed lines of each file, whatever its name", sorted(listed(work, "removed")), [f"{name}:2:two" for name in NAMES])
+    commit(repo, "feat: Create a table", "-- old\none\ntwo\nthree\n", ["table.sql"])
+    commit(repo, "feat: Change the table", "++ new\n1\ntwo\n3\n", ["table.sql"])
+    flatdiff(work, repo)
+    expect("the added lines, of which one looks like the name of a file", listed(work, "added"), ["table.sql:1:++ new", "table.sql:2:1", "table.sql:4:3"])
+    expect("the removed lines, of which one looks like the name of a file", listed(work, "removed"), ["table.sql:1:-- old", "table.sql:2:one", "table.sql:4:three"])
     print("every case behaves")
 
 

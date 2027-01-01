@@ -200,6 +200,20 @@ def linked_files(work):
     check("the lists for the helper agents: each name as the snapshot has it", listed == [f"M\t{name}" for name in names], str(listed))
 
 
+def removed_comment(work):
+    """A removed comment of SQL looks like the name of a file in the diff, and the lines and the file after it still link their commits."""
+    lines = "one\ntwo\nthree\nfour\n"
+    commits = [("add", {"table.sql": "-- old\n" + lines, "view.sql": "one\n"}), ("change", {"table.sql": "-- old\n" + lines.replace("four", "4")}),
+               ("remove", {"table.sql": lines.replace("four", "FOUR"), "view.sql": "1\n"})]
+    repo, clone = branch(work, "comment", commits)
+    script("blame_deps.py", repo, git(clone, "rev-parse", "base"), "HEAD", os.path.join(work, "comment.json"), cwd=work)
+    with open(os.path.join(work, "comment.json"), encoding="utf-8") as stream:
+        blame = json.load(stream)
+    first, second, last = blame["order"]
+    deps = blame["commits"][last]["deps"]
+    check("a removed comment of SQL: every link of the commit", deps == {first: 2, second: 1}, str(deps))
+
+
 def changelog_entries(work):
     """New entries at the top of a list change their order, and at the end of the file they stop the merge: an override helps."""
     head, old, below = "# News\n\n", "* Read the old format.\n", "\n## 1.0.0\n\n* Start.\n"
@@ -244,6 +258,7 @@ def main():
     changelog(work, "news-not-ascii", "NÉWS.md")
     no_changelog(work)
     linked_files(work)
+    removed_comment(work)
     changelog_entries(work)
 
 

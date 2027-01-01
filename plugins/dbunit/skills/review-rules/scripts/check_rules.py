@@ -265,15 +265,20 @@ def added_lines(diff_text):
     result = defaultdict(list)
     path = None
     line_no = 0
+    in_hunk = False  # there, "+++ x" is the added line "++ x"
     for line in diff_text.split("\n"):
-        if line.startswith("+++ "):
+        if line.startswith("diff --git "):
+            in_hunk = False
+            continue
+        if line.startswith("+++ ") and not in_hunk:
             path = None if line[4:] == "/dev/null" else line[6:].removesuffix("\t")
             continue
         if line.startswith("@@ "):
             m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
             line_no = int(m.group(1))
+            in_hunk = True
             continue
-        if path and line.startswith("+") and not line.startswith("+++"):
+        if path and line.startswith("+"):
             result[path].append((line_no, line[1:].rstrip("\r")))
             line_no += 1
     return result
