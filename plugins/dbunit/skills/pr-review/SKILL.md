@@ -1,7 +1,7 @@
 ---
 argument-hint: '[pull request] [readiness|full]'
-name: review-pr
-description: Reviews a GitHub pull request at one of two depths. Readiness - is it ready to merge - checks the pull request's state and the base branch's merge rules, that every CI job is green, the repository rules over its commits, leftover fixup! commits, every unresolved review thread against the current code, change requests and the issues it closes, and gives a verdict with the blockers. Full - also reviews the description, the linked issues and the diff in a throwaway snapshot of the pull request head for bugs, tests, docs and changes.xml, and drafts review comments for a contributor's pull request, posted only when asked. Use it whenever the user asks to review a pull request, whether a PR or branch is ready to merge or can be merged, what is left on a PR, or to check a contributor's PR. It never merges, approves, pushes or resolves threads. Do not use it to fix review feedback (dbunit:review-address), to diagnose a red CI run (dbunit:ci-diagnose), or to write a findings plan for a branch (dbunit:review-code-find).
+name: pr-review
+description: Reviews a GitHub pull request at one of two depths. Readiness - is it ready to merge - checks the pull request's state and the base branch's merge rules, that every CI job is green, the repository rules over its commits, leftover fixup! commits, every unresolved review thread against the current code, change requests and the issues it closes, and gives a verdict with the blockers. Full - also reviews the description, the linked issues and the diff in a throwaway snapshot of the pull request head for bugs, tests, docs and changes.xml, and drafts review comments for a contributor's pull request, posted only when asked. Use it whenever the user asks to review a pull request, whether a PR or branch is ready to merge or can be merged, what is left on a PR, or to check a contributor's PR. It never merges, approves, pushes or resolves threads. Do not use it to fix review feedback (dbunit:pr-feedback-address), to diagnose a red CI run (dbunit:ci-diagnose), or to write a findings plan for a branch (dbunit:code-review-find).
 ---
 
 # Review a pull request
@@ -37,34 +37,34 @@ Each item is a blocker unless it says otherwise.
 
 * **State.** Open, not a draft, mergeable. `DIRTY` (a conflict) needs a rebase on the base. When the head lacks commits of the base, its push run did not build the merged result: this blocks when the rules line says an up-to-date branch is required, and is a finding otherwise. Go by the line that counts these commits, not by the merge state: GitHub can report `CLEAN` for such a branch.
 * **CI.** `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/ci-diagnose/scripts/ci_summary.py" . --pr <n> --out <work dir>/ci`. Every job green, no `MISSING` line, and a healthy license high water mark wherever the script prints one. When it says that a log has no mark, or that a log is not available, the run does not show whether an integration test leaks connections: look at another run of the same code, or name this as not checked. The facts page says what the CI does not test: run that yourself, or name it as not checked. When the rules line lists no required checks, GitHub merges a red pull request: this skill is the check. The run must be of the head commit, whatever started it: a push, the pull request, or a start by hand. When the pull request has a run of its own, as in a repository whose build does not skip it, that run must be green too: only it builds the merge with the base branch. A run of an older commit says nothing about the head, unless the script's `NOTE` line says that the run tested the same code. The `checks` lines of `pr_state.py` do not replace this: skipped checks are no test. A red job goes to `dbunit:ci-diagnose`.
-* **Rules.** `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <merge base> refs/pr/<n>`, then the judgement items of that skill's checklist. Every ERROR blocks; a WARN is a finding to weigh.
-* **Commit accuracy.** `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-commits-accuracy/scripts/accuracy_ledger.py" status . <merge base> refs/pr/<n> <ledger>`, with the ledger that skill names. Every `UNCHECKED` commit, `changes.xml` action, or release blocks: its message or text has not been shown to match the change, or its description to sum up the release. `dbunit:review-commits-accuracy` clears it.
+* **Rules.** `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/commit-rules-review/scripts/check_rules.py" . <merge base> refs/pr/<n>`, then the judgement items of that skill's checklist. Every ERROR blocks; a WARN is a finding to weigh.
+* **Commit accuracy.** `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/commit-accuracy-review/scripts/accuracy_ledger.py" status . <merge base> refs/pr/<n> <ledger>`, with the ledger that skill names. Every `UNCHECKED` commit, `changes.xml` action, or release blocks: its message or text has not been shown to match the change, or its description to sum up the release. `dbunit:commit-accuracy-review` clears it.
 * **Commit history.** The rules line and the merge methods say what the base allows. The maintainer merges by rebase, which keeps every commit: a leftover `fixup!` or `amend!` would land on main as it is, so it blocks. Contributor commits keep their author.
 * **Review threads.** When the rules line says conversation resolution is required, every unresolved thread blocks the merge. For each unresolved thread, read the code it is about at the head and say whether the head addresses it (resolve when asked), whether it still applies, or whether it was answered without a change. A bot's claim is a claim: check it against the source before agreeing.
 * **Change requests.** A `CHANGES REQUESTED ... still stands` line blocks until that reviewer approves or the maintainer dismisses the review. A later comment by the same reviewer does not clear it. GitHub does not enforce it when the rules line asks for no approvals: the block is this skill's policy, and the maintainer may overrule it.
-* **Issues.** Each issue it closes is the right one, and its fix is in the pull request. A closed issue needs a `changes.xml` action for released behavior; the rules check reports a missing one. The issue's milestone, labels and assignee are `dbunit:review-issues-status`'s job after the merge.
+* **Issues.** Each issue it closes is the right one, and its fix is in the pull request. A closed issue needs a `changes.xml` action for released behavior; the rules check reports a missing one. The issue's milestone, labels and assignee are `dbunit:issue-status-review`'s job after the merge.
 
 ## 3. Report the readiness
 
 In chat: the verdict, **Ready**, **Ready after** the listed items, or **Not ready**, then the blockers, each with its evidence and the action that clears it, then the findings that do not block. Name what you could not check, such as a run still in progress.
 
-Stop there for readiness. Do not merge, approve, re-run checks, resolve threads or push. After the user merges, offer `dbunit:review-issues-status` for the closed issues and the milestone.
+Stop there for readiness. Do not merge, approve, re-run checks, resolve threads or push. After the user merges, offer `dbunit:issue-status-review` for the closed issues and the milestone.
 
 ## 4. Review the change (full depth)
 
 Review the code in a throwaway snapshot, never in the working checkout:
 
 ```
-bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/snapshot.sh" . refs/pr/<n> <work dir>/pr<n>
+bash "${CLAUDE_PLUGIN_ROOT}/skills/code-review-find/scripts/snapshot.sh" . refs/pr/<n> <work dir>/pr<n>
 ```
 
 Add the Maven arguments that the facts page gives for a snapshot.
 
 * **Intent.** Read the description and each linked issue. Does the change do what they ask, all of it and nothing else? A change of behavior that users of a release see needs an issue, a `changes.xml` action and docs.
-* **The diff,** commit by commit: `git log -p --reverse <merge base>..refs/pr/<n>`. Look for null handling, resources left open, broken rules of the facts page and what else it names for a review, and a changed public API (the `dbunit:review-code-find` skill's `api_compat.py` compares the snapshot's classes with the last release jar).
+* **The diff,** commit by commit: `git log -p --reverse <merge base>..refs/pr/<n>`. Look for null handling, resources left open, broken rules of the facts page and what else it names for a review, and a changed public API (the `dbunit:code-review-find` skill's `api_compat.py` compares the snapshot's classes with the last release jar).
 * **Tests.** A test that fails without the fix, naming per CLAUDE.md. Run the touched tests in the snapshot. Where CI runs the tests on every database, read the CI run of the pull request's head for database code, instead of running them locally.
 * **Docs.** The site page, Javadoc and FAQ match the new behavior.
-* **Claims need proof.** Back a claim about behavior with a probe in the snapshot (`run_probe.py` of `dbunit:review-code-find`). For a pull request large enough to need sweeps, mutation runs or a findings plan, say so and offer `dbunit:review-code-find` on the range `<merge base>..refs/pr/<n>`.
+* **Claims need proof.** Back a claim about behavior with a probe in the snapshot (`run_probe.py` of `dbunit:code-review-find`). For a pull request large enough to need sweeps, mutation runs or a findings plan, say so and offer `dbunit:code-review-find` on the range `<merge base>..refs/pr/<n>`.
 
 Report the findings in chat, ranked by severity, each with `file:line` at the head, what goes wrong with an example, and the fix you suggest.
 
@@ -72,8 +72,8 @@ Report the findings in chat, ranked by severity, each with `file:line` at the he
 
 ## What this skill does not do
 
-* Fix the feedback: `dbunit:review-address`.
+* Fix the feedback: `dbunit:pr-feedback-address`.
 * Merge, approve, push, re-run CI or resolve threads, unless the user asks for that one action.
-* Change the issues: `dbunit:review-issues-status` after the merge, `dbunit:issue-create` for a new problem found in the review.
+* Change the issues: `dbunit:issue-status-review` after the merge, `dbunit:issue-create` for a new problem found in the review.
 
 The fetch leaves `refs/pr/<n>` and `refs/pr-base/<n>` in the repository; `git update-ref -d <ref>` removes each.

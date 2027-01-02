@@ -1,12 +1,12 @@
 ---
 argument-hint: '[plan] [findings and options]'
-name: review-code-fix
-description: Executes a "Code Review Findings and Fix Plan N" document. It implements the chosen options test first, places each change as a fixup!, amend! or ordinary commit, prepares or creates the GitHub issues the plan calls for, verifies with an autosquash dry run and the repository's own checks, and records Status and Processed notes in the plan. Use it whenever the user asks to process, do, perform, or execute a findings plan or some of its findings ("do plan 48 per your recommendations", "process F2 and F4 with option B", "perform the plan"). Do not use it to write a new plan (dbunit:review-code-find) or for GitHub PR review threads.
+name: code-review-fix
+description: Executes a "Code Review Findings and Fix Plan N" document. It implements the chosen options test first, places each change as a fixup!, amend! or ordinary commit, prepares or creates the GitHub issues the plan calls for, verifies with an autosquash dry run and the repository's own checks, and records Status and Processed notes in the plan. Use it whenever the user asks to process, do, perform, or execute a findings plan or some of its findings ("do plan 48 per your recommendations", "process F2 and F4 with option B", "perform the plan"). Do not use it to write a new plan (dbunit:code-review-find) or for GitHub PR review threads.
 ---
 
 # Process a findings plan
 
-Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. The review skill's scripts are in `${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/`.
+Paths such as `scripts/` are relative to this skill's folder, `${CLAUDE_SKILL_DIR}`. The shell starts at the root of the repository under review. The review skill's scripts are in `${CLAUDE_PLUGIN_ROOT}/skills/code-review-find/scripts/`.
 
 A findings plan was written so that this session can execute it without the review's context. The plan is the spec. Its "Instructions for the processing agent" section, the repository `CLAUDE.md`, and the user's words in chat are the rules, in rising order of authority.
 
@@ -33,12 +33,12 @@ The repositories that use this skill differ in their layout, tools, and rules. B
 
 The plan's order and method, and the maintainer's words, win over a better idea of yours. If the plan turns out to be wrong at a point, stop and ask before doing it another way. Examples: a sentence it asks for would be false, a target commit does not fold, or a fix needs another file. Small, forced deviations, such as an extra test file or a different hunk owner, can go ahead. Record each one in the finding's *Processed* paragraph and in the final report.
 
-Deviations and new findings that need a decision become the next findings plan, written with the `dbunit:review-code-find` skill. Offer to write it.
+Deviations and new findings that need a decision become the next findings plan, written with the `dbunit:code-review-find` skill. Offer to write it.
 
 ## 3. Each finding: test first
 
 1. Write the new tests from the plan's *Tests* and run them on the unfixed code. They must fail for the reason the finding gives. A test that passes before the fix tests nothing.
-2. Make the fix, then run the touched test classes and the plan's probe on a compiled copy (`"${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/run_probe.py"`; `snapshot.sh` for the copy).
+2. Make the fix, then run the touched test classes and the plan's probe on a compiled copy (`"${CLAUDE_PLUGIN_ROOT}/skills/code-review-find/scripts/run_probe.py"`; `snapshot.sh` for the copy).
 3. For a new rule, mutate one line of the fix (flip a guard, change a constant). Check that exactly the intended tests fail, then revert the mutation.
 4. Update the docs and Javadoc the finding names, in the same commit as the code.
 5. Released code gets a `changes.xml` action, as `CLAUDE.md` describes, written as one plain-text line. When it brings a theme that the release's `description` attribute does not name yet, extend the description too. Unreleased code gets neither, and neither does a documentation-only change: one to only site pages, the README, Javadoc, or code comments.
@@ -55,7 +55,7 @@ Deviations and new findings that need a decision become the next findings plan, 
 
 Follow the commit rules of `CLAUDE.md`. They cover message format, fixups, atomic topics, `changes.xml` and other authors' commits. In addition:
 
-**Placement.** Re-check the plan's *Commit as* against the current tree. Run `python -I "${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/blame_owners.py" . HEAD <base> <file> <from> <to>` on the lines each hunk changes:
+**Placement.** Re-check the plan's *Commit as* against the current tree. Run `python -I "${CLAUDE_PLUGIN_ROOT}/skills/code-review-find/scripts/blame_owners.py" . HEAD <base> <file> <from> <to>` on the lines each hunk changes:
 * Lines owned only by the base get an ordinary commit.
 * Otherwise the change is a `fixup!` of the latest branch owner of the changed lines.
 * A hunk that uses something a later commit added goes into that later commit.

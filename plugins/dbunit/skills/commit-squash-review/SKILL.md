@@ -1,7 +1,7 @@
 ---
 argument-hint: '[base] [groups to apply]'
-name: review-commits-squash
-description: Reviews a branch for commits to squash into earlier commits of the same branch, and applies the groups the maintainer approves. It draws candidates from several signals (blame links, follow-up wording, issue halves, late docs and tests, code added then removed), keeps only churn on one topic, proves each group with a merge-tree replay and a compile of every changed commit, and writes a commit squash analysis AsciiDoc with Claude Recommendation, Skip Reason and Status columns. Use it whenever the user asks to review, analyze, or clean up a branch's commits for squashing, find squash candidates or churn, consolidate commits per feature or fix, apply squash groups, or re-run a squash review after a round. Do not use it to fold existing fixup! or amend! commits with an autosquash (the dbunit:review-code-fix skill and CLAUDE.md cover that), or to place a new fix while committing, or to check that messages and changes.xml are accurate (dbunit:review-commits-accuracy).
+name: commit-squash-review
+description: Reviews a branch for commits to squash into earlier commits of the same branch, and applies the groups the maintainer approves. It draws candidates from several signals (blame links, follow-up wording, issue halves, late docs and tests, code added then removed), keeps only churn on one topic, proves each group with a merge-tree replay and a compile of every changed commit, and writes a commit squash analysis AsciiDoc with Claude Recommendation, Skip Reason and Status columns. Use it whenever the user asks to review, analyze, or clean up a branch's commits for squashing, find squash candidates or churn, consolidate commits per feature or fix, apply squash groups, or re-run a squash review after a round. Do not use it to fold existing fixup! or amend! commits with an autosquash (the dbunit:code-review-fix skill and CLAUDE.md cover that), or to place a new fix while committing, or to check that messages and changes.xml are accurate (dbunit:commit-accuracy-review).
 ---
 
 # Review a branch for squashing
@@ -112,7 +112,7 @@ Write the candidates to a plan file, one group per line: `NAME: [late] n n n [@b
    * a late landing broke the 13 commits between its members;
    * a moved test needed an import that an unmoved commit adds.
 
-   Only the compile found these. This compile rule is for reorders and squashes. For a round of fixups, the dbunit:review-code-fix skill's lighter checks are enough.
+   Only the compile found these. This compile rule is for reorders and squashes. For a round of fixups, the dbunit:code-review-fix skill's lighter checks are enough.
 5. **Pick one.** When two groups share a commit, `plan.py` refuses the plan. Choose one group, and mark the other "Taken by another group".
 
 Run long jobs in the background and wait for the completion notice.

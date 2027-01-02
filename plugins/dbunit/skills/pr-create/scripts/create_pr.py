@@ -26,7 +26,7 @@ from urllib.parse import quote
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILLS = os.path.join(HERE, "..", "..")
 sys.path[:0] = [HERE, os.path.join(SKILLS, "..", "scripts"),
-                *(os.path.join(SKILLS, skill, "scripts") for skill in ("issue-create", "review-issues-status", "review-rules"))]
+                *(os.path.join(SKILLS, skill, "scripts") for skill in ("issue-create", "issue-status-review", "commit-rules-review"))]
 from branch_size import base_ref, branch_size, git, size_report  # noqa: E402
 from check_rules import Report, check_subject, types_and_scopes  # noqa: E402
 from create_issue import strip_code  # noqa: E402

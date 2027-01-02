@@ -1,7 +1,7 @@
 ---
 argument-hint: '[range or considered rows] [focus areas]'
-name: review-code-find
-description: Writes a "Code Review Findings and Fix Plan N" AsciiDoc document for the maintainer to decide on and for a processing agent to execute. It covers a fresh bug, design, and usability review of a branch range, or a re-check of chosen rows of a considered-items TODO table, with every behavioral claim backed by a probe. Use it whenever the user asks for a findings plan, the next plan number, a fresh or unbiased review of a feature or release branch, a review plan for another agent to process, or a re-check of considered rows before a release, even without the words "findings plan". Do not use it to process an existing plan (dbunit:review-code-fix), for GitHub PR review threads, or for a quick /code-review of the working diff.
+name: code-review-find
+description: Writes a "Code Review Findings and Fix Plan N" AsciiDoc document for the maintainer to decide on and for a processing agent to execute. It covers a fresh bug, design, and usability review of a branch range, or a re-check of chosen rows of a considered-items TODO table, with every behavioral claim backed by a probe. Use it whenever the user asks for a findings plan, the next plan number, a fresh or unbiased review of a feature or release branch, a review plan for another agent to process, or a re-check of considered rows before a release, even without the words "findings plan". Do not use it to process an existing plan (dbunit:code-review-fix), for GitHub PR review threads, or for a quick /code-review of the working diff.
 ---
 
 # Write a findings plan
@@ -63,7 +63,7 @@ Make design and usability explicit angles, not only bugs. Look for:
 
 Read the classes earlier reviews dwelt on too, last if needed. In row re-check mode, re-read each row's code at the head. A row's facts and line numbers go stale; say so when they have moved, and say so when a probe disproves the row.
 
-Pick sweeps from `references/sweeps.md` that fit the range and that the facts page lists. Usually that means a round trip for any reader or writer change, a mutation sweep for new rules, and EngineTestKit probes for lifecycle code. Always run the rules check of the `dbunit:review-rules` skill on the range; its ERROR hits are findings too.
+Pick sweeps from `references/sweeps.md` that fit the range and that the facts page lists. Usually that means a round trip for any reader or writer change, a mutation sweep for new rules, and EngineTestKit probes for lifecycle code. Always run the rules check of the `dbunit:commit-rules-review` skill on the range; its ERROR hits are findings too.
 
 ## 4. Prove every behavioral claim
 
@@ -150,4 +150,4 @@ They locate; they don't judge. Re-read every `path:line` a helper reports before
 
 ## What this skill does not do
 
-It changes no code, commits nothing, creates no issues, edits no considered table, pushes nothing and opens no pull request. Processing the plan is a separate request, handled by `dbunit:review-code-fix`.
+It changes no code, commits nothing, creates no issues, edits no considered table, pushes nothing and opens no pull request. Processing the plan is a separate request, handled by `dbunit:code-review-fix`.

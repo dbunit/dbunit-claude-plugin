@@ -1,7 +1,7 @@
 ---
 argument-hint: '[branch or pull request] [base] [for a merge|--strict]'
-name: review-rules
-description: Checks a commit range (a branch, a pull request head, or a branch before its merge) against the repository's written rules - commit message format, commit placement, changes.xml entries, Java and test conventions, site AsciiDoc traps, and line endings - with a script for the mechanical rules and a checklist for the ones that need judgement. It reports; it changes nothing unless asked. Use it whenever the user asks whether commits, a branch or a pull request follow the rules of the repository or the CLAUDE.md conventions, to lint commit messages or changes.xml, or as the rules step of another skill of this plugin (dbunit:review-pr, dbunit:issue-work, dbunit:review-code-find). Do not use it to find behavioral bugs (dbunit:review-code-find), to review commits for squashing (dbunit:review-commits-squash), or to check that messages and changes.xml entries are accurate for the changes (dbunit:review-commits-accuracy).
+name: commit-rules-review
+description: Checks a commit range (a branch, a pull request head, or a branch before its merge) against the repository's written rules - commit message format, commit placement, changes.xml entries, Java and test conventions, site AsciiDoc traps, and line endings - with a script for the mechanical rules and a checklist for the ones that need judgement. It reports; it changes nothing unless asked. Use it whenever the user asks whether commits, a branch or a pull request follow the rules of the repository or the CLAUDE.md conventions, to lint commit messages or changes.xml, or as the rules step of another skill of this plugin (dbunit:pr-review, dbunit:issue-work, dbunit:code-review-find). Do not use it to find behavioral bugs (dbunit:code-review-find), to review commits for squashing (dbunit:commit-squash-review), or to check that messages and changes.xml entries are accurate for the changes (dbunit:commit-accuracy-review).
 ---
 
 # Check a commit range against the rules
@@ -36,7 +36,7 @@ After a change to `check_rules.py`, run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/
 
 ## 3. Judge the hits
 
-* **ERROR** breaks a written rule. Confirm it on the line, then name the commit that introduced it: `git log -L<line>,<line>:<file> <base>..<head>`, or `python -I "${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/blame_owners.py" . <head> <base> <file> <from> <to>`.
+* **ERROR** breaks a written rule. Confirm it on the line, then name the commit that introduced it: `git log -L<line>,<line>:<file> <base>..<head>`, or `python -I "${CLAUDE_PLUGIN_ROOT}/skills/code-review-find/scripts/blame_owners.py" . <head> <base> <file> <from> <to>`.
 * **WARN** is a heuristic. Read the code: a `final` wrapper, a JavaDoc that an interface already gives, or a Logger after a constant may be right.
 * Then walk the checklist's judgement items that fit the range, such as topics per commit, docs in the commit of the change, and the checks that the facts page wants for some changes. Run the tools it names only where the range calls for them, and say which you skipped.
 
@@ -50,4 +50,4 @@ Make no change, commit, push or comment unless the user asks. When asked, follow
 
 ## What this skill does not do
 
-It does not judge whether the code is right; that is a code review (`dbunit:review-code-find`, or `/code-review` for a quick look). It does not reorder or squash commits (`dbunit:review-commits-squash`), and it does not check issue state on GitHub (`dbunit:review-issues-status`). It does not check that a message or a `changes.xml` entry is true of the change (`dbunit:review-commits-accuracy`).
+It does not judge whether the code is right; that is a code review (`dbunit:code-review-find`, or `/code-review` for a quick look). It does not reorder or squash commits (`dbunit:commit-squash-review`), and it does not check issue state on GitHub (`dbunit:issue-status-review`). It does not check that a message or a `changes.xml` entry is true of the change (`dbunit:commit-accuracy-review`).

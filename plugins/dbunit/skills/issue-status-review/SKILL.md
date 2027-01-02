@@ -1,6 +1,6 @@
 ---
 argument-hint: '[base release] [branch] [rows to apply]'
-name: review-issues-status
+name: issue-status-review
 description: Reviews the commits that reference GitHub issues and checks that each issue's GitHub state matches where its commits are. An issue whose fix is on main or in a release tag should be closed as completed in the right milestone, with an assignee, a type, labels that fit its commits, Status Done on the project board where the repository has one, and a link to its merged pull request; an issue whose commits are only on an unmerged branch should still be open, In progress or In review, and linked to the branch or its pull request. It also flags milestones still open after their release, issues closed in a milestone without a commit, and changes.xml entries no commit backs. It writes an issue status review AsciiDoc, and applies the GitHub changes the maintainer approves. Use it whenever the user asks to check, verify, reconcile or triage GitHub issue status, labels, project Status or Development links against commits, to apply or process rows of an issue status review, to close the issues of merged work, to check a milestone before or after a release, or whether the issues of a branch or release are closed. Where the repository's CLAUDE.md asks for it, use it too, without being asked, when a commit that references an issue lands on a working branch, to set that issue's milestone, Status, and assignee. Do not use it to create issues (dbunit:issue-create), for GitHub PR review threads, or to edit changes.xml.
 ---
 
@@ -70,7 +70,7 @@ The `CLAUDE.md` of `dbunit-extension` wants an issue's milestone, project Status
    * an issue still open in a released milestone.
 
    Last come the `ALERT:` lines: a pull request that an issue must be linked to and that already has ten issues linked by hand, GitHub's limit. On an open pull request, `link_pr.py` still links with `Closes` lines. On a merged pull request a link made on the issue page fails, so the maintainer must unlink another issue first or leave the issue unlinked. Repeat every alert at the top of the report and in the review's Alerts section.
-3. Where the facts page says that the credit check applies, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-commits-accuracy/scripts/credit_check.py" . <base> <branch>`, with the base of the branch's range. It prints an `ASSIGNEE` line, with the `gh issue edit` command that fixes it, for each issue not assigned to the logins its actions credit. Its `CREDIT` lines, a wrong `dev` or `due-to` in `changes.xml`, are for `dbunit:review-commits-accuracy`.
+3. Where the facts page says that the credit check applies, run `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/commit-accuracy-review/scripts/credit_check.py" . <base> <branch>`, with the base of the branch's range. It prints an `ASSIGNEE` line, with the `gh issue edit` command that fixes it, for each issue not assigned to the logins its actions credit. Its `CREDIT` lines, a wrong `dev` or `due-to` in `changes.xml`, are for `dbunit:commit-accuracy-review`.
 
 ## 2. Judge each row
 

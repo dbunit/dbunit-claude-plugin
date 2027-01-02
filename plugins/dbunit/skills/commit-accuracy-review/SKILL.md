@@ -1,7 +1,7 @@
 ---
 argument-hint: '[base] [findings to apply]'
-name: review-commits-accuracy
-description: Reviews every commit of a branch for whether its message and its changes.xml actions are accurate for what the code does, and fixes what the maintainer approves with amend! and fixup! commits. It reads each commit's diff as it will land after the autosquash, checks the message's claims, omissions, type, scope, breaking marker and Refs, checks each changes.xml action the range adds or rewords against the code at the head, and records what passed so that a re-run covers only new or changed commits. Use it whenever the user asks whether commit messages or changes.xml entries are accurate, current or true to the changes, to review or update them before a merge to main, or to prepare a branch for merge. Do not use it for message and changes.xml format rules (dbunit:review-rules), to find commits to squash (dbunit:review-commits-squash), or to find bugs (dbunit:review-code-find).
+name: commit-accuracy-review
+description: Reviews every commit of a branch for whether its message and its changes.xml actions are accurate for what the code does, and fixes what the maintainer approves with amend! and fixup! commits. It reads each commit's diff as it will land after the autosquash, checks the message's claims, omissions, type, scope, breaking marker and Refs, checks each changes.xml action the range adds or rewords against the code at the head, and records what passed so that a re-run covers only new or changed commits. Use it whenever the user asks whether commit messages or changes.xml entries are accurate, current or true to the changes, to review or update them before a merge to main, or to prepare a branch for merge. Do not use it for message and changes.xml format rules (dbunit:commit-rules-review), to find commits to squash (dbunit:commit-squash-review), or to find bugs (dbunit:code-review-find).
 ---
 
 # Review the accuracy of a branch's commits
@@ -17,13 +17,13 @@ The repositories that use this skill differ in their layout, tools, and rules. B
 ## Settings
 
 `DBUNIT_PLANS_DIR` (set in the repository's `.claude/settings.local.json` under `"env"`) holds two files. If it is unset, ask where to write them.
-* `<branch>-commits-accuracy-review.adoc`, the findings.
-* `commits-accuracy-checked.tsv`, the ledger of what passed, shared by all branches. Only `scripts/accuracy_ledger.py` writes it.
+* `<branch>-commit-accuracy-review.adoc`, the findings.
+* `commit-accuracy-checked.tsv`, the ledger of what passed, shared by all branches. Only `scripts/accuracy_ledger.py` writes it.
 
 ## 1. Fix the range
 
 * **Head and base.** Run `git log --oneline -1` before you start and again before you write hashes, as the maintainer may rewrite the branch in the same checkout. The base: the release tag that the branch grows from, when that tag is newer than the branch's fork point from the default branch, and else that fork point, unless the user names another base. `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/dbunit_repository.py" base . <head>` prints it.
-* **Review what lands.** When the range has `fixup!`, `amend!` or `squash!` commits, run `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/dryrun_autosquash.sh" . <work dir> <base>` and review `<base>..dryrun-squash`. It dry-runs the checked-out branch. It must report no conflict and an equal tree. A `squash!` commit leaves a combined message that someone must write: report it as a finding.
+* **Review what lands.** When the range has `fixup!`, `amend!` or `squash!` commits, run `bash "${CLAUDE_PLUGIN_ROOT}/skills/code-review-fix/scripts/dryrun_autosquash.sh" . <work dir> <base>` and review `<base>..dryrun-squash`. It dry-runs the checked-out branch. It must report no conflict and an equal tree. A `squash!` commit leaves a combined message that someone must write: report it as a finding.
 * **What is left to do.** `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/accuracy_ledger.py" status . <base> <head or dryrun-squash> <ledger>` lists each commit (`c<n>`), each action the range adds or rewords (`a<n>`), and each release element whose actions or description the range changes (`d<n>`) as checked or `UNCHECKED`. Review the unchecked ones. An action is also unchecked while a commit that names its issue is, and a release is unchecked again whenever one of its actions or its description changes. Judge a `d<n>` release's `description` against all of its actions, not only the new ones (step 3), and record it only when it still sums them up. A description that an earlier review found wrong and deferred to the release prep is still a finding: update that finding's proposed text for the themes added since.
 
 ## 2. Check each commit message against its diff
@@ -36,7 +36,7 @@ Read the whole diff (`git show <sha>`), not only the stat. Judge:
 * **Refs.** Each issue named is the one this change serves (`gh issue view <n>`), and none is missing. Never create an issue here.
 * **Why.** The reason given still holds, and the message names no file that is not committed.
 
-A diff that holds two topics, or a commit that redoes another, is not a wording finding: list it for `dbunit:review-commits-squash` or for the maintainer.
+A diff that holds two topics, or a commit that redoes another, is not a wording finding: list it for `dbunit:commit-squash-review` or for the maintainer.
 
 ## 3. Check changes.xml against the code
 
@@ -49,7 +49,7 @@ Then check the range as a whole:
 * A commit that changes released behavior and names an issue with no action.
 * Each `REMOVED OR REWORDED` line of `status`: the new wording or the removal must be intended, and an action of a published release stays as it is.
 * The release `description` still sums up the release's themes in one or two sentences.
-* **Credit**, where the facts page says that it applies. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/credit_check.py" . <base> <head or dryrun-squash>`. Each action's `due-to` is the GitHub login of the author of the commit that owns it, its `dev` is that author when they can push to the repository (a committer) and otherwise whoever committed it, and the issue is assigned to the same logins. A commit an AI agent wrote counts as its committer's, and an action of the Dependabot changelog workflow that a bot's commit wrote is not checked. Each `CREDIT` line is a finding. Each `ASSIGNEE` line, with the `gh issue edit` command it prints, goes to `dbunit:review-issues-status`, or into the report where the repository does not have that skill.
+* **Credit**, where the facts page says that it applies. Run `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/credit_check.py" . <base> <head or dryrun-squash>`. Each action's `due-to` is the GitHub login of the author of the commit that owns it, its `dev` is that author when they can push to the repository (a committer) and otherwise whoever committed it, and the issue is assigned to the same logins. A commit an AI agent wrote counts as its committer's, and an action of the Dependabot changelog workflow that a bot's commit wrote is not checked. Each `CREDIT` line is a finding. Each `ASSIGNEE` line, with the `gh issue edit` command it prints, goes to `dbunit:issue-status-review`, or into the report where the repository does not have that skill.
 
 ## 4. Record, report and wait
 
@@ -65,13 +65,13 @@ Report the counts reviewed, passed and found, the findings in order of how misle
 
 Work on the branch itself, never on `dryrun-squash`.
 * **A message** gets one `amend!` commit per target, created after that target's last fixup. Write the file as `amend! <target's subject>`, a blank line, then the whole new message with the original trailers, and commit it with `git commit --allow-empty --only -F <file>`. When two commits of the range share a subject, ask: an autosquash folds into the first.
-* **An action or the release description** gets its own `fixup!` of the last commit that touched the line. When only `main` owns the line, it is a commit of its own. The dbunit:review-code-fix skill's "Placement traps" apply, and its `crlf_edit.py` edits the CRLF file.
+* **An action or the release description** gets its own `fixup!` of the last commit that touched the line. When only `main` owns the line, it is a commit of its own. The dbunit:code-review-fix skill's "Placement traps" apply, and its `crlf_edit.py` edits the CRLF file.
 * **Credit** (`dev`, `due-to`) gets a `fixup!` of the commit that owns the action, also when a contributor owns it: the fix only credits the contributor, and the maintainer approved such fixes in general.
 * **Another author's commit** keeps its author. Ask before you amend or fix up one for anything but its credit.
 
-Then run the dry run of step 1 again, and `dbunit:review-rules` over the result. Run `status` on `dryrun-squash`, compare each unchecked item with the approved text, and record it. Record a finding the maintainer rejects too, so it is not raised again. Mark the doc's rows `Done <hash>`.
+Then run the dry run of step 1 again, and `dbunit:commit-rules-review` over the result. Run `status` on `dryrun-squash`, compare each unchecked item with the approved text, and record it. Record a finding the maintainer rejects too, so it is not raised again. Mark the doc's rows `Done <hash>`.
 
-Remove the dry run: `git worktree remove --force <work dir>/dryrun && git branch -D dryrun-squash`. Squash only when asked, as the dbunit:review-code-fix skill's "Squashing" says. The records hold across it. Never push.
+Remove the dry run: `git worktree remove --force <work dir>/dryrun && git branch -D dryrun-squash`. Squash only when asked, as the dbunit:code-review-fix skill's "Squashing" says. The records hold across it. Never push.
 
 ## Traps
 
@@ -81,4 +81,4 @@ Remove the dry run: `git worktree remove --force <work dir>/dryrun && git branch
 
 ## What this skill does not do
 
-It does not check message or `changes.xml` format (`dbunit:review-rules`), reorder or squash commits (`dbunit:review-commits-squash`), judge whether the code is right (`dbunit:review-code-find`), or change GitHub issues.
+It does not check message or `changes.xml` format (`dbunit:commit-rules-review`), reorder or squash commits (`dbunit:commit-squash-review`), judge whether the code is right (`dbunit:code-review-find`), or change GitHub issues.

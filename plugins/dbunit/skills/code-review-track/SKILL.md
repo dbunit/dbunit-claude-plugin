@@ -1,6 +1,6 @@
 ---
-name: review-considered
-description: Maintains the considered-items tables of a repository, <branch>-findings-plan-considered-TODO.adoc and <branch>-findings-plan-considered-DONE.adoc. It merges a findings plan's "Considered and not reported" items into them (an open item becomes a filled TODO row, while checks that found nothing wrong and duplicates get no row), moves rows whose work is now done, re-verifies that TODO rows still hold at the head, and fills in rows the maintainer pasted with only a title and description. Use it whenever the user asks to update, fill or re-verify the TODO Yet table, the considered table or file, or to add a plan's considered or row items ("update the TODO Yet table with the items from plan 21", "fill out all the columns", "verify the TODO rows are still valid"). Do not use it to write or process a findings plan (dbunit:review-code-find, dbunit:review-code-fix).
+name: code-review-track
+description: Maintains the considered-items tables of a repository, <branch>-findings-plan-considered-TODO.adoc and <branch>-findings-plan-considered-DONE.adoc. It merges a findings plan's "Considered and not reported" items into them (an open item becomes a filled TODO row, while checks that found nothing wrong and duplicates get no row), moves rows whose work is now done, re-verifies that TODO rows still hold at the head, and fills in rows the maintainer pasted with only a title and description. Use it whenever the user asks to update, fill or re-verify the TODO Yet table, the considered table or file, or to add a plan's considered or row items ("update the TODO Yet table with the items from plan 21", "fill out all the columns", "verify the TODO rows are still valid"). Do not use it to write or process a findings plan (dbunit:code-review-find, dbunit:code-review-fix).
 ---
 
 # Merge into the considered tables
@@ -39,7 +39,7 @@ The source is the plan's `== Considered and not reported` section, including ite
 * **A point the plan never ran** ("not re-traced", "not probed") gets no row.
 * **The plan's own findings (F1..Fn)** never go in either table. They live in the plan's Summary and Processed notes. Remove any that a processing session added.
 
-Search for duplicates with `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/considered_ops.py" show <doc> <title prefix or anchor>`. For a keyword search, use `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-code-find/scripts/considered_rows.py" <doc> <regex>...`.
+Search for duplicates with `python -I -X utf8 "${CLAUDE_SKILL_DIR}/scripts/considered_ops.py" show <doc> <title prefix or anchor>`. For a keyword search, use `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/code-review-find/scripts/considered_rows.py" <doc> <regex>...`.
 
 Before writing "Checked at", re-read `git log --oneline -1`; the maintainer autosquashes in this checkout. Take line numbers from the head, not from the plan's reviewed head. If a bullet's claim matters and was never run, probe it before writing the row: plans have misread their own evidence, and a probe has corrected a plan claim more than once.
 
@@ -77,7 +77,7 @@ For each write, the script does the following:
 * asserts that only the intended rows changed and that the row count moved as expected;
 * lints the touched cells.
 
-A rows file holds the cells without their leading `|`, separated by a line `@@CELL@@`, and rows separated by `@@ROW@@`. For an edit inside a cell (a new paragraph or a refreshed line number), use `"${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/crlf_edit.py"`. Anchor it on text that occurs exactly once, then run `lint` and `stats` again.
+A rows file holds the cells without their leading `|`, separated by a line `@@CELL@@`, and rows separated by `@@ROW@@`. For an edit inside a cell (a new paragraph or a refreshed line number), use `"${CLAUDE_PLUGIN_ROOT}/skills/code-review-fix/scripts/crlf_edit.py"`. Anchor it on text that occurs exactly once, then run `lint` and `stats` again.
 
 ## Report
 

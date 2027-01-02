@@ -24,7 +24,7 @@ This repository holds the Claude Code skills and agents that all dbUnit reposito
 claude plugin validate plugins/dbunit
 
 # Run the test of one script; the folder must exist and be empty
-python -I -X utf8 plugins/dbunit/skills/review-rules/scripts/test_check_rules.py <empty folder>
+python -I -X utf8 plugins/dbunit/skills/commit-rules-review/scripts/test_check_rules.py <empty folder>
 
 # Try a change before committing it, from the root of a dbUnit repository
 claude --plugin-dir <this folder>/plugins/dbunit
@@ -55,7 +55,7 @@ claude --plugin-dir <this folder>/plugins/dbunit
     - When it is unset, ask for it before you create the branch, and save the answer there. Suggest the initials of `git config user.name`, or the GitHub login when the name is one word or `git branch -a` shows that someone else's branches start with those initials.
     - Keep the names of existing branches, and of the branches that a script or a workflow names.
   - Keep a body of work on its branch until it is complete and proven, then land it once, not part by part: on main, its commits can no longer be corrected and squashed. A small, self-contained fix can follow later as a commit of its own. Work that is too large for one pull request lands as several, each complete and proven on its own.
-  - Before asking to land a branch on main, run the review skills in the order of [What to Run Before a Merge or a Release](https://github.com/dbunit/dbunit-claude-plugin/blob/main/docs/skills.adoc#before-a-merge-or-a-release), in the guide of the dbUnit Claude plugin. This includes branches that change only workflows or documentation. Run `dbunit:review-code-find` in a new session, not the one that wrote the code.
+  - Before asking to land a branch on main, run the review skills in the order of [What to Run Before a Merge or a Release](https://github.com/dbunit/dbunit-claude-plugin/blob/main/docs/skills.adoc#before-a-merge-or-a-release), in the guide of the dbUnit Claude plugin. This includes branches that change only workflows or documentation. Run `dbunit:code-review-find` in a new session, not the one that wrote the code.
   - When making changes, ensure tests cover it and add or update tests as needed, whether unit, integration, or acceptance tests.
 - Writing:
   - Use the active voice in all text: exception and log messages, JavaDoc, code comments, test messages such as those of AssertJ's `.as()`, documents, site pages, changelog entries, release notes, commit messages, and issue and pull request text. Name who or what acts: "Could not count the rows of table X", not "The rows of table X could not be counted"; "The plugin will not export the table", not "the table would not be exported".
@@ -156,7 +156,7 @@ claude --plugin-dir <this folder>/plugins/dbunit
   - Tip check: the script tests, after every rewrite.
 - Commit Messages:
   - **Commit Types:** `feat:` for what a skill or an agent does, `fix:`, `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `perf:`
-  - **Scopes:** `ci-diagnose`, `feature-decide`, `feature-plan`, `issue-create`, `issue-work`, `pr-create`, `review-address`, `review-code-find`, `review-code-fix`, `review-commits-accuracy`, `review-commits-squash`, `review-considered`, `review-feature-docs`, `review-issues-status`, `review-pr`, `review-rules`, `agents`, `repos`, `ci`
+  - **Scopes:** `ci-diagnose`, `code-review-find`, `code-review-fix`, `code-review-track`, `commit-accuracy-review`, `commit-rules-review`, `commit-squash-review`, `feature-decide`, `feature-docs-review`, `feature-plan`, `issue-create`, `issue-status-review`, `issue-work`, `pr-create`, `pr-feedback-address`, `pr-review`, `agents`, `repos`, `ci`
   - The skills, the agents, and the settings are the public API. A change is breaking when it removes or renames one that users of the plugin rely on.
 - GitHub:
   - This repository has no versions, and so no releases and no milestones: an issue here gets no milestone. It has no project board either. Of the fields that a commit with a `Refs:` line sets, only the assignee applies.
