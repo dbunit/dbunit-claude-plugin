@@ -1,7 +1,7 @@
 ---
 argument-hint: '[feature or decisions document] [rows to write or decide]'
 name: feature-decide
-description: Keeps a feature's decisions document - the open design questions of a feature, each a row with what happens today, the options with their good and bad, a recommendation, and the maintainer's decision - and walks the maintainer through deciding rows one at a time, recording each decision as it is made and carrying it into the requirements and design documents. Every behavioural claim in a row rests on a probe. Use it whenever the user asks to write up a design question or a decision row, add review findings as rows, step through, present, or decide open rows, record a decision, or update the requirements and design after decisions ("let's decide F28 to F37", "add a row for this", "walk me through the open rows"). Do not use it to review the requirements and design documents (dbunit:review-feature-docs), to write the implementation plan (dbunit:feature-plan), or for a code findings plan (dbunit:review-code-find and dbunit:review-code-fix).
+description: Keeps a feature's decisions document - the open design questions of a feature, each a row with what happens today, the options with their good and bad, a recommendation, and the maintainer's decision - and walks the maintainer through deciding rows one at a time, recording each decision as it is made and carrying it into the requirements and design documents. Every behavioural claim in a row rests on a probe. Use it whenever the user asks to write up a design question or a decision row, add review findings as rows, step through, present, or decide open rows, record a decision, or update the requirements and design after decisions ("let's decide F28 to F37", "add a row for this", "walk me through the open rows"). Do not use it to review the requirements and design documents (dbunit:feature-docs-review), to write the implementation plan (dbunit:feature-plan), or for a code findings plan (dbunit:code-review-find and dbunit:code-review-fix).
 ---
 
 # Keep a feature's decisions and decide them
@@ -49,7 +49,7 @@ The repositories that use this skill differ in their layout, tools, and rules. B
 
 ## Carry decisions into the documents
 
-After a group of rows is decided, change the requirements and the design to match, by the rules of `${CLAUDE_PLUGIN_ROOT}/references/feature-documents.adoc`: a decided behaviour becomes requirement text, a decided mechanism becomes design text, and a rejected option goes to the right "Considered but Rejected" list with its reason in one line. Keep requirement IDs; a removed requirement's ID is not reused. Then run the script of `dbunit:review-feature-docs` on the pair, and fix what it finds.
+After a group of rows is decided, change the requirements and the design to match, by the rules of `${CLAUDE_PLUGIN_ROOT}/references/feature-documents.adoc`: a decided behaviour becomes requirement text, a decided mechanism becomes design text, and a rejected option goes to the right "Considered but Rejected" list with its reason in one line. Keep requirement IDs; a removed requirement's ID is not reused. Then run the script of `dbunit:feature-docs-review` on the pair, and fix what it finds.
 
 ## Report
 
@@ -59,4 +59,4 @@ In chat: the rows written or decided, each in a line with its letter; the rows s
 
 ## What this skill does not do
 
-It does not review the requirements and design documents for gaps (`dbunit:review-feature-docs`), write the implementation plan (`dbunit:feature-plan`), or build anything. It never records a decision the maintainer did not make.
+It does not review the requirements and design documents for gaps (`dbunit:feature-docs-review`), write the implementation plan (`dbunit:feature-plan`), or build anything. It never records a decision the maintainer did not make.

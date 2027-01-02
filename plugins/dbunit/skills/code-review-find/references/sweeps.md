@@ -4,13 +4,13 @@ Cheap mechanical checks that found real bugs where careful reading did not. Pick
 
 The facts page of the repository lists the sweeps that apply there. The examples below come from `dbunit-extension`, where all of them do.
 
-Script paths below are relative to `<plugin>/skills/review-code-find/`. Every sweep runs from a compiled snapshot (`scripts/snapshot.sh <repo> <sha> <dir>`, with the Maven arguments of the facts page), never from the working checkout. Put the work directories in a temporary folder, and copy what the plan cites into the plan's probes folder before the session ends.
+Script paths below are relative to `<plugin>/skills/code-review-find/`. Every sweep runs from a compiled snapshot (`scripts/snapshot.sh <repo> <sha> <dir>`, with the Maven arguments of the facts page), never from the working checkout. Put the work directories in a temporary folder, and copy what the plan cites into the plan's probes folder before the session ends.
 
 Launch long runs in the background and wait for the completion notice; don't poll.
 
 ## The written rules
 
-`python -I -X utf8 <plugin>/skills/review-rules/scripts/check_rules.py . <base> <head>` checks the commit messages, `changes.xml`, the Java and test conventions, the site traps and the line endings of the range. Judge its WARN hits with `<plugin>/skills/review-rules/references/rules-checklist.md`.
+`python -I -X utf8 <plugin>/skills/commit-rules-review/scripts/check_rules.py . <base> <head>` checks the commit messages, `changes.xml`, the Java and test conventions, the site traps and the line endings of the range. Judge its WARN hits with `<plugin>/skills/commit-rules-review/references/rules-checklist.md`.
 
 ## Probes (the main tool)
 

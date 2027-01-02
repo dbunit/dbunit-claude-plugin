@@ -11,9 +11,9 @@ merge or a release. Using them is optional. The rules they apply are the ones of
 link:../README.md#install[Install the plugin], and start Claude Code in the root of a
 repository. Ask for the work in plain words, such as "write a findings plan for this branch",
 and Claude picks the matching skill, or name the skill as a command, such as
-`/dbunit:review-code-find`.
+`/dbunit:code-review-find`.
 
-Text after the command name, as in `/dbunit:review-code-find focus on JSON`, is not a set
+Text after the command name, as in `/dbunit:code-review-find focus on JSON`, is not a set
 of options. Claude reads it as part of your request, so plain words work. Each skill below
 lists what you can say to it, and the `argument-hint` line of its `SKILL.md` makes Claude
 Code show that as you type the command.
@@ -42,7 +42,7 @@ its `.claude/settings.local.json`, which Git ignores:
 
 `DBUNIT_PLANS_DIR`:: The folder, outside the repository, for the documents the skills
 write: findings plans, commit squash analyses, commit accuracy reviews with their ledger
-of what passed, `commits-accuracy-checked.tsv`, and issue status reviews. When it is
+of what passed, `commit-accuracy-checked.tsv`, and issue status reviews. When it is
 unset, the skills that write one ask where to put it.
 
 `DBUNIT_JDK8_HOME`:: Only for `dbunit-extension`: a JDK 8 for the Java 8 check of a code
@@ -126,7 +126,7 @@ stops at a release tag. It can leave another tag on an old commit, and then name
 Where it has other tags, such as a nightly, the scripts then go on without a release, and a note
 says so. From the first release tag on, this setting no longer counts, and the note says to take it
 out. Until then, `dbunit:issue-create` creates an issue without a milestone when none is open, and
-`dbunit:review-issues-status` counts all of the default branch as delivered. Without this setting,
+`dbunit:issue-status-review` counts all of the default branch as delivered. Without this setting,
 that skill stops in a repository without a release tag.
 
 `changelog`:: The path of the changelog. Without this setting, it is `src/changes/changes.xml`,
@@ -143,8 +143,8 @@ setting, it is a compile with the Maven wrapper, where the repository has one.
 `tipChecks`:: The checks of the finished work: a name for each, and its command. They run in this
 order, in a copy of the repository without its `.git` folder. No check runs without this setting.
 
-`skipRules`:: The rules of `dbunit:review-rules` that the repository does not have. The output of
-that skill names each rule.
+`skipRules`:: The rules of `dbunit:commit-rules-review` that the repository does not have. The
+output of that skill names each rule.
 
 `facts`:: The path of the facts page, when it is not `.claude/repository.md`.
 
@@ -183,20 +183,20 @@ The work goes through five stages. Each has a section below with the details of 
 every change needs every stage.
 
 * *Plan a feature:* `dbunit:feature-decide` records and decides its open questions,
-  `dbunit:review-feature-docs` reviews its requirements and design documents, and
+  `dbunit:feature-docs-review` reviews its requirements and design documents, and
   `dbunit:feature-plan` writes its implementation plan. No skill builds the feature: ask
   Claude for one phase of the plan at a time, each in a new session.
 * *Work on an issue:* `dbunit:issue-create` files it, and `dbunit:issue-work` fixes it.
-* *Review the code:* `dbunit:review-code-find` writes the plan, you decide, and
-  `dbunit:review-code-fix` executes it. `dbunit:review-considered` keeps what the reviews did
+* *Review the code:* `dbunit:code-review-find` writes the plan, you decide, and
+  `dbunit:code-review-fix` executes it. `dbunit:code-review-track` keeps what the reviews did
   not report.
-* *Prepare the commits:* `dbunit:review-commits-squash` tidies the history,
-  `dbunit:review-commits-accuracy` checks that the messages are true,
-  `dbunit:review-rules` checks the written rules, and `dbunit:review-issues-status` checks the
-  issues of the commits.
+* *Prepare the commits:* `dbunit:commit-squash-review` tidies the history,
+  `dbunit:commit-accuracy-review` checks that the messages are true,
+  `dbunit:commit-rules-review` checks the written rules, and `dbunit:issue-status-review`
+  checks the issues of the commits.
 * *Push and merge:* `dbunit:ci-diagnose` explains a red job, `dbunit:pr-create` opens the pull
-  request, `dbunit:review-address` answers the feedback, and `dbunit:review-pr` judges whether
-  it is ready.
+  request, `dbunit:pr-feedback-address` answers the feedback, and `dbunit:pr-review` judges
+  whether it is ready.
 
 Before a merge or a release, skills of the last three stages check the branch in a fixed order.
 See <<before-a-merge-or-a-release,What to Run Before a Merge or a Release>>.
@@ -214,21 +214,21 @@ of the release itself.
 |When |Skills, in This Order |Why
 
 |The code is complete
-|`dbunit:review-code-find`, then `dbunit:review-code-fix` for the findings you approve
+|`dbunit:code-review-find`, then `dbunit:code-review-fix` for the findings you approve
 |Finds bugs before you tidy the history. Use a new session, not the one that wrote the
 code. A later run needs to cover only what changed since the last one.
 
 |You plan no more code changes
-|`dbunit:review-commits-squash`, then `dbunit:review-commits-accuracy`
+|`dbunit:commit-squash-review`, then `dbunit:commit-accuracy-review`
 |Tidies the history, and then checks that each message and `changes.xml` entry is true to
 its change.
 
 |Release only: the prep commit is there
-|`dbunit:review-commits-accuracy`
+|`dbunit:commit-accuracy-review`
 |Checks the prep commit and the release description. Its ledger skips what passed before.
 
 |Before the last push
-|`dbunit:review-rules`, then `dbunit:review-issues-status`
+|`dbunit:commit-rules-review`, then `dbunit:issue-status-review`
 |Checks the commits against the rules, and the milestone, project Status, and assignee of
 their issues.
 
@@ -243,11 +243,11 @@ green run.
 of the branch with it long before this step, while a split is still easy.
 
 |The pull request is open
-|`dbunit:review-address` if there is feedback, then `dbunit:review-pr`
+|`dbunit:pr-feedback-address` if there is feedback, then `dbunit:pr-review`
 |Answers the feedback, and then says whether the pull request is ready to merge.
 
 |After the merge
-|`dbunit:review-issues-status`
+|`dbunit:issue-status-review`
 |Closes the issues that the merge delivered. GitHub closes an issue by itself only for a
 pull request into `main` that names it with a closing keyword.
 |===
@@ -272,7 +272,7 @@ requirements and design.
 |The open rows, in the document's order.
 |"walk me through the open rows of the annotation decisions"
 
-|`dbunit:review-feature-docs`
+|`dbunit:feature-docs-review`
 |Reviews a feature's requirements and design documents: whether each holds what it
 should, whether the design meets every requirement, whether the two agree with each other
 and with the code, and whether they are ready to build from. Findings that need a choice
@@ -332,7 +332,7 @@ its commit lands. Proposes a split when the branch gets too large for the free r
 |===
 |Skill |What It Does |Where It Stops |What You Can Say |Default |Example
 
-|`dbunit:review-code-find`
+|`dbunit:code-review-find`
 |Reviews a branch range for bugs, design, and usability problems, and proves each
 behavioral claim with a small probe program. The result is a numbered findings plan with
 options.
@@ -341,7 +341,7 @@ options.
 |The current branch since `main`, with no special focus.
 |"write a findings plan for this branch"
 
-|`dbunit:review-code-fix`
+|`dbunit:code-review-fix`
 |Executes a findings plan: makes a backup branch, implements the options you chose test
 first on the plan's branch, places each change in the right commit, verifies the result,
 and records the status of each finding in the plan. Proposes a split when the branch gets too
@@ -351,7 +351,7 @@ large for the free review services.
 |None. It asks for a choice that is missing.
 |"process findings plan 12 per your recommendations"
 
-|`dbunit:review-considered`
+|`dbunit:code-review-track`
 |Keeps the tables of the candidates that code reviews looked at and did not report: adds the
 open items of a findings plan, moves the rows whose work is done, and checks that the open
 rows still hold.
@@ -368,7 +368,7 @@ rows still hold.
 |===
 |Skill |What It Does |Where It Stops |What You Can Say |Default |Example
 
-|`dbunit:review-commits-squash`
+|`dbunit:commit-squash-review`
 |Finds commits on a branch that redo or complete earlier commits of the same branch,
 proves that each proposed squash replays and compiles, and writes an analysis.
 |Rewrites the branch only for the groups you approve.
@@ -376,7 +376,7 @@ proves that each proposed squash replays and compiles, and writes an analysis.
 |The base is the point where the branch left `main`.
 |"review this branch for squash candidates"
 
-|`dbunit:review-commits-accuracy`
+|`dbunit:commit-accuracy-review`
 |Checks that each commit message and `changes.xml` entry of a branch is accurate for what
 the code does, that each entry credits who made the change and who committed it, and that
 each release description still sums up its release. It records what passed, so that a
@@ -387,7 +387,7 @@ later run covers only new or changed commits and releases. Run it before every m
 |The base is the point where the branch left `main`.
 |"are the commit messages and changes.xml accurate for this branch?"
 
-|`dbunit:review-rules`
+|`dbunit:commit-rules-review`
 |Checks a commit range against the written rules: commit messages and placement,
 `changes.xml` entries, the build timestamp of a release, Java and test conventions, site
 AsciiDoc traps, and line endings.
@@ -397,7 +397,7 @@ leftover `fixup!`, `amend!`, and `squash!` commits errors.
 |The current branch since `main`. Leftover commits of those kinds are notes.
 |"do the commits on this branch follow the rules?"
 
-|`dbunit:review-issues-status`
+|`dbunit:issue-status-review`
 |Compares the commits that reference GitHub issues with each issue's state, milestone,
 assignee, type, labels, project Status, and linked pull request, and writes a review of
 the differences. Also checks single issues when their commit lands on a branch.
@@ -437,7 +437,7 @@ proposes a split.
 no milestone: the issues have them.
 |"open a pull request for this branch"
 
-|`dbunit:review-address`
+|`dbunit:pr-feedback-address`
 |Handles the review feedback on a pull request, from people and from review bots: checks
 each claim against the code, sorts the items, fixes them as `fixup!` commits, and drafts
 replies.
@@ -447,7 +447,7 @@ push.
 |None.
 |"address the review comments on PR 931"
 
-|`dbunit:review-pr`
+|`dbunit:pr-review`
 |Reviews a pull request. A readiness check says whether it can merge and lists the
 blockers: every CI job, the repository rules, commits not yet reviewed
 for accuracy, leftover `fixup!` commits, and unresolved threads. A full review also reads

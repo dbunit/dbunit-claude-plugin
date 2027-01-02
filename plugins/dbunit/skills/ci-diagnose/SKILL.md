@@ -1,7 +1,7 @@
 ---
 argument-hint: '[run, pull request, commit or branch]'
 name: ci-diagnose
-description: Investigates a red or suspicious GitHub Actions run of a repository's build workflow for a branch, commit, or pull request. It summarises every job (such as the unit tests, the integration tests of each database profile, or the build against each Eclipse release), names the cause of each failed job from the known failure signatures (refused downloads, a missing runner, compile, checkstyle, PMD, and javadoc errors, failed tests, and in dbunit-extension an Oracle connection leak and a failed image pull), reproduces a failing test locally, and proposes the fix as a local commit. Use it whenever the user asks why CI, the build, a job, a database profile or a pull request check failed, whether the CI run of a branch is green, to look at or check the latest run, or to fix a CI failure. It never pushes, re-runs or cancels a run unless asked. Do not use it to verify a change on the database profiles before a push (the dbunit:review-code-fix skill's profile runner does that) or for pull request review comments.
+description: Investigates a red or suspicious GitHub Actions run of a repository's build workflow for a branch, commit, or pull request. It summarises every job (such as the unit tests, the integration tests of each database profile, or the build against each Eclipse release), names the cause of each failed job from the known failure signatures (refused downloads, a missing runner, compile, checkstyle, PMD, and javadoc errors, failed tests, and in dbunit-extension an Oracle connection leak and a failed image pull), reproduces a failing test locally, and proposes the fix as a local commit. Use it whenever the user asks why CI, the build, a job, a database profile or a pull request check failed, whether the CI run of a branch is green, to look at or check the latest run, or to fix a CI failure. It never pushes, re-runs or cancels a run unless asked. Do not use it to verify a change on the database profiles before a push (the dbunit:code-review-fix skill's profile runner does that) or for pull request review comments.
 ---
 
 # Diagnose a CI run
@@ -65,7 +65,7 @@ git archive <sha> | tar -x -C <short work dir>
 Then, in that copy, run the failing test as the facts page says:
 * the failing test alone, with what differs in the CI job, such as its database, its versions, or the time zone UTC;
 * a test that depends on the order: replay the classes the job ran before it, in the job's order (see the reference);
-* the touched integration tests on every database profile, when the database checks of the facts page call for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/review-code-fix/scripts/its_all_profiles.sh" . <sha> <work dir> <classes>`.
+* the touched integration tests on every database profile, when the database checks of the facts page call for it: `bash "${CLAUDE_PLUGIN_ROOT}/skills/code-review-fix/scripts/its_all_profiles.sh" . <sha> <work dir> <classes>`.
 
 Run long builds in the background and wait for the completion notice. Read the `Tests run:` lines: exit 0 alone does not prove the classes ran. Check `docker ps` afterwards for containers left running.
 
@@ -79,5 +79,5 @@ Report in chat: the run and its commit, one line per failed job with its cause, 
 
 * Write the test that fails first when there is none, then the fix, and run the failing class in a fresh copy, on its profile where the repository has profiles.
 * Place the commit by CLAUDE.md: a `fixup!` of the branch commit that introduced the failure, or a commit of its own for code on main or released. In every repository, a test-only fix of an order or time zone dependency needs no issue and no `changes.xml` entry unless the user asks for them.
-* Check the commit with `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/review-rules/scripts/check_rules.py" . <base> HEAD`.
+* Check the commit with `python -I -X utf8 "${CLAUDE_PLUGIN_ROOT}/skills/commit-rules-review/scripts/check_rules.py" . <base> HEAD`.
 * Do not push. Tell the user the fix is ready; after they push, run step 1 again on the new run.
