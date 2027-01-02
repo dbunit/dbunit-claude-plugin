@@ -4,24 +4,26 @@ This repository holds the [Claude Code](https://code.claude.com/docs) skills and
 
 It is a plugin marketplace named `dbunit` with one plugin, also named `dbunit`.
 
-| Skill | What it does |
-|---|---|
-| `/dbunit:review-rules` | Checks a commit range against the written rules: commit messages, `changes.xml`, Java and test conventions, site pages, and line endings. |
-| `/dbunit:review-code-find` | Reviews a branch and writes a findings plan, with a probe behind each claim. |
-| `/dbunit:review-code-fix` | Carries out a findings plan, test first. |
-| `/dbunit:review-considered` | Keeps the tables of the candidates that reviews looked at and did not report. |
-| `/dbunit:review-commits-accuracy` | Checks that each commit message and each `changes.xml` action is true of the code. |
-| `/dbunit:review-commits-squash` | Finds the commits of a branch to squash, proves each group, and applies the approved ones. |
-| `/dbunit:issue-create` | Prepares a GitHub issue, checks it for duplicates and released code, and creates it once you approve. |
-| `/dbunit:issue-work` | Works one issue from the investigation to a verified local commit. |
-| `/dbunit:review-issues-status` | Checks that the state, milestone, labels, and links of each issue fit its commits. |
-| `/dbunit:pr-create` | Checks the size of a branch, writes the title and the description of its pull request, and opens it after the approval. |
-| `/dbunit:review-pr` | Checks whether a pull request is ready to merge, or reviews it in full. |
-| `/dbunit:review-address` | Sorts the review feedback on a pull request, fixes it, and posts the replies after your push. |
-| `/dbunit:ci-diagnose` | Finds out why a GitHub Actions run is red. |
-| `/dbunit:feature-decide` | Keeps the open questions of a feature, and walks you through deciding them. |
-| `/dbunit:feature-plan` | Writes the implementation plan of a feature from its requirements and design. |
-| `/dbunit:review-feature-docs` | Reviews the requirements and the design of a feature. |
+The table lists the skills in the usual order of the work, from the plan of a feature to the merge. Not every change needs every stage. `/dbunit:pr-create` also checks the size of a branch while it grows, and `/dbunit:review-issues-status` runs again after the merge.
+
+| Stage | Skill | What it does |
+|---|---|---|
+| **Plan a feature** | `/dbunit:feature-decide` | Keeps the open questions of a feature, and walks you through deciding them. |
+| | `/dbunit:review-feature-docs` | Reviews the requirements and the design of a feature. |
+| | `/dbunit:feature-plan` | Writes the implementation plan of a feature from its requirements and design. |
+| **Work on an issue** | `/dbunit:issue-create` | Prepares a GitHub issue, checks it for duplicates and released code, and creates it once you approve. |
+| | `/dbunit:issue-work` | Works one issue from the investigation to a verified local commit. |
+| **Review the code** | `/dbunit:review-code-find` | Reviews a branch and writes a findings plan, with a probe behind each claim. |
+| | `/dbunit:review-code-fix` | Carries out a findings plan, test first. |
+| | `/dbunit:review-considered` | Keeps the tables of the candidates that reviews looked at and did not report. |
+| **Prepare the commits** | `/dbunit:review-commits-squash` | Finds the commits of a branch to squash, proves each group, and applies the approved ones. |
+| | `/dbunit:review-commits-accuracy` | Checks that each commit message and each `changes.xml` action is true of the code. |
+| | `/dbunit:review-rules` | Checks a commit range against the written rules: commit messages, `changes.xml`, Java and test conventions, site pages, and line endings. |
+| | `/dbunit:review-issues-status` | Checks that the state, milestone, labels, and links of each issue fit its commits. |
+| **Push and merge** | `/dbunit:ci-diagnose` | Finds out why a GitHub Actions run is red. |
+| | `/dbunit:pr-create` | Checks the size of a branch, writes the title and the description of its pull request, and opens it after the approval. |
+| | `/dbunit:review-address` | Sorts the review feedback on a pull request, fixes it, and posts the replies after your push. |
+| | `/dbunit:review-pr` | Checks whether a pull request is ready to merge, or reviews it in full. |
 
 [The guide to the skills](docs/skills.adoc) says for each one what it does, where it stops for you, what you can say to it, and which ones to run, in which order, before a merge or a release.
 
